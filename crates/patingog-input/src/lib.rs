@@ -143,7 +143,10 @@ mod tests {
     fn full_queue_drops_without_blocking() {
         let (sender, receiver) = event_channel(1);
         assert!(sender.try_send(KeyAction::Press).is_ok());
-        assert_eq!(sender.try_send(KeyAction::Release), Err(InputQueueError::Full));
+        assert_eq!(
+            sender.try_send(KeyAction::Release),
+            Err(InputQueueError::Full)
+        );
         assert_eq!(receiver.try_recv(), Ok(KeyAction::Press));
     }
 
