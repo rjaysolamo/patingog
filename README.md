@@ -4,7 +4,7 @@
 
 PATINGOG is a free, open-source, Rust-powered mechanical keyboard sound engine for macOS, Windows, and Linux. It aims to bring customizable mechanical typing sounds to ordinary keyboards.
 
-> **Early development:** Sound synthesis, WAV export, and real-time audio-device playback are implemented. Global keyboard input adapters and the desktop application are not implemented yet.
+> **Early development:** Sound synthesis, WAV export, real-time audio-device playback, and the privacy-safe input event contract are implemented. Operating-system keyboard listeners and the desktop application are not implemented yet.
 
 ## Current implementation
 
@@ -14,6 +14,7 @@ PATINGOG is a free, open-source, Rust-powered mechanical keyboard sound engine f
 - CLI for exporting 16-bit PCM WAV previews.
 - Persistent low-latency audio output through CPAL.
 - Eight overlapping playback voices for quick repeated triggers.
+- patingog-input bounded event queue carrying press/release actions only.
 - No keyboard text capture, storage, or network transmission.
 
 ## Try PATINGOG
@@ -49,7 +50,8 @@ cargo run -p patingog-cli -- preview --profile tactile --output tactile.wav
 │   └── patingog-cli/       # Playback and WAV preview commands
 ├── crates/
 │   ├── patingog-core/      # Platform-independent sound synthesis
-│   └── patingog-audio/     # CPAL audio-device output
+│   ├── patingog-audio/     # CPAL audio-device output
+│   └── patingog-input/    # Privacy-safe keyboard event contract
 ├── platforms/              # Planned OS-specific input adapters
 ├── docs/
 ├── skills/
@@ -61,14 +63,15 @@ cargo run -p patingog-cli -- preview --profile tactile --output tactile.wav
 
 1. **Sound engine:** synthesis primitives and switch profiles.
 2. **Audio output:** low-latency playback and device handling.
-3. **Input adapters:** privacy-preserving key press/release events for macOS, Windows, and supported Linux sessions.
-4. **Desktop app:** profile selection, sound settings, and system-tray controls.
+3. **Input contract:** bounded press/release event transport, with no key identity or text.
+4. **Platform adapters:** macOS, Windows, and supported Linux sessions.
+5. **Desktop app:** profile selection, sound settings, and system-tray controls.
 
 Linux input support will distinguish X11 from Wayland. We will not claim universal Wayland support where the desktop security model does not provide global keyboard monitoring.
 
 ## Privacy
 
-PATINGOG must never capture or reconstruct typed text. Input adapters should emit only the minimum key-action signal needed to trigger sound playback. No key history, text content, or keystrokes should be logged, stored, or transmitted.
+PATINGOG must never capture or reconstruct typed text. Input adapters emit only the minimum key-action signal needed to trigger sound playback. No key history, text content, or keystrokes should be logged, stored, or transmitted.
 
 ## Documentation
 

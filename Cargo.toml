@@ -3,6 +3,7 @@ resolver = "2"
 members = [
     "crates/patingog-core",
     "crates/patingog-audio",
+    "crates/patingog-input",
     "apps/patingog-cli",
 ]
 
