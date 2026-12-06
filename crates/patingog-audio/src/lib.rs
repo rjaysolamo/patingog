@@ -76,12 +76,12 @@ impl AudioOutput {
     /// Opens the default output device and prepares both sounds for a profile.
     pub fn new(profile: SwitchProfile) -> Result<Self, AudioOutputError> {
         let host = cpal::default_host();
-        let device = host
-            .default_output_device()
-            .ok_or_else(|| AudioOutputError("no default audio output device is available".into()))?;
-        let supported = device
-            .default_output_config()
-            .map_err(|error| AudioOutputError(format!("cannot read audio device configuration: {error}")))?;
+        let device = host.default_output_device().ok_or_else(|| {
+            AudioOutputError("no default audio output device is available".into())
+        })?;
+        let supported = device.default_output_config().map_err(|error| {
+            AudioOutputError(format!("cannot read audio device configuration: {error}"))
+        })?;
         let config: StreamConfig = supported.clone().into();
         let sample_rate = config.sample_rate.0;
         let press = render_key_sound(profile, KeyAction::Press, sample_rate)?;
@@ -90,10 +90,32 @@ impl AudioOutput {
         let stream_error = Arc::new(AtomicBool::new(false));
         let channels = usize::from(config.channels).max(1);
         let stream = match supported.sample_format() {
-            SampleFormat::F32 => build_stream::<f32>(&device, &config, channels, Arc::clone(&voices), Arc::clone(&stream_error))?,
-            SampleFormat::I16 => build_stream::<i16>(&device, &config, channels, Arc::clone(&voices), Arc::clone(&stream_error))?,
-            SampleFormat::U16 => build_stream::<u16>(&device, &config, channels, Arc::clone(&voices), Arc::clone(&stream_error))?,
-            format => return Err(AudioOutputError(format!("unsupported audio sample format: {format:?}"))),
+            SampleFormat::F32 => build_stream::<f32>(
+                &device,
+                &config,
+                channels,
+                Arc::clone(&voices),
+                Arc::clone(&stream_error),
+            )?,
+            SampleFormat::I16 => build_stream::<i16>(
+                &device,
+                &config,
+                channels,
+                Arc::clone(&voices),
+                Arc::clone(&stream_error),
+            )?,
+            SampleFormat::U16 => build_stream::<u16>(
+                &device,
+                &config,
+                channels,
+                Arc::clone(&voices),
+                Arc::clone(&stream_error),
+            )?,
+            format => {
+                return Err(AudioOutputError(format!(
+                    "unsupported audio sample format: {format:?}"
+                )));
+            }
         };
         stream
             .play()
@@ -109,7 +131,9 @@ impl AudioOutput {
     /// Schedules a press or release sound without waiting for playback.
     pub fn trigger(&self, action: KeyAction) -> Result<(), AudioOutputError> {
         if self.stream_error.load(Ordering::Acquire) {
-            return Err(AudioOutputError("audio output stream reported an error".into()));
+            return Err(AudioOutputError(
+                "audio output stream reported an error".into(),
+            ));
         }
         self.voices.trigger(action);
         Ok(())
@@ -169,12 +193,9 @@ where
                     Ordering::Relaxed,
                 );
             } else {
-                let _ = voice.state.compare_exchange(
-                    state,
-                    0,
-                    Ordering::AcqRel,
-                    Ordering::Relaxed,
-                );
+                let _ = voice
+                    .state
+                    .compare_exchange(state, 0, Ordering::AcqRel, Ordering::Relaxed);
             }
         }
 
@@ -187,8 +208,8 @@ where
 
 #[cfg(test)]
 mod tests {
-    use super::{VoiceBank, VOICE_COUNT};
-    use patingog_core::{render_key_sound, KeyAction, SwitchProfile};
+    use super::{VOICE_COUNT, VoiceBank};
+    use patingog_core::{KeyAction, SwitchProfile, render_key_sound};
 
     #[test]
     fn triggers_use_the_fixed_voice_pool() {
@@ -201,9 +222,18 @@ mod tests {
             for _ in 0..VOICE_COUNT {
                 bank.trigger(KeyAction::Press);
             }
-            assert!(bank.voices.iter().all(|voice| voice.state.load(std::sync::atomic::Ordering::Acquire) == 2));
+            assert!(
+                bank.voices
+                    .iter()
+                    .all(|voice| voice.state.load(std::sync::atomic::Ordering::Acquire) == 2)
+            );
             bank.trigger(KeyAction::Release);
-            assert_eq!(bank.voices[0].state.load(std::sync::atomic::Ordering::Acquire), 3);
+            assert_eq!(
+                bank.voices[0]
+                    .state
+                    .load(std::sync::atomic::Ordering::Acquire),
+                3
+            );
         }
     }
 }
