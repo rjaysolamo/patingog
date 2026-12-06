@@ -94,8 +94,8 @@ fn parse_profile(arguments: &mut impl Iterator<Item = String>) -> Result<SwitchP
 }
 
 fn write_wav(path: &Path, sample_rate: u32, samples: &[f32]) -> Result<()> {
-    let data_size = u32::try_from(samples.len().saturating_mul(2))
-        .context("audio preview is too large")?;
+    let data_size =
+        u32::try_from(samples.len().saturating_mul(2)).context("audio preview is too large")?;
     let riff_size = 36_u32
         .checked_add(data_size)
         .context("audio preview is too large")?;
