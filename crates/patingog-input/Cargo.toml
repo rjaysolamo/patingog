@@ -1,0 +1,10 @@
+[package]
+name = "patingog-input"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+description = "Privacy-preserving keyboard input abstraction for PATINGOG"
+
+[lints]
+workspace = true
