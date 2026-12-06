@@ -32,6 +32,21 @@ jobs:
           config: .markdownlint-cli2.jsonc
           globs: '**/*.md'
 
+  lockfile:
+    name: Resolve Cargo lockfile
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Generate lockfile
+        run: cargo generate-lockfile
+      - name: Upload generated lockfile
+        uses: actions/upload-artifact@v7
+        with:
+          name: patingog-cargo-lock
+          path: Cargo.lock
+          if-no-files-found: error
+
   rust:
     name: Rust quality (${{ matrix.os }})
     strategy:
