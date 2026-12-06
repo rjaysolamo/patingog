@@ -180,9 +180,9 @@ mod tests {
 
     #[test]
     fn parses_only_supported_profile_names() {
-        assert_eq!(SwitchProfile::from_str("linear"), Ok(SwitchProfile::Linear));
-        assert_eq!(SwitchProfile::from_str("tactile"), Ok(SwitchProfile::Tactile));
-        assert_eq!(SwitchProfile::from_str("clicky"), Ok(SwitchProfile::Clicky));
+        assert!(SwitchProfile::from_str("linear").is_ok_and(|p| p == SwitchProfile::Linear));
+        assert!(SwitchProfile::from_str("tactile").is_ok_and(|p| p == SwitchProfile::Tactile));
+        assert!(SwitchProfile::from_str("clicky").is_ok_and(|p| p == SwitchProfile::Clicky));
         assert!(SwitchProfile::from_str("silent").is_err());
     }
 }
