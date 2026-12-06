@@ -1,0 +1,16 @@
+[package]
+name = "patingog-runtime"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+description = "Input-to-audio event runtime for PATINGOG"
+
+[dependencies]
+anyhow = "1.0.105"
+patingog-audio = { path = "../patingog-audio" }
+patingog-core = { path = "../patingog-core" }
+patingog-input = { path = "../patingog-input" }
+
+[lints]
+workspace = true

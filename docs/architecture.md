@@ -13,6 +13,8 @@ Platform input adapter (planned)
           |
    bounded event queue
           |
+  patingog-runtime
+          |
     patingog-audio (CPAL output stream)
           |
        Voice pool
@@ -23,6 +25,7 @@ Platform input adapter (planned)
 - crates/patingog-core: platform-independent key-action model, switch profiles, and procedural sound synthesis.
 - crates/patingog-audio: default output-device selection, persistent audio stream, and fixed-size overlapping voice pool.
 - crates/patingog-input: bounded, non-blocking press/release event transport and the backend lifecycle contract.
+- crates/patingog-runtime: consumes input actions, triggers matching audio playback, and exits cleanly when the input sender disconnects.
 - apps/patingog-cli: WAV preview generation and direct audio playback commands.
 
 The input crate defines the contract only. No global keyboard listener is enabled yet.
@@ -42,7 +45,7 @@ The CPAL callback must not allocate, lock, block, or perform file/network I/O. S
 
 ## Input queue rules
 
-Input adapters receive a bounded InputEventSender and must use its non-blocking try_send method from OS callbacks. A full queue drops the newest event rather than blocking the operating-system event loop. The audio consumer must own the receiver and drain it independently.
+Input adapters receive a bounded InputEventSender and must use its non-blocking try_send method from OS callbacks. A full queue drops the newest event rather than blocking the operating-system event loop. The patingog-runtime event loop owns the receiver and drains it independently. Channel disconnection is treated as normal shutdown; audio playback failures are returned to the caller.
 
 ## Input privacy and permissions
 
