@@ -4,7 +4,7 @@
 
 PATINGOG is a free, open-source, Rust-powered mechanical keyboard sound engine for macOS, Windows, and Linux. It aims to bring customizable mechanical typing sounds to ordinary keyboards.
 
-> **Early development:** Sound synthesis, WAV export, real-time audio-device playback, and the privacy-safe input event contract are implemented. Operating-system keyboard listeners and the desktop application are not implemented yet.
+> **Early development:** Sound synthesis, WAV export, real-time audio playback, the privacy-safe input contract, and an isolated macOS keyboard adapter are implemented. The macOS adapter requires explicit Input Monitoring permission; Windows/Linux adapters and the desktop application are not implemented yet.
 
 ## Current implementation
 
@@ -16,6 +16,7 @@ PATINGOG is a free, open-source, Rust-powered mechanical keyboard sound engine f
 - Eight overlapping playback voices for quick repeated triggers.
 - patingog-input bounded event queue carrying press/release actions only.
 - patingog-runtime event loop connecting input actions to matching audio playback, with clean channel-disconnect shutdown.
+- macOS 10.15+ listen-only keyboard event tap; forwards only press/release actions after explicit Input Monitoring permission.
 - No keyboard text capture, storage, or network transmission.
 
 ## Try PATINGOG
@@ -54,7 +55,8 @@ cargo run -p patingog-cli -- preview --profile tactile --output tactile.wav
 │   ├── patingog-audio/     # CPAL audio-device output
 │   ├── patingog-input/    # Privacy-safe keyboard event contract
 │   └── patingog-runtime/  # Input-to-audio event loop
-├── platforms/              # Planned OS-specific input adapters
+├── platforms/
+│   └── macos-input/       # Isolated macOS Core Graphics event-tap adapter
 ├── docs/
 ├── skills/
 ├── .github/
@@ -66,7 +68,7 @@ cargo run -p patingog-cli -- preview --profile tactile --output tactile.wav
 1. **Sound engine:** synthesis primitives and switch profiles.
 2. **Audio output:** low-latency playback and device handling.
 3. **Input contract:** bounded press/release event transport, with no key identity or text.
-4. **Platform adapters:** macOS, Windows, and supported Linux sessions.
+4. **Platform adapters:** macOS listen-only event tap implemented; Windows and supported Linux sessions planned.
 5. **Desktop app:** profile selection, sound settings, and system-tray controls.
 
 Linux input support will distinguish X11 from Wayland. We will not claim universal Wayland support where the desktop security model does not provide global keyboard monitoring.

@@ -5,7 +5,7 @@ PATINGOG is a local-first, cross-platform mechanical keyboard sound engine. The 
 ## Current workspace
 
 ```text
-Platform input adapter (planned)
+macOS listen-only input adapter
           |
      KeyAction only
           |
@@ -28,16 +28,16 @@ Platform input adapter (planned)
 - crates/patingog-runtime: consumes input actions, triggers matching audio playback, and exits cleanly when the input sender disconnects.
 - apps/patingog-cli: WAV preview generation and direct audio playback commands.
 
-The input crate defines the contract only. No global keyboard listener is enabled yet.
+The input crate defines the platform-neutral contract. The macOS adapter is implemented separately and is never started automatically; the application must explicitly request permission and start it.
 
 ## Platform adapter strategy
 
-- macOS: a dedicated event-tap adapter with explicit Accessibility/Input Monitoring permission guidance and clear permission-denied behavior.
+- macOS: implemented in `platforms/macos-input` with a listen-only Core Graphics event tap, explicit Input Monitoring permission request, preflight checks, and stoppable lifecycle. It observes only key-down/key-up event types and passes all events through unchanged.
 - Windows: a dedicated low-level keyboard hook with a minimal callback that forwards only press/release actions.
 - Linux X11: an explicitly scoped X11 adapter.
 - Linux Wayland: no claim of universal global monitoring. Support must use a compositor-approved portal or documented desktop-specific mechanism where available.
 
-OS-specific dependencies and any required unsafe code must remain isolated from the platform-neutral workspace crates. The core, audio, and input abstraction crates continue to forbid unsafe code.
+OS-specific dependencies and any required unsafe code must remain isolated from the platform-neutral workspace crates. The macOS adapter uses the safe `cgevents` binding and keeps `unsafe_code = forbid`; the core, audio, and input abstraction crates also continue to forbid unsafe code.
 
 ## Audio callback rules
 
@@ -49,7 +49,7 @@ Input adapters receive a bounded InputEventSender and must use its non-blocking 
 
 ## Input privacy and permissions
 
-Input backends expose only KeyAction::Press and KeyAction::Release. They must not forward characters, scan codes, key names, typed text, or key histories. They must not log key contents or transmit input events over a network. Platform permissions must be explained to users, requested only when necessary, and handled with clear failure messages.
+Input backends expose only KeyAction::Press and KeyAction::Release. The macOS adapter checks only the event type and never reads keycodes or Unicode strings. Backends must not forward characters, scan codes, key names, typed text, or key histories. They must not log key contents or transmit input events over a network. Platform permissions must be explained to users, requested only when necessary, and handled with clear failure messages.
 
 ## Stability
 

@@ -1,0 +1,22 @@
+[package]
+name = "patingog-macos-input"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+publish = false
+
+[workspace]
+
+[dependencies]
+anyhow = "1.0.105"
+patingog-core = { path = "../../crates/patingog-core" }
+patingog-input = { path = "../../crates/patingog-input" }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+cgevents = "0.11.1"
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
