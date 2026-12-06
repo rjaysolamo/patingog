@@ -3,9 +3,6 @@
 //! This adapter observes key-down/key-up event types only. It never reads
 //! keycodes, characters, Unicode strings, or application contents.
 
-use anyhow::Result;
-use patingog_input::{InputBackend, InputEventSender};
-
 #[cfg(target_os = "macos")]
 mod platform {
     use std::sync::{Arc, mpsc::sync_channel};
@@ -127,6 +124,7 @@ mod platform {
             KEYBOARD_EVENT_MASK,
             move |event: &TappedEvent<'_>| {
                 if let Some(action) = action_for_event(event) {
+                    // A full bounded queue drops this event instead of blocking Core Graphics.
                     let _ = events.try_send(action);
                 }
                 TapAction::Pass
