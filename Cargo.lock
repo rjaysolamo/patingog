@@ -443,6 +443,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "patingog-runtime"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "patingog-audio",
+ "patingog-core",
+ "patingog-input",
+]
+
+[[package]]
 name = "pin-project-lite"
 version = "0.2.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
