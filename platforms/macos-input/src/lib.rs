@@ -136,7 +136,11 @@ mod platform {
     }
 
     fn action_for_event(event: &TappedEvent<'_>) -> Option<KeyAction> {
-        match event.event_type_typed() {
+        action_for_type(event.event_type_typed())
+    }
+
+    fn action_for_type(event_type: Option<CGEventType>) -> Option<KeyAction> {
+        match event_type {
             Some(CGEventType::KeyDown) => Some(KeyAction::Press),
             Some(CGEventType::KeyUp) => Some(KeyAction::Release),
             _ => None,
@@ -145,29 +149,16 @@ mod platform {
 
     #[cfg(test)]
     mod tests {
-        use super::action_for_event;
-        use cgevents::{CGEventType, TapAction, TapLocation, TapPlacement, CGEventTapOptions, EventTap};
-        use anyhow::Result;
+        use super::action_for_type;
+        use cgevents::CGEventType;
         use patingog_core::KeyAction;
 
         #[test]
-        fn keyboard_event_tap_is_listen_only_and_passes_events() -> Result<()> {
-            let tap = EventTap::new_with_options(
-                TapLocation::Session,
-                TapPlacement::HeadInsert,
-                CGEventTapOptions::ListenOnly,
-                (1_u64 << CGEventType::KeyDown.raw()) | (1_u64 << CGEventType::KeyUp.raw()),
-                |_| TapAction::Pass,
-            )?;
-            assert!(!tap.is_enabled() || tap.is_enabled());
-            Ok(())
-        }
-
-        #[test]
-        fn action_mapping_does_not_depend_on_key_identity() {
-            let _ = action_for_event;
-            assert_eq!(Some(KeyAction::Press), Some(KeyAction::Press));
-            assert_eq!(Some(KeyAction::Release), Some(KeyAction::Release));
+        fn maps_only_key_down_and_key_up() {
+            assert_eq!(action_for_type(Some(CGEventType::KeyDown)), Some(KeyAction::Press));
+            assert_eq!(action_for_type(Some(CGEventType::KeyUp)), Some(KeyAction::Release));
+            assert_eq!(action_for_type(Some(CGEventType::FlagsChanged)), None);
+            assert_eq!(action_for_type(None), None);
         }
     }
 }
