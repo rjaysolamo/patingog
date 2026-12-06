@@ -1,33 +1,14 @@
 //! Low-latency audio output for PATINGOG.
 
-use std::error::Error;
-use std::fmt;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
+use anyhow::{Context, Result, bail, ensure};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{FromSample, Sample, SampleFormat, SizedSample, Stream, StreamConfig};
-use patingog_core::{AudioBuffer, KeyAction, RenderError, SwitchProfile, render_key_sound};
+use patingog_core::{AudioBuffer, KeyAction, SwitchProfile, render_key_sound};
 
 const VOICE_COUNT: usize = 8;
-
-/// Audio output initialization or playback failure.
-#[derive(Debug)]
-pub struct AudioOutputError(String);
-
-impl fmt::Display for AudioOutputError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(&self.0)
-    }
-}
-
-impl Error for AudioOutputError {}
-
-impl From<RenderError> for AudioOutputError {
-    fn from(error: RenderError) -> Self {
-        Self(error.to_string())
-    }
-}
 
 struct Voice {
     // Zero means idle; upper bits encode cursor + 1 and bit zero selects release.
@@ -74,18 +55,20 @@ pub struct AudioOutput {
 
 impl AudioOutput {
     /// Opens the default output device and prepares both sounds for a profile.
-    pub fn new(profile: SwitchProfile) -> Result<Self, AudioOutputError> {
+    pub fn new(profile: SwitchProfile) -> Result<Self> {
         let host = cpal::default_host();
-        let device = host.default_output_device().ok_or_else(|| {
-            AudioOutputError("no default audio output device is available".into())
-        })?;
-        let supported = device.default_output_config().map_err(|error| {
-            AudioOutputError(format!("cannot read audio device configuration: {error}"))
-        })?;
+        let device = host
+            .default_output_device()
+            .context("no default audio output device is available")?;
+        let supported = device
+            .default_output_config()
+            .context("cannot read audio device configuration")?;
         let config: StreamConfig = supported.clone().into();
         let sample_rate = config.sample_rate.0;
-        let press = render_key_sound(profile, KeyAction::Press, sample_rate)?;
-        let release = render_key_sound(profile, KeyAction::Release, sample_rate)?;
+        let press = render_key_sound(profile, KeyAction::Press, sample_rate)
+            .context("failed to render key press sound")?;
+        let release = render_key_sound(profile, KeyAction::Release, sample_rate)
+            .context("failed to render key release sound")?;
         let voices = Arc::new(VoiceBank::new(&press, &release));
         let stream_error = Arc::new(AtomicBool::new(false));
         let channels = usize::from(config.channels).max(1);
@@ -111,15 +94,9 @@ impl AudioOutput {
                 Arc::clone(&voices),
                 Arc::clone(&stream_error),
             )?,
-            format => {
-                return Err(AudioOutputError(format!(
-                    "unsupported audio sample format: {format:?}"
-                )));
-            }
+            format => bail!("unsupported audio sample format: {format:?}"),
         };
-        stream
-            .play()
-            .map_err(|error| AudioOutputError(format!("cannot start audio output: {error}")))?;
+        stream.play().context("cannot start audio output")?;
 
         Ok(Self {
             _stream: stream,
@@ -129,12 +106,11 @@ impl AudioOutput {
     }
 
     /// Schedules a press or release sound without waiting for playback.
-    pub fn trigger(&self, action: KeyAction) -> Result<(), AudioOutputError> {
-        if self.stream_error.load(Ordering::Acquire) {
-            return Err(AudioOutputError(
-                "audio output stream reported an error".into(),
-            ));
-        }
+    pub fn trigger(&self, action: KeyAction) -> Result<()> {
+        ensure!(
+            !self.stream_error.load(Ordering::Acquire),
+            "audio output stream reported an error"
+        );
         self.voices.trigger(action);
         Ok(())
     }
@@ -146,7 +122,7 @@ fn build_stream<T>(
     channels: usize,
     voices: Arc<VoiceBank>,
     stream_error: Arc<AtomicBool>,
-) -> Result<Stream, AudioOutputError>
+) -> Result<Stream>
 where
     T: SizedSample + FromSample<f32>,
 {
@@ -157,7 +133,7 @@ where
             move |_| stream_error.store(true, Ordering::Release),
             None,
         )
-        .map_err(|error| AudioOutputError(format!("cannot build audio output stream: {error}")))
+        .context("cannot build audio output stream")
 }
 
 fn write_output<T>(output: &mut [T], channels: usize, voices: &VoiceBank)
@@ -212,28 +188,27 @@ mod tests {
     use patingog_core::{KeyAction, SwitchProfile, render_key_sound};
 
     #[test]
-    fn triggers_use_the_fixed_voice_pool() {
-        let press = render_key_sound(SwitchProfile::Clicky, KeyAction::Press, 44_100);
-        let release = render_key_sound(SwitchProfile::Clicky, KeyAction::Release, 44_100);
-        assert!(press.is_ok());
-        assert!(release.is_ok());
-        if let (Ok(press), Ok(release)) = (press, release) {
-            let bank = VoiceBank::new(&press, &release);
-            for _ in 0..VOICE_COUNT {
-                bank.trigger(KeyAction::Press);
-            }
-            assert!(
-                bank.voices
-                    .iter()
-                    .all(|voice| voice.state.load(std::sync::atomic::Ordering::Acquire) == 2)
-            );
-            bank.trigger(KeyAction::Release);
-            assert_eq!(
-                bank.voices[0]
-                    .state
-                    .load(std::sync::atomic::Ordering::Acquire),
-                3
-            );
+    fn triggers_use_the_fixed_voice_pool() -> anyhow::Result<()> {
+        let press = render_key_sound(SwitchProfile::Clicky, KeyAction::Press, 44_100)?;
+        let release = render_key_sound(SwitchProfile::Clicky, KeyAction::Release, 44_100)?;
+        let bank = VoiceBank::new(&press, &release);
+
+        for _ in 0..VOICE_COUNT {
+            bank.trigger(KeyAction::Press);
         }
+        assert!(
+            bank.voices
+                .iter()
+                .all(|voice| voice.state.load(std::sync::atomic::Ordering::Acquire) == 2)
+        );
+        bank.trigger(KeyAction::Release);
+        assert_eq!(
+            bank.voices[0]
+                .state
+                .load(std::sync::atomic::Ordering::Acquire),
+            3
+        );
+
+        Ok(())
     }
 }
