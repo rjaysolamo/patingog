@@ -15,6 +15,7 @@ PATINGOG is a free, open-source, Rust-powered mechanical keyboard sound engine f
 - Persistent low-latency audio output through CPAL.
 - Eight overlapping playback voices for quick repeated triggers.
 - patingog-input bounded event queue carrying press/release actions only.
+- patingog-runtime event loop connecting input actions to matching audio playback, with clean channel-disconnect shutdown.
 - No keyboard text capture, storage, or network transmission.
 
 ## Try PATINGOG
@@ -51,7 +52,8 @@ cargo run -p patingog-cli -- preview --profile tactile --output tactile.wav
 ├── crates/
 │   ├── patingog-core/      # Platform-independent sound synthesis
 │   ├── patingog-audio/     # CPAL audio-device output
-│   └── patingog-input/    # Privacy-safe keyboard event contract
+│   ├── patingog-input/    # Privacy-safe keyboard event contract
+│   └── patingog-runtime/  # Input-to-audio event loop
 ├── platforms/              # Planned OS-specific input adapters
 ├── docs/
 ├── skills/
