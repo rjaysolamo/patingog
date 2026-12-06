@@ -19,28 +19,27 @@ jobs:
     name: Repository checks
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
+      - uses: actions/checkout@v4
       - name: Validate JSON files
         shell: bash
         run: |
           while IFS= read -r -d '' file; do
             python -m json.tool "$file" >/dev/null
           done < <(find . -type f -name '*.json' -not -path './.git/*' -print0)
-
       - name: Lint Markdown
         uses: DavidAnson/markdownlint-cli2-action@v19
         with:
           globs: '**/*.md'
 
   rust:
-    name: Rust quality
-    runs-on: ubuntu-latest
+    name: Rust quality (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
+      - uses: actions/checkout@v4
       - name: Check for Rust workspace
         id: workspace
         shell: bash
@@ -51,29 +50,28 @@ jobs:
             echo "present=false" >> "$GITHUB_OUTPUT"
             echo "No Cargo.toml yet; Rust checks will activate with the first workspace commit."
           fi
-
+      - name: Install Linux audio development libraries
+        if: runner.os == 'Linux' && steps.workspace.outputs.present == 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends pkg-config libasound2-dev libudev-dev
       - name: Install Rust toolchain
         if: steps.workspace.outputs.present == 'true'
         uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
-
       - name: Cache Rust dependencies
         if: steps.workspace.outputs.present == 'true'
         uses: Swatinem/rust-cache@v2
-
       - name: Check formatting
         if: steps.workspace.outputs.present == 'true'
         run: cargo fmt --all -- --check
-
       - name: Check workspace
         if: steps.workspace.outputs.present == 'true'
         run: cargo check --workspace --locked
-
       - name: Run Clippy
         if: steps.workspace.outputs.present == 'true'
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
-
       - name: Run tests
         if: steps.workspace.outputs.present == 'true'
         run: cargo test --workspace --locked
