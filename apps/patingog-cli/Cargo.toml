@@ -7,6 +7,7 @@ repository.workspace = true
 description = "Command-line tools for PATINGOG mechanical keyboard sounds"
 
 [dependencies]
+patingog-audio = { path = "../../crates/patingog-audio" }
 patingog-core = { path = "../../crates/patingog-core" }
 
 [lints]

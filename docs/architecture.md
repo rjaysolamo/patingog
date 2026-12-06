@@ -1,23 +1,25 @@
 # Architecture
 
-PATINGOG is a local-first, cross-platform mechanical keyboard sound engine. The first implementation milestone establishes a pure Rust sound synthesis core and a command-line WAV preview tool.
+PATINGOG is a local-first, cross-platform mechanical keyboard sound engine. The current workspace includes procedural sound synthesis, WAV preview export, and persistent system audio output.
 
 ## Current workspace
 
 ```text
-CLI preview
-    |
-patingog-core
-    |
-AudioBuffer (mono f32 samples)
-    |
-WAV writer (16-bit PCM)
+CLI
+ |-- preview --> WAV writer
+ |
+ |-- play -----> patingog-audio (CPAL output stream)
+                    |
+                 Voice pool
+                    |
+                 patingog-core (pre-rendered press/release buffers)
 ```
 
-- `crates/patingog-core`: platform-independent key-action model, switch profiles, and procedural sound synthesis.
-- `apps/patingog-cli`: command-line preview generation and WAV file output.
+- crates/patingog-core: platform-independent key-action model, switch profiles, and procedural sound synthesis.
+- crates/patingog-audio: default output-device selection, persistent audio stream, and fixed-size overlapping voice pool.
+- apps/patingog-cli: WAV preview generation and direct audio playback commands.
 
-The current engine does not listen to the keyboard or play audio directly through the system audio device.
+The audio engine can be triggered programmatically, but the application does not yet listen to the keyboard.
 
 ## Planned layers
 
@@ -26,35 +28,34 @@ Desktop application
        |
 Configuration and profile management
        |
-PATINGOG core / key-action model
+Input adapters -------- patingog-audio
+       |                      |
+macOS / Windows / Linux   CPAL output stream
        |
-Input adapters ---- Audio output
-       |                 |
-macOS / Windows / Linux  Local sound assets and synthesis
+KeyAction only
 ```
 
 ## Planned components
 
-- `crates/patingog-audio`: playback, mixing, and audio-device handling.
-- `crates/patingog-input`: input abstraction and lifecycle.
-- `crates/patingog-profiles`: switch profiles and sound-pack metadata.
-- `crates/patingog-config`: configuration loading and validation.
-- `platforms/macos`: macOS-specific event capture and permissions.
-- `platforms/windows`: Windows-specific event capture and permissions.
-- `platforms/linux`: separate X11 and Wayland input strategies.
-- `apps/desktop`: settings and tray/menu-bar experience.
+- crates/patingog-input: input abstraction and lifecycle.
+- crates/patingog-profiles: switch profiles and sound-pack metadata.
+- crates/patingog-config: configuration loading and validation.
+- platforms/macos: macOS-specific event capture and permissions.
+- platforms/windows: Windows-specific event capture and permissions.
+- platforms/linux: separate X11 and Wayland input strategies.
+- apps/desktop: settings and tray/menu-bar experience.
 
 Crate boundaries may change as implementation and platform constraints become clearer.
+
+## Audio callback rules
+
+The CPAL callback must not allocate, lock, block, or perform file/network I/O. Sound buffers are rendered before stream startup. A fixed-size voice pool uses atomic state to trigger and mix short press/release sounds. The stream is kept alive by AudioOutput and playback errors are surfaced to the caller.
 
 ## Input privacy and permissions
 
 Input backends must expose only the minimum key-action signal needed to trigger sound playback. They must not expose typed characters to the sound engine, log key contents, or retain key histories. Platform permissions must be explained to users, requested only when necessary, and handled with clear failure messages.
 
 Wayland does not provide a universal global-keyboard-listening API to ordinary desktop applications. Linux support therefore needs an explicit supported-backend strategy rather than assuming X11 behavior works on Wayland.
-
-## Audio behavior
-
-Input callbacks must not perform blocking file I/O or expensive processing. Sound assets should be loaded or prepared outside the real-time callback path. Playback must degrade gracefully when no output device is available.
 
 ## Stability
 

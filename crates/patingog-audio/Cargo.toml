@@ -1,0 +1,14 @@
+[package]
+name = "patingog-audio"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+description = "Low-latency audio output for PATINGOG"
+
+[dependencies]
+cpal = "=0.16.0"
+patingog-core = { path = "../patingog-core" }
+
+[lints]
+workspace = true

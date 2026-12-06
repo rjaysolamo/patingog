@@ -4,41 +4,52 @@
 
 PATINGOG is a free, open-source, Rust-powered mechanical keyboard sound engine for macOS, Windows, and Linux. It aims to bring customizable mechanical typing sounds to ordinary keyboards.
 
-> **Early development:** The first Rust sound-synthesis engine and WAV preview CLI are implemented. Live audio playback, global keyboard input adapters, and the desktop application are not implemented yet.
+> **Early development:** Sound synthesis, WAV export, and real-time audio-device playback are implemented. Global keyboard input adapters and the desktop application are not implemented yet.
 
 ## Current implementation
 
-- Pure Rust sound synthesis in `patingog-core`.
+- Pure Rust sound synthesis in patingog-core.
 - Linear, tactile, and clicky sound profiles.
 - Press and release sound generation.
 - CLI for exporting 16-bit PCM WAV previews.
+- Persistent low-latency audio output through CPAL.
+- Eight overlapping playback voices for quick repeated triggers.
 - No keyboard text capture, storage, or network transmission.
 
-## Try the sound generator
+## Try PATINGOG
 
-Requires the Rust stable toolchain.
+Requires the Rust stable toolchain and a working audio output device.
+
+Play a sound through your default audio device:
+
+```sh
+cargo run -p patingog-cli -- play --profile clicky
+```
+
+Try another profile:
+
+```sh
+cargo run -p patingog-cli -- play --profile tactile
+cargo run -p patingog-cli -- play --profile linear
+```
+
+Export a WAV preview:
 
 ```sh
 cargo run -p patingog-cli -- preview --profile clicky
-```
-
-Choose another profile or output path:
-
-```sh
 cargo run -p patingog-cli -- preview --profile linear --output linear.wav
 cargo run -p patingog-cli -- preview --profile tactile --output tactile.wav
 ```
-
-The generated WAV file can be opened with your operating system's audio player.
 
 ## Workspace
 
 ```text
 .
 ├── apps/
-│   └── patingog-cli/       # Sound preview command-line application
+│   └── patingog-cli/       # Playback and WAV preview commands
 ├── crates/
-│   └── patingog-core/      # Platform-independent sound synthesis
+│   ├── patingog-core/      # Platform-independent sound synthesis
+│   └── patingog-audio/     # CPAL audio-device output
 ├── platforms/              # Planned OS-specific input adapters
 ├── docs/
 ├── skills/
