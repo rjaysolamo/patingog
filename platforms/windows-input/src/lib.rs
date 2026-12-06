@@ -141,9 +141,10 @@ mod platform {
         let hook = unsafe { SetWindowsHookExW(WH_KEYBOARD_LL, Some(keyboard_hook), null_mut(), 0) };
         if hook.is_null() {
             EVENTS.with(|slot| *slot.borrow_mut() = None);
-            let error = format!("failed to install Windows keyboard hook (Win32 error {})", unsafe {
-                GetLastError()
-            });
+            let error = format!(
+                "failed to install Windows keyboard hook (Win32 error {})",
+                unsafe { GetLastError() }
+            );
             let _ = ready_sender.send(Err(error.clone()));
             bail!("{error}");
         }
@@ -171,9 +172,10 @@ mod platform {
             // SAFETY: message is valid, and null HWND with zero filters reads this thread's queue.
             let status = unsafe { GetMessageW(message, null_mut(), 0, 0) };
             if status == -1 {
-                bail!("Windows keyboard message loop failed (Win32 error {})", unsafe {
-                    GetLastError()
-                });
+                bail!(
+                    "Windows keyboard message loop failed (Win32 error {})",
+                    unsafe { GetLastError() }
+                );
             }
             if status == 0 {
                 return Ok(());
