@@ -67,7 +67,10 @@ impl AudioBuffer {
     /// Creates a buffer from synthesized samples.
     #[must_use]
     pub const fn new(sample_rate: u32, samples: Vec<f32>) -> Self {
-        Self { sample_rate, samples }
+        Self {
+            sample_rate,
+            samples,
+        }
     }
 
     /// Returns the sample rate in samples per second.
@@ -142,15 +145,18 @@ pub fn render_key_sound(
         SwitchProfile::Tactile => 0.32,
         SwitchProfile::Clicky => 0.38,
     };
-    let release_scale = if action == KeyAction::Release { 0.72 } else { 1.0 };
+    let release_scale = if action == KeyAction::Release {
+        0.72
+    } else {
+        1.0
+    };
     let mut noise_state = 0x9E37_79B9_u32;
     let mut samples = Vec::with_capacity(sample_count);
 
     for index in 0..sample_count {
         let position = index as f32 / sample_count.max(1) as f32;
         let decay = (-position * 13.0).exp();
-        let phase =
-            std::f32::consts::TAU * frequency * index as f32 / sample_rate as f32;
+        let phase = std::f32::consts::TAU * frequency * index as f32 / sample_rate as f32;
         let tone = phase.sin() * decay * amplitude;
         noise_state ^= noise_state << 13;
         noise_state ^= noise_state >> 17;
@@ -167,9 +173,7 @@ pub fn render_key_sound(
             0.0
         };
         let envelope = (1.0 - position).powi(2);
-        let sample = (tone + noise + tactile_bump + click_transient)
-            * envelope
-            * release_scale;
+        let sample = (tone + noise + tactile_bump + click_transient) * envelope * release_scale;
         samples.push(sample.clamp(-1.0, 1.0));
     }
 
@@ -214,7 +218,10 @@ mod tests {
     #[test]
     fn parses_only_supported_profile_names() {
         assert_eq!(SwitchProfile::from_str("linear"), Ok(SwitchProfile::Linear));
-        assert_eq!(SwitchProfile::from_str("tactile"), Ok(SwitchProfile::Tactile));
+        assert_eq!(
+            SwitchProfile::from_str("tactile"),
+            Ok(SwitchProfile::Tactile)
+        );
         assert_eq!(SwitchProfile::from_str("clicky"), Ok(SwitchProfile::Clicky));
         assert!(SwitchProfile::from_str("silent").is_err());
     }
