@@ -45,20 +45,29 @@ mod platform {
         }
 
         fn stop_worker(&mut self) -> Result<()> {
-            if let Some(thread_id) = self.thread_id.take() {
-                // SAFETY: The thread ID belongs to this adapter's live message-loop thread.
+            let stop_error = self.thread_id.take().and_then(|thread_id| {
+                // SAFETY: The thread ID belongs to this adapter's message-loop thread.
                 let posted = unsafe { PostThreadMessageW(thread_id, WM_QUIT, 0, 0) };
-                ensure!(posted != 0, "failed to stop Windows keyboard listener (Win32 error {})", unsafe {
-                    GetLastError()
-                });
-            }
+                (posted == 0).then(|| {
+                    anyhow!(
+                        "failed to stop Windows keyboard listener (Win32 error {})",
+                        unsafe { GetLastError() }
+                    )
+                })
+            });
 
-            if let Some(worker) = self.worker.take() {
+            let worker_result = if let Some(worker) = self.worker.take() {
                 worker
                     .join()
-                    .map_err(|_| anyhow!("Windows keyboard listener thread panicked"))??;
+                    .map_err(|_| anyhow!("Windows keyboard listener thread panicked"))?
+            } else {
+                Ok(())
+            };
+
+            if let Some(error) = stop_error {
+                return Err(error);
             }
-            Ok(())
+            worker_result
         }
     }
 
