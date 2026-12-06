@@ -6,5 +6,8 @@ rust-version.workspace = true
 repository.workspace = true
 description = "Pure Rust mechanical keyboard sound synthesis primitives"
 
+[dependencies]
+anyhow = "1.0.105"
+
 [lints]
 workspace = true
