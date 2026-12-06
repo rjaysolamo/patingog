@@ -16,7 +16,7 @@ PATINGOG is a free, open-source, Rust-powered mechanical keyboard sound engine f
 - Eight overlapping playback voices for quick repeated triggers.
 - patingog-input bounded event queue carrying press/release actions only.
 - patingog-runtime event loop connecting input actions to matching audio playback, with clean channel-disconnect shutdown.
-- macOS listen-only keyboard event tap; forwards only press/release actions.
+- macOS 10.15+ listen-only keyboard event tap; forwards only press/release actions after explicit Input Monitoring permission.
 - No keyboard text capture, storage, or network transmission.
 
 ## Try PATINGOG
@@ -57,7 +57,6 @@ cargo run -p patingog-cli -- preview --profile tactile --output tactile.wav
 │   └── patingog-runtime/  # Input-to-audio event loop
 ├── platforms/
 │   └── macos-input/       # Isolated macOS Core Graphics event-tap adapter
-├── platforms/              # Planned OS-specific input adapters
 ├── docs/
 ├── skills/
 ├── .github/
