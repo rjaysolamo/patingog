@@ -76,7 +76,10 @@ fn run_play(mut arguments: impl Iterator<Item = String>) -> Result<(), Box<dyn E
     thread::sleep(Duration::from_millis(70));
     output.trigger(KeyAction::Release)?;
     thread::sleep(Duration::from_millis(100));
-    println!("Played {} preview through the default audio device", profile.as_str());
+    println!(
+        "Played {} preview through the default audio device",
+        profile.as_str()
+    );
     Ok(())
 }
 
