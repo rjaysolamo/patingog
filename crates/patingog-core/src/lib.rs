@@ -2,7 +2,7 @@
 
 use std::str::FromStr;
 
-use anyhow::{Result, ensure, bail};
+use anyhow::{Result, bail, ensure};
 
 /// The action that triggered a sound.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -55,7 +55,10 @@ impl AudioBuffer {
     /// Creates a buffer from synthesized samples.
     #[must_use]
     pub const fn new(sample_rate: u32, samples: Vec<f32>) -> Self {
-        Self { sample_rate, samples }
+        Self {
+            sample_rate,
+            samples,
+        }
     }
 
     /// Returns the sample rate in samples per second.
@@ -113,7 +116,11 @@ pub fn render_key_sound(
         SwitchProfile::Tactile => 0.32,
         SwitchProfile::Clicky => 0.38,
     };
-    let release_scale = if action == KeyAction::Release { 0.72 } else { 1.0 };
+    let release_scale = if action == KeyAction::Release {
+        0.72
+    } else {
+        1.0
+    };
     let mut noise_state = 0x9E37_79B9_u32;
     let mut samples = Vec::with_capacity(sample_count);
 
