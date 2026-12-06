@@ -4,7 +4,7 @@
 
 PATINGOG is a free, open-source, Rust-powered mechanical keyboard sound engine for macOS, Windows, and Linux. It brings customizable mechanical typing sounds to ordinary keyboards.
 
-> Project status: foundation and repository tooling are being established. Cross-platform input and audio features are not implemented yet.
+> Project status: repository tooling and documentation are being established. Cross-platform input and audio features are not implemented yet.
 
 ## Project goals
 
@@ -12,21 +12,24 @@ PATINGOG is a free, open-source, Rust-powered mechanical keyboard sound engine f
 - Provide switch-inspired sound profiles and user-created sound packs.
 - Keep the core engine reusable by Rust applications and developers.
 - Support macOS, Windows, and Linux through platform-specific input adapters.
-- Avoid collecting or transmitting typed text. Input handling should process key events only.
+- Avoid collecting or transmitting typed text. Process only the minimum key-event data required for sound playback.
 - Remain free and open source.
 
-## Repository layout
+## Repository structure
 
 ```text
 .
-├── .devcontainer/       # Reproducible development container
-├── .github/             # CI/CD, issue/PR templates, and contributor skills
-├── docs/                # Architecture, development, and release documentation
+├── .devcontainer/       # Reproducible Rust development environment
+├── .github/             # Actions, issue/PR templates, and GitHub configuration
+├── docs/                # Architecture, development, CI/CD, and release docs
+├── skills/              # Reusable guidance for contributors and coding agents
 ├── crates/              # Reusable Rust libraries (planned)
 ├── platforms/           # OS-specific integrations (planned)
 ├── apps/                # Desktop application (planned)
+├── AGENTS.md            # Instructions for coding agents
 ├── CONTRIBUTING.md
 ├── CODE_OF_CONDUCT.md
+├── SECURITY.md
 └── README.md
 ```
 
@@ -39,10 +42,11 @@ The Rust workspace and application crates will be introduced with the first impl
 - [Project architecture](docs/architecture.md)
 - [Development setup](docs/development.md)
 - [CI/CD and releases](docs/ci-cd.md)
+- [Reusable contributor skills](skills/)
 - [Security policy](SECURITY.md)
 - [Contributing](CONTRIBUTING.md)
 - [Code of Conduct](CODE_OF_CONDUCT.md)
 
 ## License
 
-PATINGOG is intended to be dual-licensed under MIT OR Apache-2.0. License files will be added before the first source-code release.
+The project license will be finalized and added before the first source-code release.
