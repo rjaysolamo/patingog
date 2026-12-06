@@ -4,6 +4,7 @@ members = [
     "crates/patingog-core",
     "crates/patingog-audio",
     "crates/patingog-input",
+    "crates/patingog-runtime",
     "apps/patingog-cli",
 ]
 
