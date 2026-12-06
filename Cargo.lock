@@ -424,6 +424,13 @@ name = "patingog-core"
 version = "0.1.0"
 
 [[package]]
+name = "patingog-input"
+version = "0.1.0"
+dependencies = [
+ "patingog-core",
+]
+
+[[package]]
 name = "pin-project-lite"
 version = "0.2.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
