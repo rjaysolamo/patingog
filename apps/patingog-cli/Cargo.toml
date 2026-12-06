@@ -1,0 +1,13 @@
+[package]
+name = "patingog-cli"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+description = "Command-line tools for PATINGOG mechanical keyboard sounds"
+
+[dependencies]
+patingog-core = { path = "../../crates/patingog-core" }
+
+[lints]
+workspace = true

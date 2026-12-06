@@ -1,0 +1,10 @@
+[package]
+name = "patingog-core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+description = "Pure Rust mechanical keyboard sound synthesis primitives"
+
+[lints]
+workspace = true
