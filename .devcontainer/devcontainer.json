@@ -1,0 +1,23 @@
+{
+  "name": "PATINGOG Rust",
+  "build": { "dockerfile": "Dockerfile" },
+  "remoteUser": "vscode",
+  "updateRemoteUserUID": true,
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "rust-lang.rust-analyzer",
+        "tamasfe.even-better-toml",
+        "vadimcn.vscode-lldb",
+        "DavidAnson.vscode-markdownlint"
+      ],
+      "settings": {
+        "editor.formatOnSave": true,
+        "[rust]": { "editor.defaultFormatter": "rust-lang.rust-analyzer" }
+      }
+    }
+  },
+  "postCreateCommand": "rustup component add rustfmt clippy",
+  "forwardPorts": [],
+  "remoteEnv": { "RUST_BACKTRACE": "1" }
+}
