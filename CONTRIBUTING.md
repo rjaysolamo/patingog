@@ -34,8 +34,11 @@ For documentation-only changes, check Markdown formatting and verify links and c
 
 ## Rust contribution expectations
 
-- Prefer clear, small, idiomatic Rust.
-- Handle errors explicitly; avoid `unwrap()`, `expect()`, and panic-based control flow in production code.
+- Use `anyhow::Result<T>` as the standard return type for fallible functions across workspace crates.
+- Use `anyhow::Context`, `anyhow::bail!`, and `anyhow::ensure!` to add useful context and report failures.
+- Do not introduce custom error types, `Box<dyn Error>`, alternate error frameworks, or custom `Result` aliases.
+- Propagate errors with `?`; handle errors explicitly at application boundaries.
+- Avoid `unwrap()`, `expect()`, and panic-based control flow in production code.
 - Do not add unused code, blanket lint suppressions, or unnecessary dependencies.
 - Keep platform-specific code behind clear platform boundaries.
 - Add tests for behavior, edge cases, and regressions.
