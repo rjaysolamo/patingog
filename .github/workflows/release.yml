@@ -11,36 +11,45 @@ permissions:
 
 jobs:
   build:
-    name: Build release workspace
-    runs-on: ubuntu-latest
+    name: Build (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            artifact: linux-x86_64
+          - os: windows-latest
+            artifact: windows-x86_64
+          - os: macos-latest
+            artifact: macos-arm64
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
-
       - name: Require Rust workspace
         run: test -f Cargo.toml
-
+      - name: Install Linux audio development libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends pkg-config libasound2-dev libudev-dev
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
-
       - name: Cache dependencies
         uses: Swatinem/rust-cache@v2
-
       - name: Verify
         run: |
           cargo fmt --all -- --check
           cargo check --workspace --locked
           cargo clippy --workspace --all-targets --locked -- -D warnings
           cargo test --workspace --locked
-
       - name: Build
         run: cargo build --workspace --release --locked
-
       - name: Upload build output
         uses: actions/upload-artifact@v4
         with:
-          name: patingog-${{ github.ref_name }}-linux-x86_64
+          name: patingog-${{ github.ref_name }}-${{ matrix.artifact }}
           path: target/release/
           if-no-files-found: error
           retention-days: 30
