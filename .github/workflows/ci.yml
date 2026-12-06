@@ -76,3 +76,21 @@ jobs:
       - name: Run tests
         if: steps.workspace.outputs.present == 'true'
         run: cargo test --workspace --locked
+
+  macos-input:
+    name: macOS native input adapter
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - name: Check formatting
+        run: cargo fmt --manifest-path platforms/macos-input/Cargo.toml -- --check
+      - name: Check macOS adapter
+        run: cargo check --manifest-path platforms/macos-input/Cargo.toml
+      - name: Run Clippy
+        run: cargo clippy --manifest-path platforms/macos-input/Cargo.toml --all-targets -- -D warnings
+      - name: Run adapter tests
+        run: cargo test --manifest-path platforms/macos-input/Cargo.toml
