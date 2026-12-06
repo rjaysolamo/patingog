@@ -6,7 +6,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
-use cpal::{FromSample, SampleFormat, SizedSample, Stream, StreamConfig};
+use cpal::{FromSample, Sample, SampleFormat, SizedSample, Stream, StreamConfig};
 use patingog_core::{AudioBuffer, KeyAction, RenderError, SwitchProfile, render_key_sound};
 
 const VOICE_COUNT: usize = 8;
@@ -162,7 +162,7 @@ where
 
 fn write_output<T>(output: &mut [T], channels: usize, voices: &VoiceBank)
 where
-    T: FromSample<f32>,
+    T: Sample + FromSample<f32>,
 {
     for frame in output.chunks_mut(channels) {
         let mut mixed = 0.0_f32;
