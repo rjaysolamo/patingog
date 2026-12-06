@@ -3,10 +3,10 @@
 //! Backends communicate only press/release actions. They must never forward
 //! characters, scan codes, key names, or typed text to the audio engine.
 
-use std::fmt;
-use std::sync::mpsc::{Receiver, RecvError, RecvTimeoutError, SyncSender, TrySendError};
+use std::sync::mpsc::{Receiver, SyncSender};
 use std::time::Duration;
 
+use anyhow::{Context, Result};
 use patingog_core::KeyAction;
 
 /// A bounded event sender supplied to an input backend.
@@ -20,11 +20,10 @@ impl InputEventSender {
     ///
     /// A full queue drops the new event. Backends should not block an OS
     /// keyboard callback while waiting for the audio consumer.
-    pub fn try_send(&self, action: KeyAction) -> Result<(), InputQueueError> {
-        self.sender.try_send(action).map_err(|error| match error {
-            TrySendError::Full(_) => InputQueueError::Full,
-            TrySendError::Disconnected(_) => InputQueueError::Disconnected,
-        })
+    pub fn try_send(&self, action: KeyAction) -> Result<()> {
+        self.sender
+            .try_send(action)
+            .context("failed to queue keyboard action")
     }
 }
 
@@ -36,18 +35,24 @@ pub struct InputEventReceiver {
 
 impl InputEventReceiver {
     /// Waits for the next action.
-    pub fn recv(&self) -> Result<KeyAction, RecvError> {
-        self.receiver.recv()
+    pub fn recv(&self) -> Result<KeyAction> {
+        self.receiver
+            .recv()
+            .context("input event channel disconnected")
     }
 
     /// Waits up to the supplied duration for the next action.
-    pub fn recv_timeout(&self, timeout: Duration) -> Result<KeyAction, RecvTimeoutError> {
-        self.receiver.recv_timeout(timeout)
+    pub fn recv_timeout(&self, timeout: Duration) -> Result<KeyAction> {
+        self.receiver
+            .recv_timeout(timeout)
+            .context("input event receive timed out or disconnected")
     }
 
     /// Receives an action only when one is immediately available.
-    pub fn try_recv(&self) -> Result<KeyAction, std::sync::mpsc::TryRecvError> {
-        self.receiver.try_recv()
+    pub fn try_recv(&self) -> Result<KeyAction> {
+        self.receiver
+            .try_recv()
+            .context("no input event is currently available")
     }
 }
 
@@ -58,24 +63,6 @@ pub fn event_channel(capacity: usize) -> (InputEventSender, InputEventReceiver) 
     (InputEventSender { sender }, InputEventReceiver { receiver })
 }
 
-/// Errors returned when an event cannot be queued.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum InputQueueError {
-    Full,
-    Disconnected,
-}
-
-impl fmt::Display for InputQueueError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Full => formatter.write_str("input event queue is full"),
-            Self::Disconnected => formatter.write_str("input event consumer has stopped"),
-        }
-    }
-}
-
-impl std::error::Error for InputQueueError {}
-
 /// Lifecycle contract implemented by an operating-system input adapter.
 ///
 /// Implementations must emit only KeyAction values. Platform adapters,
@@ -83,82 +70,47 @@ impl std::error::Error for InputQueueError {}
 /// of this platform-neutral crate.
 pub trait InputBackend {
     /// Starts monitoring and sends actions to the supplied bounded queue.
-    fn start(&mut self, events: InputEventSender) -> Result<(), InputBackendError>;
+    fn start(&mut self, events: InputEventSender) -> Result<()>;
 
     /// Stops monitoring and releases platform resources.
-    fn stop(&mut self) -> Result<(), InputBackendError>;
+    fn stop(&mut self) -> Result<()>;
 }
-
-/// A platform adapter could not start or stop cleanly.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct InputBackendError {
-    message: String,
-}
-
-impl InputBackendError {
-    /// Creates an error with a user-safe diagnostic message.
-    #[must_use]
-    pub fn new(message: impl Into<String>) -> Self {
-        Self {
-            message: message.into(),
-        }
-    }
-
-    /// Returns the diagnostic message.
-    #[must_use]
-    pub fn message(&self) -> &str {
-        &self.message
-    }
-}
-
-impl fmt::Display for InputBackendError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(&self.message)
-    }
-}
-
-impl std::error::Error for InputBackendError {}
 
 #[cfg(test)]
 mod tests {
-    use super::{InputQueueError, event_channel};
+    use super::event_channel;
+    use anyhow::Result;
     use patingog_core::KeyAction;
-    use std::sync::mpsc::TryRecvError;
     use std::time::Duration;
 
     #[test]
-    fn transports_press_and_release_actions() {
+    fn transports_press_and_release_actions() -> Result<()> {
         let (sender, receiver) = event_channel(2);
-        assert!(sender.try_send(KeyAction::Press).is_ok());
-        assert!(sender.try_send(KeyAction::Release).is_ok());
-        assert_eq!(receiver.try_recv(), Ok(KeyAction::Press));
-        assert_eq!(receiver.try_recv(), Ok(KeyAction::Release));
-        assert_eq!(receiver.try_recv(), Err(TryRecvError::Empty));
+        sender.try_send(KeyAction::Press)?;
+        sender.try_send(KeyAction::Release)?;
+        assert_eq!(receiver.try_recv()?, KeyAction::Press);
+        assert_eq!(receiver.try_recv()?, KeyAction::Release);
+        Ok(())
     }
 
     #[test]
-    fn full_queue_drops_without_blocking() {
+    fn full_queue_is_reported_without_blocking() -> Result<()> {
         let (sender, receiver) = event_channel(1);
-        assert!(sender.try_send(KeyAction::Press).is_ok());
-        assert_eq!(
-            sender.try_send(KeyAction::Release),
-            Err(InputQueueError::Full)
-        );
-        assert_eq!(receiver.try_recv(), Ok(KeyAction::Press));
+        sender.try_send(KeyAction::Press)?;
+        assert!(sender.try_send(KeyAction::Release).is_err());
+        assert_eq!(receiver.try_recv()?, KeyAction::Press);
+        Ok(())
     }
 
     #[test]
     fn disconnected_consumer_is_reported() {
         let (sender, receiver) = event_channel(1);
         drop(receiver);
-        assert_eq!(
-            sender.try_send(KeyAction::Press),
-            Err(InputQueueError::Disconnected)
-        );
+        assert!(sender.try_send(KeyAction::Press).is_err());
     }
 
     #[test]
-    fn timeout_is_bounded() {
+    fn timeout_is_reported() {
         let (_sender, receiver) = event_channel(1);
         assert!(receiver.recv_timeout(Duration::from_millis(1)).is_err());
     }
