@@ -29,6 +29,7 @@ jobs:
       - name: Lint Markdown
         uses: DavidAnson/markdownlint-cli2-action@v19
         with:
+          config: .markdownlint-cli2.jsonc
           globs: '**/*.md'
 
   rust:
