@@ -76,26 +76,32 @@ mod platform {
             let worker = thread::Builder::new()
                 .name("patingog-macos-input".to_owned())
                 .spawn(move || {
-                    let tap = match create_keyboard_tap(events) {
-                        Ok(tap) => Arc::new(tap),
-                        Err(error) => {
-                            let message = format!("{error:#}");
-                            let _ = ready_sender.send(Err(message.clone()));
-                            return Err(anyhow!(message));
-                        }
-                    };
-
+                    let startup = create_keyboard_tap(events)
+                        .map(Arc::new)
+                        .map_err(|error| format!("{error:#}"));
                     ready_sender
-                        .send(Ok(Arc::clone(&tap)))
+                        .send(startup.as_ref().map(Arc::clone).map_err(Clone::clone))
                         .map_err(|_| anyhow!("macOS input startup receiver disconnected"))?;
+                    let tap = startup.map_err(anyhow::Error::msg)?;
                     tap.run().context("macOS keyboard event tap stopped unexpectedly")
                 })
                 .context("failed to start macOS keyboard listener thread")?;
 
-            let tap = match ready_receiver.recv().context("macOS keyboard listener failed during startup")? {
+            let startup = match ready_receiver.recv() {
+                Ok(startup) => startup,
+                Err(error) => {
+                    let _worker_result = worker
+                        .join()
+                        .map_err(|_| anyhow!("macOS keyboard listener thread panicked"))?;
+                    return Err(error).context("macOS keyboard listener failed during startup");
+                }
+            };
+            let tap = match startup {
                 Ok(tap) => tap,
                 Err(message) => {
-                    let _ = worker.join();
+                    let _worker_result = worker
+                        .join()
+                        .map_err(|_| anyhow!("macOS keyboard listener thread panicked"))?;
                     bail!("{message}");
                 }
             };
@@ -112,7 +118,9 @@ mod platform {
 
     impl Drop for MacOsInputBackend {
         fn drop(&mut self) {
-            let _ = self.stop_worker();
+            if let Err(error) = self.stop_worker() {
+                eprintln!("patingog: failed to stop macOS input listener: {error:#}");
+            }
         }
     }
 
@@ -125,7 +133,9 @@ mod platform {
             move |event: &TappedEvent<'_>| {
                 if let Some(action) = action_for_event(event) {
                     // A full bounded queue drops this event instead of blocking Core Graphics.
-                    let _ = events.try_send(action);
+                    match events.try_send(action) {
+                        Ok(()) | Err(_) => {}
+                    }
                 }
                 TapAction::Pass
             },
