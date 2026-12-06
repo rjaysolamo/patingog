@@ -1,6 +1,10 @@
 [workspace]
 resolver = "2"
-members = ["crates/patingog-core", "apps/patingog-cli"]
+members = [
+    "crates/patingog-core",
+    "crates/patingog-audio",
+    "apps/patingog-cli",
+]
 
 [workspace.package]
 version = "0.1.0"
