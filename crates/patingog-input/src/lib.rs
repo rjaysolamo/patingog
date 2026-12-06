@@ -55,10 +55,7 @@ impl InputEventReceiver {
 #[must_use]
 pub fn event_channel(capacity: usize) -> (InputEventSender, InputEventReceiver) {
     let (sender, receiver) = std::sync::mpsc::sync_channel(capacity.max(1));
-    (
-        InputEventSender { sender },
-        InputEventReceiver { receiver },
-    )
+    (InputEventSender { sender }, InputEventReceiver { receiver })
 }
 
 /// Errors returned when an event cannot be queued.
