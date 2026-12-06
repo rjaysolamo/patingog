@@ -73,8 +73,8 @@ mod tests {
         drop(sender);
 
         let result = consume_events(receiver, |_| bail!("audio output failed"));
-        assert!(result.is_err());
-        assert!(format!("{:#}", result.err().context("missing error")).contains("audio output failed"));
+        let error = result.err().context("expected audio sink failure")?;
+        assert!(format!("{error:#}").contains("audio output failed"));
         Ok(())
     }
 }
