@@ -1,0 +1,43 @@
+name: Security
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: '23 4 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  dependency-audit:
+    name: Rust dependency audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check for Cargo.lock
+        id: lockfile
+        shell: bash
+        run: |
+          if [[ -f Cargo.lock ]]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "No Cargo.lock yet; dependency audit will activate with the Rust workspace."
+          fi
+
+      - name: Install Rust
+        if: steps.lockfile.outputs.present == 'true'
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install cargo-audit
+        if: steps.lockfile.outputs.present == 'true'
+        run: cargo install cargo-audit --locked
+
+      - name: Audit dependencies
+        if: steps.lockfile.outputs.present == 'true'
+        run: cargo audit
