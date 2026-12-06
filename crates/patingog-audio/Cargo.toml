@@ -7,6 +7,7 @@ repository.workspace = true
 description = "Low-latency audio output for PATINGOG"
 
 [dependencies]
+anyhow = "1.0.105"
 cpal = "=0.16.0"
 patingog-core = { path = "../patingog-core" }
 

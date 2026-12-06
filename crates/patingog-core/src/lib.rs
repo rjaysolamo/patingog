@@ -1,8 +1,8 @@
 //! Platform-independent mechanical keyboard sound synthesis.
 
-use std::error::Error;
-use std::fmt;
 use std::str::FromStr;
+
+use anyhow::{Result, bail, ensure};
 
 /// The action that triggered a sound.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -32,29 +32,17 @@ impl SwitchProfile {
 }
 
 impl FromStr for SwitchProfile {
-    type Err = ProfileParseError;
+    type Err = anyhow::Error;
 
-    fn from_str(value: &str) -> Result<Self, Self::Err> {
+    fn from_str(value: &str) -> Result<Self> {
         match value {
             "linear" => Ok(Self::Linear),
             "tactile" => Ok(Self::Tactile),
             "clicky" => Ok(Self::Clicky),
-            _ => Err(ProfileParseError),
+            _ => bail!("unknown profile; choose linear, tactile, or clicky"),
         }
     }
 }
-
-/// Returned when a switch profile name is not recognized.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct ProfileParseError;
-
-impl fmt::Display for ProfileParseError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str("unknown profile; choose linear, tactile, or clicky")
-    }
-}
-
-impl Error for ProfileParseError {}
 
 /// A mono floating-point audio buffer.
 #[derive(Clone, Debug, PartialEq)]
@@ -98,33 +86,16 @@ impl AudioBuffer {
     }
 }
 
-/// Errors returned when synthesizing audio.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum RenderError {
-    InvalidSampleRate,
-}
-
-impl fmt::Display for RenderError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::InvalidSampleRate => {
-                formatter.write_str("sample rate must be between 8000 and 192000 Hz")
-            }
-        }
-    }
-}
-
-impl Error for RenderError {}
-
 /// Synthesizes one mechanical-style key action without handling typed characters.
 pub fn render_key_sound(
     profile: SwitchProfile,
     action: KeyAction,
     sample_rate: u32,
-) -> Result<AudioBuffer, RenderError> {
-    if !(8_000..=192_000).contains(&sample_rate) {
-        return Err(RenderError::InvalidSampleRate);
-    }
+) -> Result<AudioBuffer> {
+    ensure!(
+        (8_000..=192_000).contains(&sample_rate),
+        "sample rate must be between 8000 and 192000 Hz"
+    );
 
     let duration_ms: u64 = match (profile, action) {
         (SwitchProfile::Linear, KeyAction::Press) => 28,
@@ -186,27 +157,26 @@ mod tests {
     use std::str::FromStr;
 
     #[test]
-    fn renders_non_empty_audio_for_every_profile_and_action() {
+    fn renders_non_empty_audio_for_every_profile_and_action() -> anyhow::Result<()> {
         for profile in [
             SwitchProfile::Linear,
             SwitchProfile::Tactile,
             SwitchProfile::Clicky,
         ] {
             for action in [KeyAction::Press, KeyAction::Release] {
-                let audio = render_key_sound(profile, action, 44_100);
-                assert!(audio.is_ok());
-                if let Ok(buffer) = audio {
-                    assert!(!buffer.is_empty());
-                    assert!(buffer.samples().iter().all(|sample| sample.is_finite()));
-                    assert!(
-                        buffer
-                            .samples()
-                            .iter()
-                            .all(|sample| (-1.0..=1.0).contains(sample))
-                    );
-                }
+                let buffer = render_key_sound(profile, action, 44_100)?;
+                assert!(!buffer.is_empty());
+                assert!(buffer.samples().iter().all(|sample| sample.is_finite()));
+                assert!(
+                    buffer
+                        .samples()
+                        .iter()
+                        .all(|sample| (-1.0..=1.0).contains(sample))
+                );
             }
         }
+
+        Ok(())
     }
 
     #[test]
@@ -217,12 +187,9 @@ mod tests {
 
     #[test]
     fn parses_only_supported_profile_names() {
-        assert_eq!(SwitchProfile::from_str("linear"), Ok(SwitchProfile::Linear));
-        assert_eq!(
-            SwitchProfile::from_str("tactile"),
-            Ok(SwitchProfile::Tactile)
-        );
-        assert_eq!(SwitchProfile::from_str("clicky"), Ok(SwitchProfile::Clicky));
+        assert!(SwitchProfile::from_str("linear").is_ok_and(|p| p == SwitchProfile::Linear));
+        assert!(SwitchProfile::from_str("tactile").is_ok_and(|p| p == SwitchProfile::Tactile));
+        assert!(SwitchProfile::from_str("clicky").is_ok_and(|p| p == SwitchProfile::Clicky));
         assert!(SwitchProfile::from_str("silent").is_err());
     }
 }

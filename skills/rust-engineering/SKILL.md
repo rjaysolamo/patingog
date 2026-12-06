@@ -1,6 +1,6 @@
 ---
 name: rust-engineering
-description: Guidance for implementing and reviewing PATINGOG Rust code.
+description: Guidance for implementing or reviewing PATINGOG Rust code.
 ---
 
 # Rust engineering skill
@@ -9,9 +9,11 @@ Use this skill when adding or reviewing Rust crates, APIs, tests, or internal ar
 
 ## Principles
 
-- Prefer small, explicit, idiomatic Rust APIs.
-- Use typed errors and propagate failures; do not use `unwrap()`, `expect()`, or panic-based control flow in production paths.
-- Avoid unused items, unnecessary abstractions, blanket lint suppressions, and dependencies without a clear need.
+- Use `anyhow::Result<T>` as the standard return type for every fallible function.
+- Use `anyhow::Context`, `anyhow::bail!`, and `anyhow::ensure!` to add context and report failures.
+- Do not create custom error types, `Box<dyn Error>`, custom `Result` aliases, or use alternative error frameworks.
+- Propagate failures with `?`; handle them explicitly at application boundaries.
+- Avoid `unwrap()`, `expect()`, panic-based control flow, ignored errors, and unnecessary abstractions.
 - Keep ownership, concurrency, and shutdown behavior explicit.
 - Keep real-time audio callbacks bounded and free of blocking I/O.
 
