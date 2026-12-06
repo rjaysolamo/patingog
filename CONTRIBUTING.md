@@ -1,0 +1,52 @@
+# Contributing to PATINGOG
+
+Thanks for helping make PATINGOG useful to keyboard users and Rust developers.
+
+## Before you start
+
+1. Read the [Code of Conduct](CODE_OF_CONDUCT.md).
+2. Check existing issues and pull requests before starting substantial work.
+3. For a large change, open an issue first so the design can be discussed.
+4. Keep changes focused and explain the problem they solve.
+
+## Development workflow
+
+1. Fork the repository and create a focused branch from `main`.
+2. Make the smallest complete change that solves the problem.
+3. Add or update tests and documentation.
+4. Run the checks listed below.
+5. Open a pull request using the repository template.
+
+Use descriptive branch names such as `feat/audio-profiles`, `fix/input-cleanup`, or `docs/linux-setup`.
+
+## Required checks
+
+When the Rust workspace is present, run:
+
+```sh
+cargo fmt --all -- --check
+cargo check --workspace --locked
+cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo test --workspace --locked
+```
+
+For documentation-only changes, check Markdown formatting and verify links and code examples where practical. CI is the final source of truth for required checks.
+
+## Rust contribution expectations
+
+- Prefer clear, small, idiomatic Rust.
+- Handle errors explicitly; avoid `unwrap()`, `expect()`, and panic-based control flow in production code.
+- Do not add unused code, blanket lint suppressions, or unnecessary dependencies.
+- Keep platform-specific code behind clear platform boundaries.
+- Add tests for behavior, edge cases, and regressions.
+- Never capture, log, persist, or transmit the characters users type. PATINGOG should process only the minimum key-event data needed to trigger audio.
+
+## Pull requests
+
+A pull request should include a concise problem statement, implementation summary, tests and commands run, documentation updates, and platform-specific behavior or permissions.
+
+Keep pull requests reviewable. Do not combine unrelated refactors with feature work.
+
+## Reporting vulnerabilities
+
+Do not report security vulnerabilities in public issues. Follow [SECURITY.md](SECURITY.md).
