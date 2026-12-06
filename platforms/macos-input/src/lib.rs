@@ -10,8 +10,7 @@ mod platform {
 
     use anyhow::{Context, Result, anyhow, bail, ensure};
     use cgevents::{
-        CGEventTapOptions, CGEventType, EventTap, TapAction, TapLocation, TapPlacement,
-        TappedEvent,
+        CGEventTapOptions, CGEventType, EventTap, TapAction, TapLocation, TapPlacement, TappedEvent,
     };
     use patingog_core::KeyAction;
     use patingog_input::{InputBackend, InputEventSender};
@@ -29,7 +28,10 @@ mod platform {
         /// Creates a stopped backend. No permission prompt or listener starts.
         #[must_use]
         pub const fn new() -> Self {
-            Self { tap: None, worker: None }
+            Self {
+                tap: None,
+                worker: None,
+            }
         }
 
         /// Opens the macOS Input Monitoring permission prompt.
@@ -66,7 +68,10 @@ mod platform {
 
     impl InputBackend for MacOsInputBackend {
         fn start(&mut self, events: InputEventSender) -> Result<()> {
-            ensure!(self.worker.is_none(), "macOS keyboard listener is already running");
+            ensure!(
+                self.worker.is_none(),
+                "macOS keyboard listener is already running"
+            );
             ensure!(
                 Self::has_permission(),
                 "Input Monitoring permission is required; explicitly request it and enable PATINGOG in System Settings > Privacy & Security > Input Monitoring"
@@ -83,7 +88,8 @@ mod platform {
                         .send(startup.as_ref().map(Arc::clone).map_err(Clone::clone))
                         .map_err(|_| anyhow!("macOS input startup receiver disconnected"))?;
                     let tap = startup.map_err(anyhow::Error::msg)?;
-                    tap.run().context("macOS keyboard event tap stopped unexpectedly")
+                    tap.run()
+                        .context("macOS keyboard event tap stopped unexpectedly")
                 })
                 .context("failed to start macOS keyboard listener thread")?;
 
