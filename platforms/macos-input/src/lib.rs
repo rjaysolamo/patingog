@@ -169,8 +169,14 @@ mod platform {
 
         #[test]
         fn maps_only_key_down_and_key_up() {
-            assert_eq!(action_for_type(Some(CGEventType::KeyDown)), Some(KeyAction::Press));
-            assert_eq!(action_for_type(Some(CGEventType::KeyUp)), Some(KeyAction::Release));
+            assert_eq!(
+                action_for_type(Some(CGEventType::KeyDown)),
+                Some(KeyAction::Press)
+            );
+            assert_eq!(
+                action_for_type(Some(CGEventType::KeyUp)),
+                Some(KeyAction::Release)
+            );
             assert_eq!(action_for_type(Some(CGEventType::FlagsChanged)), None);
             assert_eq!(action_for_type(None), None);
         }
