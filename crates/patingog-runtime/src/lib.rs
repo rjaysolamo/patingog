@@ -45,7 +45,7 @@ fn consume_events(
 #[cfg(test)]
 mod tests {
     use super::consume_events;
-    use anyhow::{Result, bail};
+    use anyhow::{Context, Result, bail};
     use patingog_core::KeyAction;
     use patingog_input::event_channel;
 
