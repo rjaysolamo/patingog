@@ -24,18 +24,18 @@ impl PlatformInput {
         }
     }
 
-    /// Requests any operating-system permission that has an explicit prompt.
+    /// Opens the macOS Input Monitoring settings if permission is missing.
     ///
-    /// On macOS this opens the Input Monitoring prompt. Windows and Linux do
-    /// not provide an equivalent application-level prompt; Linux device access
-    /// is checked when monitoring starts.
+    /// On macOS, enable PATINGOG in System Settings and press Start again.
+    /// Windows and Linux do not provide an equivalent application-level prompt;
+    /// Linux device access is checked when monitoring starts.
     pub fn request_permission(&self) -> Result<()> {
         #[cfg(target_os = "macos")]
         {
             ensure!(
                 patingog_macos_input::MacOsInputBackend::request_permission()
-                    .context("failed to request macOS Input Monitoring permission")?,
-                "macOS Input Monitoring permission was not granted"
+                    .context("failed to open macOS Input Monitoring settings")?,
+                "enable PATINGOG in System Settings > Privacy & Security > Input Monitoring, then press Start again"
             );
         }
 
