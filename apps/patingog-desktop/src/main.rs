@@ -85,7 +85,7 @@ fn App() -> Element {
 
     rsx! {
         style { {STYLE} }
-        main {
+        html::main {
             section { class: "sidebar",
                 div { class: "brand-mark", "P" }
                 div { class: "brand-name", "PATINGOG" }
