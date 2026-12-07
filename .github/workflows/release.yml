@@ -1,17 +1,13 @@
 name: Release
-
 on:
   push:
-    tags:
-      - 'v*'
+    tags: ['v*']
   workflow_dispatch:
-
 permissions:
   contents: read
-
 jobs:
   build:
-    name: Build (${{ matrix.os }})
+    name: Build workspace
     strategy:
       fail-fast: false
       matrix:
@@ -32,24 +28,64 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends pkg-config libasound2-dev libudev-dev
-      - name: Install Rust
-        uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
-      - name: Cache dependencies
-        uses: Swatinem/rust-cache@v2
-      - name: Verify
+      - uses: Swatinem/rust-cache@v2
+      - name: Verify workspace
         run: |
           cargo fmt --all -- --check
           cargo check --workspace --locked
           cargo clippy --workspace --all-targets --locked -- -D warnings
           cargo test --workspace --locked
-      - name: Build
+      - name: Build workspace
         run: cargo build --workspace --release --locked
-      - name: Upload build output
-        uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@v7
         with:
           name: patingog-${{ github.ref_name }}-${{ matrix.artifact }}
           path: target/release/
+          if-no-files-found: error
+          retention-days: 30
+  desktop:
+    name: Build desktop app
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            artifact: linux-x86_64
+            executable: patingog-desktop
+          - os: windows-latest
+            artifact: windows-x86_64
+            executable: patingog-desktop.exe
+          - os: macos-latest
+            artifact: macos
+            executable: patingog-desktop
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Linux desktop dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends build-essential pkg-config libasound2-dev libudev-dev libgtk-3-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/patingog-desktop -> apps/patingog-desktop/target
+      - name: Build desktop app
+        run: cargo build --manifest-path apps/patingog-desktop/Cargo.toml --release
+      - name: Assemble desktop archive
+        shell: bash
+        run: |
+          mkdir -p dist
+          cp "apps/patingog-desktop/target/release/${{ matrix.executable }}" dist/
+          printf '%s\\n' "PATINGOG desktop executable for ${{ matrix.artifact }}." > dist/README.txt
+          printf '%s\\n' "Unsigned build artifact; this is not an installer." >> dist/README.txt
+          tar -czf "patingog-${{ github.ref_name }}-desktop-${{ matrix.artifact }}.tar.gz" -C dist .
+      - uses: actions/upload-artifact@v7
+        with:
+          name: patingog-${{ github.ref_name }}-desktop-${{ matrix.artifact }}
+          path: patingog-${{ github.ref_name }}-desktop-${{ matrix.artifact }}.tar.gz
           if-no-files-found: error
           retention-days: 30
