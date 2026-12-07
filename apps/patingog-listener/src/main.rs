@@ -1,5 +1,6 @@
 use std::io;
 use std::str::FromStr;
+use std::sync::mpsc;
 use std::thread;
 
 use anyhow::{Context, Result, bail};
@@ -24,25 +25,31 @@ fn run() -> Result<()> {
     let receiver = input.start(256).context("could not start keyboard input")?;
     let runtime = AudioEventLoop::new(receiver, profile)
         .context("could not initialize keyboard sound playback")?;
-    let worker = thread::spawn(move || runtime.run());
+
+    let (shutdown_sender, shutdown_receiver) = mpsc::channel();
+    let input_worker = thread::spawn(move || {
+        let mut line = String::new();
+        let read_result = io::stdin()
+            .read_line(&mut line)
+            .context("failed to read shutdown input");
+        let _ = shutdown_sender.send(());
+        read_result
+    });
 
     println!(
         "PATINGOG is listening with the {} profile. Press Enter to stop.",
         profile.as_str()
     );
 
-    let mut line = String::new();
-    let read_result = io::stdin()
-        .read_line(&mut line)
-        .context("failed to read shutdown input");
+    let runtime_result = runtime.run_until_shutdown(shutdown_receiver);
     let stop_result = input.stop().context("failed to stop keyboard input");
-    let runtime_result = worker
+    let input_result = input_worker
         .join()
-        .map_err(|_| anyhow::anyhow!("keyboard audio runtime thread panicked"))?;
+        .map_err(|_| anyhow::anyhow!("keyboard shutdown thread panicked"))?;
 
-    read_result?;
+    runtime_result?;
     stop_result?;
-    runtime_result
+    input_result
 }
 
 fn parse_profile(mut arguments: impl Iterator<Item = String>) -> Result<SwitchProfile> {
