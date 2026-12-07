@@ -179,3 +179,30 @@ jobs:
         run: cargo clippy --manifest-path apps/patingog-listener/Cargo.toml --all-targets -- -D warnings
       - name: Run tests
         run: cargo test --manifest-path apps/patingog-listener/Cargo.toml
+
+  desktop-app:
+    name: Dioxus desktop app (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Linux desktop dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends build-essential pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - name: Check formatting
+        run: cargo fmt --manifest-path apps/patingog-desktop/Cargo.toml -- --check
+      - name: Check desktop app
+        run: cargo check --manifest-path apps/patingog-desktop/Cargo.toml
+      - name: Run Clippy
+        run: cargo clippy --manifest-path apps/patingog-desktop/Cargo.toml --all-targets -- -D warnings
+      - name: Run tests
+        run: cargo test --manifest-path apps/patingog-desktop/Cargo.toml
