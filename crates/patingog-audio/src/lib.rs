@@ -63,8 +63,8 @@ impl AudioOutput {
         let supported = device
             .default_output_config()
             .context("cannot read audio device configuration")?;
-        let config: StreamConfig = supported.clone().into();
-        let sample_rate = config.sample_rate.0;
+        let config: StreamConfig = supported.into();
+        let sample_rate = config.sample_rate;
         let press = render_key_sound(profile, KeyAction::Press, sample_rate)
             .context("failed to render key press sound")?;
         let release = render_key_sound(profile, KeyAction::Release, sample_rate)
@@ -128,7 +128,7 @@ where
 {
     device
         .build_output_stream(
-            config,
+            *config,
             move |output: &mut [T], _| write_output(output, channels, &voices),
             move |_| stream_error.store(true, Ordering::Release),
             None,

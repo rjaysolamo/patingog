@@ -8,7 +8,7 @@ description = "Low-latency audio output for PATINGOG"
 
 [dependencies]
 anyhow = "1.0.105"
-cpal = "=0.16.0"
+cpal = "=0.18.2"
 patingog-core = { path = "../patingog-core" }
 
 [lints]
