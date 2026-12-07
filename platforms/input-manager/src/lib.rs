@@ -233,27 +233,14 @@ mod tests {
 
     #[test]
     fn drop_stops_a_running_backend() -> Result<()> {
-        let (manager, running, stop_calls) = test_manager();
-        let _receiver = manager_start_for_drop(manager)?;
+        let (mut manager, running, stop_calls) = test_manager();
+        let _receiver = manager.start(2)?;
 
         assert!(running.load(Ordering::Acquire));
-        drop(_receiver);
+        drop(manager);
         assert!(!running.load(Ordering::Acquire));
         assert_eq!(stop_calls.load(Ordering::Acquire), 1);
         Ok(())
-    }
-
-    fn manager_start_for_drop(mut manager: PlatformInput) -> Result<InputEventReceiverForTest> {
-        manager.start(2)?;
-        Ok(InputEventReceiverForTest(manager))
-    }
-
-    struct InputEventReceiverForTest(PlatformInput);
-
-    impl Drop for InputEventReceiverForTest {
-        fn drop(&mut self) {
-            let _ = &self.0;
-        }
     }
 
     #[test]
