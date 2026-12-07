@@ -76,7 +76,6 @@ fn consume_events(
     }
 }
 
-
 fn consume_events_with_commands(
     receiver: InputEventReceiver,
     commands: Receiver<RuntimeCommand>,
@@ -139,7 +138,9 @@ fn consume_events_until(
 
 #[cfg(test)]
 mod tests {
-    use super::{RuntimeCommand, consume_events, consume_events_until, consume_events_with_commands};
+    use super::{
+        RuntimeCommand, consume_events, consume_events_until, consume_events_with_commands,
+    };
     use anyhow::{Context, Result, bail};
     use patingog_core::KeyAction;
     use patingog_input::event_channel;
@@ -190,7 +191,6 @@ mod tests {
         Ok(())
     }
 
-
     #[test]
     fn applies_live_audio_commands_until_shutdown() -> Result<()> {
         let (_sender, receiver) = event_channel(1);
@@ -212,7 +212,10 @@ mod tests {
 
         assert_eq!(
             applied,
-            [RuntimeCommand::SetVolume(45), RuntimeCommand::SetMuted(true)]
+            [
+                RuntimeCommand::SetVolume(45),
+                RuntimeCommand::SetMuted(true)
+            ]
         );
         Ok(())
     }
