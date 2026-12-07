@@ -256,7 +256,11 @@ fn App() -> Element {
 
     use_future(move || async move {
         loop {
-            let frame_delay = if selection_transition.read().is_some() { 16 } else { 120 };
+            let frame_delay = if selection_transition.read().is_some() {
+                16
+            } else {
+                120
+            };
             futures_timer::Delay::new(Duration::from_millis(frame_delay)).await;
             if let Some((mut transition, started)) = selection_transition() {
                 if let Some(frame) = transition.tick(started.elapsed().as_secs_f64() * 1_000.0) {
@@ -290,12 +294,30 @@ fn App() -> Element {
     let theme = Theme::dark();
     let theme_css = format!(
         ":root {{ --theme-bg: rgba({:.0}, {:.0}, {:.0}, {:.2}); --theme-surface: rgba({:.0}, {:.0}, {:.0}, {:.2}); --theme-text: rgba({:.0}, {:.0}, {:.0}, {:.2}); --theme-muted: rgba({:.0}, {:.0}, {:.0}, {:.2}); --theme-border: rgba({:.0}, {:.0}, {:.0}, {:.2}); --theme-accent: rgba({:.0}, {:.0}, {:.0}, {:.2}); }}",
-        theme.colors.background.red * 255.0, theme.colors.background.green * 255.0, theme.colors.background.blue * 255.0, theme.colors.background.alpha,
-        theme.colors.surface.red * 255.0, theme.colors.surface.green * 255.0, theme.colors.surface.blue * 255.0, theme.colors.surface.alpha,
-        theme.colors.on_background.red * 255.0, theme.colors.on_background.green * 255.0, theme.colors.on_background.blue * 255.0, theme.colors.on_background.alpha,
-        theme.colors.muted.red * 255.0, theme.colors.muted.green * 255.0, theme.colors.muted.blue * 255.0, theme.colors.muted.alpha,
-        theme.colors.border.red * 255.0, theme.colors.border.green * 255.0, theme.colors.border.blue * 255.0, theme.colors.border.alpha,
-        theme.colors.primary.red * 255.0, theme.colors.primary.green * 255.0, theme.colors.primary.blue * 255.0, theme.colors.primary.alpha,
+        theme.colors.background.red * 255.0,
+        theme.colors.background.green * 255.0,
+        theme.colors.background.blue * 255.0,
+        theme.colors.background.alpha,
+        theme.colors.surface.red * 255.0,
+        theme.colors.surface.green * 255.0,
+        theme.colors.surface.blue * 255.0,
+        theme.colors.surface.alpha,
+        theme.colors.on_background.red * 255.0,
+        theme.colors.on_background.green * 255.0,
+        theme.colors.on_background.blue * 255.0,
+        theme.colors.on_background.alpha,
+        theme.colors.muted.red * 255.0,
+        theme.colors.muted.green * 255.0,
+        theme.colors.muted.blue * 255.0,
+        theme.colors.muted.alpha,
+        theme.colors.border.red * 255.0,
+        theme.colors.border.green * 255.0,
+        theme.colors.border.blue * 255.0,
+        theme.colors.border.alpha,
+        theme.colors.primary.red * 255.0,
+        theme.colors.primary.green * 255.0,
+        theme.colors.primary.blue * 255.0,
+        theme.colors.primary.alpha,
     );
 
     rsx! {
@@ -458,11 +480,8 @@ fn select_profile(
     if let Some(sender) = command_sender.read().as_ref() {
         let _ = sender.send(RuntimeCommand::SetProfile(profile.audio_profile()));
     }
-    let mut transition = StyleTransition::new(
-        0.92_f64,
-        1.0,
-        TransitionSpec::new(280.0, Ease::OutBack),
-    );
+    let mut transition =
+        StyleTransition::new(0.92_f64, 1.0, TransitionSpec::new(280.0, Ease::OutBack));
     transition.play(0.0);
     selection_motion.set(0.92);
     selection_transition.set(Some((transition, Instant::now())));
