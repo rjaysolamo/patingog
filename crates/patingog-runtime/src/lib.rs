@@ -8,6 +8,14 @@ use patingog_audio::AudioOutput;
 use patingog_core::{KeyAction, SwitchProfile};
 use patingog_input::InputEventReceiver;
 
+/// Commands that control an active keyboard sound session.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum RuntimeCommand {
+    SetVolume(u8),
+    SetMuted(bool),
+    Shutdown,
+}
+
 /// Consumes input actions and schedules their matching sounds.
 pub struct AudioEventLoop {
     receiver: InputEventReceiver,
@@ -24,6 +32,24 @@ impl AudioEventLoop {
     /// Plays input actions until the input channel is disconnected.
     pub fn run(self) -> Result<()> {
         consume_events(self.receiver, |action| self.output.trigger(action))
+    }
+
+    /// Applies live controls and plays input actions until shutdown is requested.
+    pub fn run_with_commands(self, commands: Receiver<RuntimeCommand>) -> Result<()> {
+        let Self { receiver, output } = self;
+        consume_events_with_commands(
+            receiver,
+            commands,
+            |action| output.trigger(action),
+            |command| match command {
+                RuntimeCommand::SetVolume(volume) => output.set_volume(volume),
+                RuntimeCommand::SetMuted(muted) => {
+                    output.set_muted(muted);
+                    Ok(())
+                }
+                RuntimeCommand::Shutdown => Ok(()),
+            },
+        )
     }
 
     /// Plays input actions on the calling thread until shutdown is requested.
@@ -45,6 +71,38 @@ fn consume_events(
         match receiver.recv() {
             Ok(action) => trigger(action).context("failed to play keyboard action")?,
             Err(error) if error.downcast_ref::<RecvError>().is_some() => return Ok(()),
+            Err(error) => return Err(error).context("failed to receive keyboard action"),
+        }
+    }
+}
+
+
+fn consume_events_with_commands(
+    receiver: InputEventReceiver,
+    commands: Receiver<RuntimeCommand>,
+    mut trigger: impl FnMut(KeyAction) -> Result<()>,
+    mut update: impl FnMut(RuntimeCommand) -> Result<()>,
+) -> Result<()> {
+    loop {
+        match commands.try_recv() {
+            Ok(RuntimeCommand::Shutdown) | Err(TryRecvError::Disconnected) => return Ok(()),
+            Ok(command) => update(command).context("failed to update audio settings")?,
+            Err(TryRecvError::Empty) => {}
+        }
+
+        match receiver.recv_timeout(Duration::from_millis(25)) {
+            Ok(action) => trigger(action).context("failed to play keyboard action")?,
+            Err(error)
+                if error
+                    .downcast_ref::<RecvTimeoutError>()
+                    .is_some_and(|kind| *kind == RecvTimeoutError::Timeout) => {}
+            Err(error)
+                if error
+                    .downcast_ref::<RecvTimeoutError>()
+                    .is_some_and(|kind| *kind == RecvTimeoutError::Disconnected) =>
+            {
+                return Ok(());
+            }
             Err(error) => return Err(error).context("failed to receive keyboard action"),
         }
     }
