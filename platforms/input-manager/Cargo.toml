@@ -1,0 +1,27 @@
+[package]
+name = "patingog-input-manager"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+publish = false
+
+[workspace]
+
+[dependencies]
+anyhow = "1.0.105"
+patingog-input = { path = "../../crates/patingog-input" }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+patingog-macos-input = { path = "../macos-input" }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+patingog-windows-input = { path = "../windows-input" }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+patingog-linux-input = { path = "../linux-input" }
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
