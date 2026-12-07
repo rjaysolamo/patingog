@@ -1,6 +1,6 @@
 # PATINGOG Desktop
 
-The Dioxus Desktop application provides a native cross-platform control panel for PATINGOG.
+The Dioxus Desktop application provides a native cross-platform control panel for PATINGOG. The interface is written in Rust and uses Katang's typed styling and deterministic motion primitives.
 
 ## Run
 
@@ -21,6 +21,14 @@ Dioxus builds desktop bundles on the native operating system, so each package is
 These initial packages are unsigned. macOS packages are not notarized and Windows packages are not code-signed. Users may see operating-system security warnings. Signing and notarization will be added after release credentials and distribution policy are configured.
 
 Linux users need the GTK/WebKit runtime dependencies used by Dioxus Desktop. Test the generated Debian package on a clean supported distribution before public distribution.
+
+## Interface and motion
+
+- `katang-style` supplies the semantic dark theme and typed style-transition API.
+- `katang-easing` supplies the OutBack selection easing curve; Katang owns the deterministic transition sampling while Dioxus renders each frame.
+- Selecting a sound animates its card state and updates the selected-sound waveform preview.
+- The interface includes a reduced-motion preference override and responsive sound-card layout.
+- No JavaScript application layer or external animation framework is added.
 
 ## Runtime and privacy
 

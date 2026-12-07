@@ -3,13 +3,15 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, ensure};
 use dioxus::desktop::trayicon::menu::{Menu, MenuEvent, MenuId, MenuItem, PredefinedMenuItem};
 use dioxus::desktop::trayicon::{TrayIcon, TrayIconBuilder};
 use dioxus::prelude::*;
 use directories::ProjectDirs;
+use katang_easing::Ease;
+use katang_style::{StyleTransition, Theme, TransitionSpec};
 use patingog_core::SwitchProfile as AudioProfile;
 use patingog_input_manager::PlatformInput;
 use patingog_runtime::{AudioEventLoop, RuntimeCommand};
@@ -212,6 +214,8 @@ fn App() -> Element {
     let mut command_sender = use_signal(|| None::<Sender<RuntimeCommand>>);
     let mut status_receiver = use_signal(|| None::<Receiver<(String, bool)>>);
     let mut is_running = use_signal(|| false);
+    let mut selection_motion = use_signal(|| 1.0_f64);
+    let mut selection_transition = use_signal(|| None::<(StyleTransition<f64>, Instant)>);
     let tray = use_hook(|| {
         create_tray_menu()
             .map(Rc::new)
@@ -252,7 +256,22 @@ fn App() -> Element {
 
     use_future(move || async move {
         loop {
-            futures_timer::Delay::new(Duration::from_millis(120)).await;
+            let frame_delay = if selection_transition.read().is_some() {
+                16
+            } else {
+                120
+            };
+            futures_timer::Delay::new(Duration::from_millis(frame_delay)).await;
+            if let Some((mut transition, started)) = selection_transition() {
+                if let Some(frame) = transition.tick(started.elapsed().as_secs_f64() * 1_000.0) {
+                    selection_motion.set(frame.value);
+                    if frame.completed {
+                        selection_transition.set(None);
+                    } else {
+                        selection_transition.set(Some((transition, started)));
+                    }
+                }
+            }
             let updates = {
                 let receiver = status_receiver.read();
                 receiver
@@ -272,9 +291,37 @@ fn App() -> Element {
     });
 
     let current = settings();
+    let theme = Theme::dark();
+    let theme_css = format!(
+        ":root {{ --theme-bg: rgba({:.0}, {:.0}, {:.0}, {:.2}); --theme-surface: rgba({:.0}, {:.0}, {:.0}, {:.2}); --theme-text: rgba({:.0}, {:.0}, {:.0}, {:.2}); --theme-muted: rgba({:.0}, {:.0}, {:.0}, {:.2}); --theme-border: rgba({:.0}, {:.0}, {:.0}, {:.2}); --theme-accent: rgba({:.0}, {:.0}, {:.0}, {:.2}); }}",
+        theme.colors.background.red * 255.0,
+        theme.colors.background.green * 255.0,
+        theme.colors.background.blue * 255.0,
+        theme.colors.background.alpha,
+        theme.colors.surface.red * 255.0,
+        theme.colors.surface.green * 255.0,
+        theme.colors.surface.blue * 255.0,
+        theme.colors.surface.alpha,
+        theme.colors.on_background.red * 255.0,
+        theme.colors.on_background.green * 255.0,
+        theme.colors.on_background.blue * 255.0,
+        theme.colors.on_background.alpha,
+        theme.colors.muted.red * 255.0,
+        theme.colors.muted.green * 255.0,
+        theme.colors.muted.blue * 255.0,
+        theme.colors.muted.alpha,
+        theme.colors.border.red * 255.0,
+        theme.colors.border.green * 255.0,
+        theme.colors.border.blue * 255.0,
+        theme.colors.border.alpha,
+        theme.colors.primary.red * 255.0,
+        theme.colors.primary.green * 255.0,
+        theme.colors.primary.blue * 255.0,
+        theme.colors.primary.alpha,
+    );
 
     rsx! {
-        style { {STYLE} }
+        style { "{theme_css}{STYLE}" }
         div { class: "app-shell",
             section { class: "sidebar",
                 div { class: "brand-mark", "P" }
@@ -301,15 +348,30 @@ fn App() -> Element {
                             p { "Preview a sound, then choose the feel you want for every keystroke." }
                         }
                     }
+                    div { class: "selected-preview",
+                        div { class: "selected-preview-copy",
+                            span { class: "preview-kicker", "CURRENT SOUND" }
+                            h3 { "{current.profile.sound_pack().name()}" }
+                            p { "{current.profile.sound_pack().description()}" }
+                            span { class: if is_running() { "preview-state live" } else { "preview-state" },
+                                if is_running() { "ENGINE ACTIVE" } else { "READY TO PREVIEW" }
+                            }
+                        }
+                        div { class: if current.profile == SwitchProfile::Silent { "waveform quiet" } else { "waveform" },
+                            for (index, height) in [10, 18, 26, 14, 30, 20, 12, 24, 16, 28, 12, 20].into_iter().enumerate() {
+                                span { class: "wave-bar", style: "height: {height}px; animation-delay: {index * 65}ms;" }
+                            }
+                        }
+                    }
                     div { class: "profiles",
-                        SoundCard { title: "Linear", description: "Smooth and soft", selected: current.profile == SwitchProfile::Linear, onclick: move |_| select_profile(SwitchProfile::Linear, settings, command_sender, status) }
-                        SoundCard { title: "Brown Switch", description: "Gentle tactile bump", selected: current.profile == SwitchProfile::Tactile, onclick: move |_| select_profile(SwitchProfile::Tactile, settings, command_sender, status) }
-                        SoundCard { title: "Blue Switch", description: "Sharp mechanical click", selected: current.profile == SwitchProfile::Clicky, onclick: move |_| select_profile(SwitchProfile::Clicky, settings, command_sender, status) }
-                        SoundCard { title: "Creamy", description: "Rounded, smooth keystrokes", selected: current.profile == SwitchProfile::Creamy, onclick: move |_| select_profile(SwitchProfile::Creamy, settings, command_sender, status) }
-                        SoundCard { title: "Thock", description: "Deep, bass-heavy sound", selected: current.profile == SwitchProfile::Thock, onclick: move |_| select_profile(SwitchProfile::Thock, settings, command_sender, status) }
-                        SoundCard { title: "Typewriter", description: "Retro, crisp typing", selected: current.profile == SwitchProfile::Typewriter, onclick: move |_| select_profile(SwitchProfile::Typewriter, settings, command_sender, status) }
-                        SoundCard { title: "Tak-Ta-Tak", description: "Three rapid, crisp mechanical taps", selected: current.profile == SwitchProfile::TakTaTak, onclick: move |_| select_profile(SwitchProfile::TakTaTak, settings, command_sender, status) }
-                        SoundCard { title: "Silent", description: "No keyboard sound", selected: current.profile == SwitchProfile::Silent, onclick: move |_| select_profile(SwitchProfile::Silent, settings, command_sender, status) }
+                        SoundCard { title: "Linear", description: "Smooth and soft", selected: current.profile == SwitchProfile::Linear, motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::Linear, settings, command_sender, status, selection_transition, selection_motion) }
+                        SoundCard { title: "Brown Switch", description: "Gentle tactile bump", selected: current.profile == SwitchProfile::Tactile, motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::Tactile, settings, command_sender, status, selection_transition, selection_motion) }
+                        SoundCard { title: "Blue Switch", description: "Sharp mechanical click", selected: current.profile == SwitchProfile::Clicky, motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::Clicky, settings, command_sender, status, selection_transition, selection_motion) }
+                        SoundCard { title: "Creamy", description: "Rounded, smooth keystrokes", selected: current.profile == SwitchProfile::Creamy, motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::Creamy, settings, command_sender, status, selection_transition, selection_motion) }
+                        SoundCard { title: "Thock", description: "Deep, bass-heavy sound", selected: current.profile == SwitchProfile::Thock, motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::Thock, settings, command_sender, status, selection_transition, selection_motion) }
+                        SoundCard { title: "Typewriter", description: "Retro, crisp typing", selected: current.profile == SwitchProfile::Typewriter, motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::Typewriter, settings, command_sender, status, selection_transition, selection_motion) }
+                        SoundCard { title: "Tak-Ta-Tak", description: "Three rapid, crisp mechanical taps", selected: current.profile == SwitchProfile::TakTaTak, motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::TakTaTak, settings, command_sender, status, selection_transition, selection_motion) }
+                        SoundCard { title: "Silent", description: "No keyboard sound", selected: current.profile == SwitchProfile::Silent, motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::Silent, settings, command_sender, status, selection_transition, selection_motion) }
                     }
                 }
                 div { class: "panel",
@@ -359,7 +421,7 @@ fn App() -> Element {
                 }
                 div { class: "notice",
                     strong { "Privacy-first keyboard monitoring" }
-                    p { "Monitoring starts only after you press Start. PATINGOG receives only key press and release actions; it never reads typed characters, key identities, or text. Profile changes apply the next time you start. Volume and mute changes apply immediately. Closing this window hides PATINGOG in the system tray; use the tray menu to reopen it or quit." }
+                    p { "Monitoring starts only after you press Start. PATINGOG receives only key press and release actions; it never reads typed characters, key identities, or text. Sound profile changes apply immediately while the engine is active. Volume and mute changes apply immediately. Closing this window hides PATINGOG in the system tray; use the tray menu to reopen it or quit." }
                 }
                 div { class: "runtime-controls",
                     if is_running() {
@@ -411,11 +473,18 @@ fn select_profile(
     mut settings: Signal<Settings>,
     command_sender: Signal<Option<Sender<RuntimeCommand>>>,
     mut status: Signal<String>,
+    mut selection_transition: Signal<Option<(StyleTransition<f64>, Instant)>>,
+    mut selection_motion: Signal<f64>,
 ) {
     settings.write().profile = profile;
     if let Some(sender) = command_sender.read().as_ref() {
         let _ = sender.send(RuntimeCommand::SetProfile(profile.audio_profile()));
     }
+    let mut transition =
+        StyleTransition::new(0.92_f64, 1.0, TransitionSpec::new(280.0, Ease::OutBack));
+    transition.play(0.0);
+    selection_motion.set(0.92);
+    selection_transition.set(Some((transition, Instant::now())));
     let volume = settings.read().volume;
     match patingog_runtime::preview_sound(profile.audio_profile(), volume) {
         Ok(()) => status.set(format!("Previewing {} sound.", profile.sound_pack().name())),
@@ -428,13 +497,30 @@ fn SoundCard(
     title: &'static str,
     description: &'static str,
     selected: bool,
+    motion: f64,
     onclick: EventHandler<MouseEvent>,
 ) -> Element {
+    let style = if selected {
+        format!(
+            "transform: translateY({:.2}px) scale({:.4});",
+            (1.0 - motion) * 7.0,
+            0.96 + motion * 0.04,
+        )
+    } else {
+        String::new()
+    };
     rsx! {
         button {
             class: if selected { "profile-card selected" } else { "profile-card" },
+            style: "{style}",
             onclick: move |event| onclick.call(event),
-            span { class: "profile-indicator" }
+            span { class: "profile-visual",
+                span {}
+                span {}
+                span {}
+                span {}
+                span {}
+            }
             strong { "{title}" }
             small { "{description}" }
             span { class: "selected-label", if selected { "SELECTED · PREVIEW" } else { "CLICK TO PREVIEW" } }
@@ -447,43 +533,79 @@ const STYLE: &str = r#"
 body { margin: 0; background: #101319; color: #edf0f5; font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
 .app-shell { min-height: 100vh; display: grid; grid-template-columns: 220px 1fr; }
 .sidebar { background: #151a22; border-right: 1px solid #282f3a; padding: 30px 22px; display: flex; flex-direction: column; }
-.brand-mark { width: 42px; height: 42px; display: grid; place-items: center; background: #d6f36a; color: #151a22; border-radius: 12px; font-size: 23px; font-weight: 900; }
+.brand-mark { width: 42px; height: 42px; display: grid; place-items: center; background: var(--theme-accent); color: #151a22; border-radius: 12px; font-size: 23px; font-weight: 900; }
 .brand-name { margin-top: 15px; font-weight: 800; letter-spacing: 2px; }
 .sidebar-caption, .eyebrow { color: #8993a3; font-size: 10px; letter-spacing: 1.7px; font-weight: 700; }
 .sidebar-footer { margin-top: auto; color: #aab3c0; font-size: 12px; display: flex; align-items: center; gap: 9px; }
-.status-dot { width: 7px; height: 7px; border-radius: 50%; background: #d6f36a; }
+.status-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--theme-accent); }
 .content { max-width: 900px; width: 100%; padding: 46px 48px; margin: 0 auto; }
 header, .panel-heading, footer { display: flex; justify-content: space-between; align-items: center; gap: 20px; }
 h1 { font-size: 30px; margin: 8px 0; letter-spacing: -1px; }
 h2 { font-size: 16px; margin: 0 0 6px; }
 .subtitle, .panel-heading p { color: #929cab; font-size: 13px; margin: 0; }
-.version { color: #d6f36a; border: 1px solid #596438; padding: 7px 10px; border-radius: 6px; font-size: 9px; letter-spacing: 1px; }
+.version { color: var(--theme-accent); border: 1px solid #596438; padding: 7px 10px; border-radius: 6px; font-size: 9px; letter-spacing: 1px; }
 .panel { margin-top: 28px; padding: 24px; border: 1px solid #2b323e; border-radius: 13px; background: #171c25; }
 .profiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 22px; }
 .profile-card { text-align: left; position: relative; display: flex; flex-direction: column; gap: 9px; padding: 17px; min-height: 118px; color: #e9edf4; background: #1d2430; border: 1px solid #303a49; border-radius: 9px; cursor: pointer; }
-.profile-card.selected { border-color: #d6f36a; background: #242c27; }
+.profile-card.selected { border-color: var(--theme-accent); background: #242c27; }
 .profile-card small { color: #929cab; font-size: 11px; }
 .profile-indicator { width: 8px; height: 8px; border-radius: 50%; background: #596273; }
-.selected .profile-indicator { background: #d6f36a; }
-.selected-label { color: #d6f36a; font-size: 9px; letter-spacing: 1px; }
-.volume-value { color: #d6f36a; font-size: 20px; }
-input[type=range] { width: 100%; margin-top: 28px; accent-color: #d6f36a; }
+.selected .profile-indicator { background: var(--theme-accent); }
+.selected-label { color: var(--theme-accent); font-size: 9px; letter-spacing: 1px; }
+.volume-value { color: var(--theme-accent); font-size: 20px; }
+input[type=range] { width: 100%; margin-top: 28px; accent-color: var(--theme-accent); }
 .range-labels { display: flex; justify-content: space-between; color: #8993a3; font-size: 10px; }
 .toggle-row { display: flex; align-items: center; gap: 12px; margin-top: 25px; padding-top: 20px; border-top: 1px solid #2b323e; cursor: pointer; }
-.toggle-row input { accent-color: #d6f36a; width: 16px; height: 16px; }
+.toggle-row input { accent-color: var(--theme-accent); width: 16px; height: 16px; }
 .toggle-copy { display: flex; flex-direction: column; gap: 4px; }
 .toggle-copy small { color: #929cab; font-size: 11px; }
-.notice { margin-top: 22px; padding: 16px 18px; border-left: 3px solid #d6f36a; background: #1b2227; border-radius: 5px; }
+.notice { margin-top: 22px; padding: 16px 18px; border-left: 3px solid var(--theme-accent); background: #1b2227; border-radius: 5px; }
 .notice strong { font-size: 12px; }
 .notice p { margin: 7px 0 0; color: #929cab; font-size: 11px; line-height: 1.6; }
 footer { margin-top: 24px; }
 .status { color: #929cab; font-size: 11px; }
 .runtime-controls { margin-top: 18px; display: flex; justify-content: flex-end; }
-.control-button { padding: 12px 18px; border: 0; border-radius: 7px; color: #151a22; background: #d6f36a; font-weight: 800; cursor: pointer; }
+.control-button { padding: 12px 18px; border: 0; border-radius: 7px; color: #151a22; background: var(--theme-accent); font-weight: 800; cursor: pointer; }
 .control-button.stop { color: #fff; background: #9b4141; }
 .control-button:disabled { opacity: 0.55; cursor: wait; }
-.save-button { padding: 11px 16px; border: 0; border-radius: 7px; color: #151a22; background: #d6f36a; font-weight: 800; cursor: pointer; }
+.save-button { padding: 11px 16px; border: 0; border-radius: 7px; color: #151a22; background: var(--theme-accent); font-weight: 800; cursor: pointer; }
 @media (max-width: 680px) { .app-shell { grid-template-columns: 1fr; } .sidebar { display: none; } .content { padding: 28px 18px; } .profiles { grid-template-columns: 1fr; } header { align-items: flex-start; } footer { align-items: flex-start; flex-direction: column; } }
+
+.selected-preview { margin-top: 22px; padding: 24px 26px; border-radius: 13px; border: 1px solid color-mix(in srgb, var(--theme-accent) 28%, var(--theme-border)); background: radial-gradient(ellipse at 80% 50%, color-mix(in srgb, var(--theme-accent) 15%, transparent), transparent 58%), #121923; display: flex; align-items: center; justify-content: space-between; gap: 28px; min-height: 142px; overflow: hidden; }
+.selected-preview-copy { min-width: 0; }
+.preview-kicker { color: var(--theme-accent); font-size: 9px; font-weight: 800; letter-spacing: 1.8px; }
+.selected-preview h3 { color: #f4f7fb; font-size: 25px; letter-spacing: -.8px; margin: 8px 0 5px; }
+.selected-preview p { color: #a3afbf; margin: 0 0 13px; font-size: 12px; }
+.preview-state { display: inline-flex; align-items: center; gap: 7px; color: #a3afbf; font-size: 9px; letter-spacing: 1.1px; font-weight: 750; }
+.preview-state:before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: #8390a2; }
+.preview-state.live:before { background: #8ed6a2; box-shadow: 0 0 10px #8ed6a2; }
+.waveform { height: 68px; min-width: 210px; display: flex; align-items: center; justify-content: flex-end; gap: 5px; }
+.wave-bar { display: block; width: 5px; min-height: 5px; border-radius: 8px; background: linear-gradient(180deg, #d8e8ff, var(--theme-accent)); opacity: .88; transform-origin: center; animation: waveform-pulse 900ms ease-in-out infinite alternate; }
+.waveform.quiet .wave-bar { opacity: .25; animation: none; }
+@keyframes waveform-pulse { from { transform: scaleY(.38); opacity: .45; } to { transform: scaleY(1); opacity: 1; } }
+.profiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.profile-card { min-height: 154px; border-radius: 12px; transition: border-color 180ms ease, background 180ms ease, box-shadow 180ms ease, transform 180ms ease; }
+.profile-card:hover { border-color: color-mix(in srgb, var(--theme-accent) 50%, var(--theme-border)); background: rgba(255,255,255,.055); transform: translateY(-2px); }
+.profile-card.selected { border-color: var(--theme-accent); background: color-mix(in srgb, var(--theme-accent) 11%, var(--theme-surface)); box-shadow: 0 0 0 1px color-mix(in srgb, var(--theme-accent) 18%, transparent), 0 10px 28px rgba(0,0,0,.16); }
+.profile-visual { height: 29px; display: flex; align-items: center; gap: 3px; margin-bottom: 2px; }
+.profile-visual span { display: block; width: 3px; height: 9px; border-radius: 4px; background: #647286; transition: height 220ms ease, background 220ms ease; }
+.profile-visual span:nth-child(2) { height: 16px; }
+.profile-visual span:nth-child(3) { height: 23px; }
+.profile-visual span:nth-child(4) { height: 13px; }
+.profile-visual span:nth-child(5) { height: 19px; }
+.profile-card.selected .profile-visual span { background: var(--theme-accent); animation: mini-wave 620ms ease-in-out infinite alternate; }
+.profile-card.selected .profile-visual span:nth-child(2n) { animation-delay: 130ms; }
+.profile-card.selected .profile-visual span:nth-child(3n) { animation-delay: 260ms; }
+@keyframes mini-wave { from { transform: scaleY(.55); } to { transform: scaleY(1.15); } }
+.profile-card strong { font-size: 12px; font-weight: 750; }
+.profile-card small { font-size: 10px; line-height: 1.45; min-height: 28px; }
+.profile-indicator { display: none; }
+.selected-label { margin-top: auto; font-size: 8px; letter-spacing: 1px; font-weight: 800; }
+.profile-card.selected .selected-label { color: var(--theme-accent); }
+@media (max-width: 920px) { .profiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 680px) { .selected-preview { align-items: flex-start; flex-direction: column; gap: 12px; } .waveform { min-width: 0; width: 100%; justify-content: flex-start; } }
+@media (max-width: 420px) { .profiles { grid-template-columns: 1fr; } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; transition-duration: .01ms !important; } }
 "#;
 
 #[cfg(test)]
