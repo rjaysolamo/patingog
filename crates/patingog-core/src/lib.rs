@@ -178,7 +178,11 @@ pub fn render_key_sound(
             _ => 0.0,
         };
         let envelope = (1.0 - position).powi(2);
-        let sample = (tone + noise + tactile_bump + click_transient) * envelope * release_scale;
+        let sample = if profile == SwitchProfile::Silent {
+            0.0
+        } else {
+            (tone + noise + tactile_bump + click_transient) * envelope * release_scale
+        };
         samples.push(sample.clamp(-1.0, 1.0));
     }
 
@@ -228,6 +232,10 @@ mod tests {
         assert!(SwitchProfile::from_str("linear").is_ok_and(|p| p == SwitchProfile::Linear));
         assert!(SwitchProfile::from_str("tactile").is_ok_and(|p| p == SwitchProfile::Tactile));
         assert!(SwitchProfile::from_str("clicky").is_ok_and(|p| p == SwitchProfile::Clicky));
-        assert!(SwitchProfile::from_str("silent").is_err());
+        assert!(SwitchProfile::from_str("creamy").is_ok_and(|p| p == SwitchProfile::Creamy));
+        assert!(SwitchProfile::from_str("thock").is_ok_and(|p| p == SwitchProfile::Thock));
+        assert!(SwitchProfile::from_str("typewriter").is_ok_and(|p| p == SwitchProfile::Typewriter));
+        assert!(SwitchProfile::from_str("silent").is_ok_and(|p| p == SwitchProfile::Silent));
+        assert!(SwitchProfile::from_str("invalid").is_err());
     }
 }
