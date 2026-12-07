@@ -102,7 +102,7 @@ fn App() -> Element {
 
     use_future(move || async move {
         loop {
-            tokio::time::sleep(Duration::from_millis(120)).await;
+            futures_timer::Delay::new(Duration::from_millis(120)).await;
             let updates = {
                 let receiver = status_receiver.read();
                 receiver
