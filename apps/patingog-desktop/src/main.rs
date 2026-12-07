@@ -26,6 +26,10 @@ enum SwitchProfile {
     Tactile,
     #[default]
     Clicky,
+    Creamy,
+    Thock,
+    Typewriter,
+    Silent,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
@@ -53,6 +57,10 @@ impl SwitchProfile {
             Self::Linear => AudioProfile::Linear,
             Self::Tactile => AudioProfile::Tactile,
             Self::Clicky => AudioProfile::Clicky,
+            Self::Creamy => AudioProfile::Creamy,
+            Self::Thock => AudioProfile::Thock,
+            Self::Typewriter => AudioProfile::Typewriter,
+            Self::Silent => AudioProfile::Silent,
         }
     }
 }
