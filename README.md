@@ -18,6 +18,7 @@ PATINGOG is a free, open-source, Rust-powered mechanical keyboard sound engine f
 - patingog-runtime event loop connecting input actions to matching audio playback, with clean channel-disconnect shutdown.
 - Unified patingog-input-manager facade selecting the native adapter and coordinating start/stop.
 - Interactive `patingog-listener` app connecting real keyboard press/release events to the audio runtime; Enter stops monitoring cleanly.
+- Initial Dioxus Desktop preferences window for switch profile, volume, and mute settings; runtime controls are still in progress.
 - macOS 10.15+ listen-only keyboard event tap; forwards only press/release actions after explicit Input Monitoring permission.
 - Windows low-level keyboard hook; checks only key-down/key-up message types and never reads the event payload.
 - Linux evdev adapter; reads only EV_KEY press/release values, does not inspect key codes, and does not grab devices.
@@ -59,13 +60,23 @@ The listener starts only when explicitly launched. Press Enter in its terminal
 to stop monitoring. See [listener usage](apps/patingog-listener/README.md) for
 platform permission and device-access requirements.
 
+Launch the desktop preferences window:
+
+```sh
+cargo run --manifest-path apps/patingog-desktop/Cargo.toml
+```
+
+The current desktop window saves preferences locally; live runtime controls and
+system-tray integration are not connected yet. See [desktop app setup](apps/patingog-desktop/README.md).
+
 ## Workspace
 
 ```text
 .
 ├── apps/
 │   ├── patingog-cli/       # Playback and WAV preview commands
-│   └── patingog-listener/  # Live keyboard-to-audio listener
+│   ├── patingog-listener/  # Live keyboard-to-audio listener
+│   └── patingog-desktop/   # Dioxus desktop preferences window
 ├── crates/
 │   ├── patingog-core/      # Platform-independent sound synthesis
 │   ├── patingog-audio/     # CPAL audio-device output
