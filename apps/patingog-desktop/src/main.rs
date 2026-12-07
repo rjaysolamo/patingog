@@ -85,7 +85,7 @@ fn App() -> Element {
 
     rsx! {
         style { {STYLE} }
-        html::main {
+        div { class: "app-shell",
             section { class: "sidebar",
                 div { class: "brand-mark", "P" }
                 div { class: "brand-name", "PATINGOG" }
@@ -211,7 +211,7 @@ fn ProfileCard(
 const STYLE: &str = r#"
 * { box-sizing: border-box; }
 body { margin: 0; background: #101319; color: #edf0f5; font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
-main { min-height: 100vh; display: grid; grid-template-columns: 220px 1fr; }
+.app-shell { min-height: 100vh; display: grid; grid-template-columns: 220px 1fr; }
 .sidebar { background: #151a22; border-right: 1px solid #282f3a; padding: 30px 22px; display: flex; flex-direction: column; }
 .brand-mark { width: 42px; height: 42px; display: grid; place-items: center; background: #d6f36a; color: #151a22; border-radius: 12px; font-size: 23px; font-weight: 900; }
 .brand-name { margin-top: 15px; font-weight: 800; letter-spacing: 2px; }
@@ -245,7 +245,7 @@ input[type=range] { width: 100%; margin-top: 28px; accent-color: #d6f36a; }
 footer { margin-top: 24px; }
 .status { color: #929cab; font-size: 11px; }
 .save-button { padding: 11px 16px; border: 0; border-radius: 7px; color: #151a22; background: #d6f36a; font-weight: 800; cursor: pointer; }
-@media (max-width: 680px) { main { grid-template-columns: 1fr; } .sidebar { display: none; } .content { padding: 28px 18px; } .profiles { grid-template-columns: 1fr; } header { align-items: flex-start; } footer { align-items: flex-start; flex-direction: column; } }
+@media (max-width: 680px) { .app-shell { grid-template-columns: 1fr; } .sidebar { display: none; } .content { padding: 28px 18px; } .profiles { grid-template-columns: 1fr; } header { align-items: flex-start; } footer { align-items: flex-start; flex-direction: column; } }
 "#;
 
 #[cfg(test)]
