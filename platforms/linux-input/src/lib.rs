@@ -6,12 +6,13 @@
 #[cfg(target_os = "linux")]
 mod platform {
     use std::io::ErrorKind;
+    use std::path::PathBuf;
     use std::sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
     };
     use std::thread::{self, JoinHandle};
-    use std::time::Duration;
+    use std::time::{Duration, Instant};
 
     use anyhow::{Context, Result, ensure};
     use evdev::{Device, EventType, enumerate};
@@ -19,6 +20,7 @@ mod platform {
     use patingog_input::{InputBackend, InputEventSender};
 
     const POLL_INTERVAL: Duration = Duration::from_millis(5);
+    const DISCOVERY_INTERVAL: Duration = Duration::from_millis(500);
 
     /// Linux input listener backed by readable evdev devices.
     ///
@@ -63,25 +65,11 @@ mod platform {
                 "Linux keyboard listener is already running"
             );
 
-            let mut devices: Vec<Device> = enumerate()
-                .filter_map(|(_, device)| {
-                    device
-                        .supported_events()
-                        .contains(EventType::KEY)
-                        .then_some(device)
-                })
-                .collect();
-
+            let mut devices = discover_devices(Vec::new())?;
             ensure!(
                 !devices.is_empty(),
                 "no readable Linux evdev key devices found; grant the current user access to /dev/input/event* and restart PATINGOG"
             );
-
-            for device in &devices {
-                device
-                    .set_nonblocking(true)
-                    .context("failed to configure a Linux input device as non-blocking")?;
-            }
 
             let running = Arc::clone(&self.running);
             running.store(true, Ordering::Release);
@@ -89,26 +77,45 @@ mod platform {
             let worker = thread::Builder::new()
                 .name("patingog-linux-input".to_owned())
                 .spawn(move || {
+                    let mut next_discovery = Instant::now() + DISCOVERY_INTERVAL;
+
                     while running.load(Ordering::Acquire) {
-                        for device in &mut devices {
-                            match device.fetch_events() {
-                                Ok(input_events) => {
-                                    for event in input_events {
-                                        if event.event_type() == EventType::KEY {
-                                            if let Some(action) = action_for_value(event.value()) {
-                                                // Never block the input reader waiting for audio.
-                                                let _ = events.try_send(action);
+                        let mut index = 0;
+                        while index < devices.len() {
+                            let disconnected = {
+                                match devices[index].1.fetch_events() {
+                                    Ok(input_events) => {
+                                        for event in input_events {
+                                            if event.event_type() == EventType::KEY {
+                                                if let Some(action) =
+                                                    action_for_value(event.value())
+                                                {
+                                                    // Never block the input reader waiting for audio.
+                                                    let _ = events.try_send(action);
+                                                }
                                             }
                                         }
+                                        false
                                     }
+                                    Err(error) if error.kind() == ErrorKind::WouldBlock => false,
+                                    Err(_) => true,
                                 }
-                                Err(error) if error.kind() == ErrorKind::WouldBlock => {}
-                                Err(error) => {
-                                    return Err(error)
-                                        .context("failed to read a Linux evdev device");
-                                }
+                            };
+
+                            if disconnected {
+                                // A disconnected or no-longer-readable device is
+                                // removed; periodic discovery can add it again.
+                                devices.remove(index);
+                            } else {
+                                index += 1;
                             }
                         }
+
+                        if Instant::now() >= next_discovery {
+                            devices = discover_devices(devices)?;
+                            next_discovery = Instant::now() + DISCOVERY_INTERVAL;
+                        }
+
                         thread::sleep(POLL_INTERVAL);
                     }
                     Ok(())
@@ -130,6 +137,23 @@ mod platform {
                 eprintln!("patingog: failed to stop Linux input listener: {error:#}");
             }
         }
+    }
+
+    fn discover_devices(mut devices: Vec<(PathBuf, Device)>) -> Result<Vec<(PathBuf, Device)>> {
+        for (path, device) in enumerate() {
+            if devices.iter().any(|(known, _)| known == &path)
+                || !device.supported_events().contains(EventType::KEY)
+            {
+                continue;
+            }
+
+            device.set_nonblocking(true).with_context(|| {
+                format!("failed to configure {} as non-blocking", path.display())
+            })?;
+            devices.push((path, device));
+        }
+
+        Ok(devices)
     }
 
     fn action_for_value(value: i32) -> Option<KeyAction> {
