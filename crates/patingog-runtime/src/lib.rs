@@ -1,6 +1,7 @@
 //! Connects privacy-safe keyboard actions to the audio output engine.
 
-use std::sync::mpsc::RecvError;
+use std::sync::mpsc::{Receiver, RecvError, RecvTimeoutError, TryRecvError};
+use std::time::Duration;
 
 use anyhow::{Context, Result};
 use patingog_audio::AudioOutput;
@@ -21,11 +22,16 @@ impl AudioEventLoop {
     }
 
     /// Plays input actions until the input channel is disconnected.
-    ///
-    /// A disconnected channel is treated as a normal shutdown. Audio failures
-    /// are returned to the caller with their original error context.
     pub fn run(self) -> Result<()> {
         consume_events(self.receiver, |action| self.output.trigger(action))
+    }
+
+    /// Plays input actions on the calling thread until shutdown is requested.
+    ///
+    /// Keeping this loop on the thread that creates the audio stream is
+    /// required by CoreAudio, whose CPAL stream is not Send on macOS.
+    pub fn run_until_shutdown(self, shutdown: Receiver<()>) -> Result<()> {
+        consume_events_until(self.receiver, shutdown, |action| self.output.trigger(action))
     }
 }
 
@@ -42,12 +48,43 @@ fn consume_events(
     }
 }
 
+fn consume_events_until(
+    receiver: InputEventReceiver,
+    shutdown: Receiver<()>,
+    mut trigger: impl FnMut(KeyAction) -> Result<()>,
+) -> Result<()> {
+    loop {
+        match shutdown.try_recv() {
+            Ok(()) | Err(TryRecvError::Disconnected) => return Ok(()),
+            Err(TryRecvError::Empty) => {}
+        }
+
+        match receiver.recv_timeout(Duration::from_millis(25)) {
+            Ok(action) => trigger(action).context("failed to play keyboard action")?,
+            Err(error)
+                if error
+                    .downcast_ref::<RecvTimeoutError>()
+                    .is_some_and(|kind| *kind == RecvTimeoutError::Timeout) => {}
+            Err(error)
+                if error
+                    .downcast_ref::<RecvTimeoutError>()
+                    .is_some_and(|kind| *kind == RecvTimeoutError::Disconnected) =>
+            {
+                return Ok(());
+            }
+            Err(error) => return Err(error).context("failed to receive keyboard action"),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::consume_events;
+    use super::{consume_events, consume_events_until};
     use anyhow::{Context, Result, bail};
     use patingog_core::KeyAction;
     use patingog_input::event_channel;
+    use std::sync::mpsc;
+    use std::time::Duration;
 
     #[test]
     fn forwards_press_and_release_until_channel_closes() -> Result<()> {
@@ -63,6 +100,31 @@ mod tests {
         })?;
 
         assert_eq!(actions, [KeyAction::Press, KeyAction::Release]);
+        Ok(())
+    }
+
+    #[test]
+    fn exits_when_shutdown_is_requested() -> Result<()> {
+        let (_sender, receiver) = event_channel(1);
+        let (shutdown_sender, shutdown_receiver) = mpsc::channel();
+        shutdown_sender.send(())?;
+
+        consume_events_until(receiver, shutdown_receiver, |_| {
+            bail!("no action should be received")
+        })
+    }
+
+    #[test]
+    fn waits_for_shutdown_without_moving_the_audio_output() -> Result<()> {
+        let (_sender, receiver) = event_channel(1);
+        let (shutdown_sender, shutdown_receiver) = mpsc::channel();
+        let worker = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(30));
+            shutdown_sender.send(())
+        });
+
+        consume_events_until(receiver, shutdown_receiver, |_| Ok(()))?;
+        worker.join().map_err(|_| anyhow::anyhow!("shutdown test thread panicked"))??;
         Ok(())
     }
 
