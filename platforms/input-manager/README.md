@@ -17,28 +17,26 @@ Start monitoring only after the user explicitly enables keyboard sounds:
 
 ```rust
 use anyhow::Result;
-use patingog_core::SwitchProfile;
 use patingog_input_manager::PlatformInput;
-use patingog_runtime::AudioEventLoop;
 
-fn run_keyboard_sounds() -> Result<()> {
+fn start_keyboard_sounds() -> Result<()> {
     let mut input = PlatformInput::new();
-
-    // On macOS, call this only after explicit user opt-in. It opens the
-    // Input Monitoring permission prompt. Other platforms need no prompt.
     input.request_permission()?;
-
     let receiver = input.start(128)?;
-    let audio = AudioEventLoop::new(receiver, SwitchProfile::Tactile)?;
-    audio.run()?;
 
+    // Hand receiver to the audio runtime on its consumer thread.
+    // Keep input alive while sounds are enabled.
+    let _receiver = receiver;
+
+    // When the user disables keyboard sounds, call input.stop().
     input.stop()
 }
 ```
 
-The application must own shutdown coordination so the audio consumer exits
-before it stops the input backend. A future desktop shell will provide that
-coordination and the user-facing enable/disable controls.
+In the desktop application, run the audio consumer independently. When the
+user disables sounds, stop the input manager; this closes the event producer
+so the audio consumer can finish after draining queued actions. Join the audio
+consumer before discarding its runtime state.
 
 ## Platform behavior
 
