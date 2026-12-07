@@ -189,8 +189,7 @@ where
 }
 
 fn apply_volume(sample: f32, gain: f32) -> f32 {
-    let normalization = OUTPUT_CEILING / 1.0_f32.tanh();
-    (sample * gain).tanh() * normalization
+    (sample * gain).tanh() * OUTPUT_CEILING
 }
 
 fn write_output<T>(
