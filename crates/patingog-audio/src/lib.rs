@@ -16,8 +16,9 @@ struct Voice {
 }
 
 struct VoiceBank {
-    press: Arc<[f32]>,
-    release: Arc<[f32]>,
+    press: Vec<Arc<[f32]>>,
+    release: Vec<Arc<[f32]>>,
+    active_profile: AtomicUsize,
     voices: [Voice; VOICE_COUNT],
     next_voice: AtomicUsize,
     volume: AtomicUsize,
@@ -25,10 +26,11 @@ struct VoiceBank {
 }
 
 impl VoiceBank {
-    fn new(press: &AudioBuffer, release: &AudioBuffer) -> Self {
+    fn new(profiles: &[(AudioBuffer, AudioBuffer)], active_profile: SwitchProfile) -> Self {
         Self {
-            press: Arc::from(press.samples()),
-            release: Arc::from(release.samples()),
+            press: profiles.iter().map(|(press, _)| Arc::from(press.samples())).collect(),
+            release: profiles.iter().map(|(_, release)| Arc::from(release.samples())).collect(),
+            active_profile: AtomicUsize::new(active_profile.index()),
             voices: std::array::from_fn(|_| Voice {
                 state: AtomicUsize::new(0),
             }),
@@ -41,9 +43,10 @@ impl VoiceBank {
     fn trigger(&self, action: KeyAction) {
         let index = self.next_voice.fetch_add(1, Ordering::Relaxed) % VOICE_COUNT;
         let action_bit = usize::from(action == KeyAction::Release);
+        let profile = self.active_profile.load(Ordering::Acquire);
         self.voices[index]
             .state
-            .store(2 | action_bit, Ordering::Release);
+            .store((1 << 4) | (profile << 1) | action_bit, Ordering::Release);
     }
 }
 
@@ -69,11 +72,15 @@ impl AudioOutput {
             .context("cannot read audio device configuration")?;
         let config: StreamConfig = supported.into();
         let sample_rate = config.sample_rate;
-        let press = render_key_sound(profile, KeyAction::Press, sample_rate)
-            .context("failed to render key press sound")?;
-        let release = render_key_sound(profile, KeyAction::Release, sample_rate)
-            .context("failed to render key release sound")?;
-        let voices = Arc::new(VoiceBank::new(&press, &release));
+        let mut profiles = Vec::with_capacity(SwitchProfile::ALL.len());
+        for selected in SwitchProfile::ALL {
+            let press = render_key_sound(selected, KeyAction::Press, sample_rate)
+                .with_context(|| format!("failed to render {selected:?} key press sound"))?;
+            let release = render_key_sound(selected, KeyAction::Release, sample_rate)
+                .with_context(|| format!("failed to render {selected:?} key release sound"))?;
+            profiles.push((press, release));
+        }
+        let voices = Arc::new(VoiceBank::new(&profiles, profile));
         let stream_error = Arc::new(AtomicBool::new(false));
         let channels = usize::from(config.channels).max(1);
         let stream = match supported.sample_format() {
@@ -116,6 +123,11 @@ impl AudioOutput {
             .volume
             .store(usize::from(volume), Ordering::Release);
         Ok(())
+    }
+
+    /// Changes the active sound profile without restarting the audio stream.
+    pub fn set_profile(&self, profile: SwitchProfile) {
+        self.voices.active_profile.store(profile.index(), Ordering::Release);
     }
 
     /// Enables or disables audio output without stopping keyboard monitoring.
@@ -167,11 +179,12 @@ where
             }
 
             let action_bit = state & 1;
-            let sample_index = (state >> 1) - 1;
+            let profile = (state >> 1) & 0b111;
+            let sample_index = (state >> 4) - 1;
             let samples = if action_bit == 1 {
-                &voices.release
+                &voices.release[profile]
             } else {
-                &voices.press
+                &voices.press[profile]
             };
             if let Some(sample) = samples.get(sample_index) {
                 mixed += sample;
@@ -214,9 +227,14 @@ mod tests {
 
     #[test]
     fn triggers_use_the_fixed_voice_pool() -> anyhow::Result<()> {
-        let press = render_key_sound(SwitchProfile::Clicky, KeyAction::Press, 44_100)?;
-        let release = render_key_sound(SwitchProfile::Clicky, KeyAction::Release, 44_100)?;
-        let bank = VoiceBank::new(&press, &release);
+        let profiles = SwitchProfile::ALL
+            .into_iter()
+            .map(|profile| Ok((
+                render_key_sound(profile, KeyAction::Press, 44_100)?,
+                render_key_sound(profile, KeyAction::Release, 44_100)?,
+            )))
+            .collect::<anyhow::Result<Vec<_>>>()?;
+        let bank = VoiceBank::new(&profiles, SwitchProfile::Clicky);
         assert_eq!(bank.volume.load(Ordering::Acquire), 100);
         assert!(!bank.muted.load(Ordering::Acquire));
 
@@ -231,14 +249,14 @@ mod tests {
         assert!(
             bank.voices
                 .iter()
-                .all(|voice| voice.state.load(std::sync::atomic::Ordering::Acquire) == 2)
+                .all(|voice| voice.state.load(std::sync::atomic::Ordering::Acquire) == ((1 << 4) | (SwitchProfile::Clicky.index() << 1)))
         );
         bank.trigger(KeyAction::Release);
         assert_eq!(
             bank.voices[0]
                 .state
                 .load(std::sync::atomic::Ordering::Acquire),
-            3
+            ((1 << 4) | (SwitchProfile::Clicky.index() << 1) | 1)
         );
 
         Ok(())
