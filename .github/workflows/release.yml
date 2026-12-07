@@ -1,10 +1,24 @@
 name: Release
 on:
   push:
-    tags: ['v*']
+    branches: [main]
+    paths:
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "crates/**"
+      - "apps/**"
+      - "assets/**"
+      - "Dioxus.toml"
+      - ".github/workflows/release.yml"
   workflow_dispatch:
+
+concurrency:
+  group: patingog-main-release
+  cancel-in-progress: false
+
 permissions:
   contents: read
+
 jobs:
   build:
     name: Build workspace
@@ -43,10 +57,11 @@ jobs:
         run: cargo build --workspace --release --locked
       - uses: actions/upload-artifact@v7
         with:
-          name: patingog-${{ github.ref_name }}-${{ matrix.artifact }}
+          name: patingog-${{ github.run_number }}-${{ matrix.artifact }}
           path: target/release/
           if-no-files-found: error
           retention-days: 30
+
   desktop-installer:
     name: Package desktop installer
     strategy:
@@ -87,13 +102,13 @@ jobs:
           test -n "$(find dist -maxdepth 1 -type f -print -quit)"
       - uses: actions/upload-artifact@v7
         with:
-          name: patingog-${{ github.ref_name }}-${{ matrix.artifact }}
+          name: patingog-${{ github.run_number }}-${{ matrix.artifact }}
           path: dist/*
           if-no-files-found: error
           retention-days: 30
+
   publish:
     name: Publish GitHub Release
-    if: startsWith(github.ref, 'refs/tags/v')
     needs: [build, desktop-installer]
     runs-on: ubuntu-latest
     permissions:
@@ -108,9 +123,12 @@ jobs:
         run: |
           find . -maxdepth 1 -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS
           test -s SHA256SUMS
-      - name: Publish release assets
+      - name: Publish automatic versioned release
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: v0.1.${{ github.run_number }}
+          target_commitish: ${{ github.sha }}
+          name: Patingog v0.1.${{ github.run_number }}
           generate_release_notes: true
           fail_on_unmatched_files: true
           files: release-assets/*
