@@ -47,11 +47,14 @@ fn load_settings() -> Result<Settings> {
         return Ok(Settings::default());
     }
 
-    let content = fs::read_to_string(&path)
-        .with_context(|| format!("could not read {}", path.display()))?;
+    let content =
+        fs::read_to_string(&path).with_context(|| format!("could not read {}", path.display()))?;
     let settings: Settings = serde_json::from_str(&content)
         .with_context(|| format!("could not parse {}", path.display()))?;
-    ensure!(settings.volume <= 100, "saved volume must be between 0 and 100");
+    ensure!(
+        settings.volume <= 100,
+        "saved volume must be between 0 and 100"
+    );
     Ok(settings)
 }
 
@@ -63,10 +66,9 @@ fn save_settings(settings: Settings) -> Result<()> {
     fs::create_dir_all(directory)
         .with_context(|| format!("could not create {}", directory.display()))?;
 
-    let content = serde_json::to_vec_pretty(&settings)
-        .context("could not serialize PATINGOG settings")?;
-    fs::write(&path, content)
-        .with_context(|| format!("could not write {}", path.display()))
+    let content =
+        serde_json::to_vec_pretty(&settings).context("could not serialize PATINGOG settings")?;
+    fs::write(&path, content).with_context(|| format!("could not write {}", path.display()))
 }
 
 #[component]
