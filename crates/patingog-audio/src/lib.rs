@@ -175,11 +175,11 @@ fn build_stream<T>(
 where
     T: SizedSample + FromSample<f32>,
 {
+    let mut current_gain = 0.0_f32;
     device
         .build_output_stream(
             *config,
             move |output: &mut [T], _| {
-                let mut current_gain = 0.0_f32;
                 write_output(output, channels, &voices, &mut current_gain);
             },
             move |_| stream_error.store(true, Ordering::Release),
