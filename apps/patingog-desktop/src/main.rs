@@ -392,8 +392,24 @@ fn App() -> Element {
     }
 }
 
+fn select_profile(
+    profile: SwitchProfile,
+    mut settings: Signal<Settings>,
+    command_sender: Signal<Option<Sender<RuntimeCommand>>>,
+    mut status: Signal<String>,
+) {
+    settings.write().profile = profile;
+    if let Some(sender) = command_sender.read().as_ref() {
+        let _ = sender.send(RuntimeCommand::SetProfile(profile.audio_profile()));
+    }
+    match patingog_runtime::preview_sound(profile.audio_profile()) {
+        Ok(()) => status.set(format!("Previewing {} sound.", profile.name())),
+        Err(error) => status.set(format!("Could not preview sound: {error:#}")),
+    }
+}
+
 #[component]
-fn ProfileCard(
+fn SoundCard(
     title: &'static str,
     description: &'static str,
     selected: bool,
@@ -406,9 +422,7 @@ fn ProfileCard(
             span { class: "profile-indicator" }
             strong { "{title}" }
             small { "{description}" }
-            if selected {
-                span { class: "selected-label", "SELECTED" }
-            }
+            span { class: "selected-label", if selected { "SELECTED · PREVIEW" } else { "CLICK TO PREVIEW" } }
         }
     }
 }
