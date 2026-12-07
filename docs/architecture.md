@@ -25,7 +25,7 @@ macOS / Windows / Linux native adapters
 ```
 
 - `crates/patingog-core`: platform-independent key-action model, switch profiles, and procedural sound synthesis.
-- `crates/patingog-audio`: output-device enumeration and selection, persistent audio stream, and fixed-size overlapping voice pool.
+- `crates/patingog-audio`: output-device enumeration and selection, persistent audio stream, and fixed-size overlapping voice pool. Desktop sound previews use the same selected output device as live sessions.
 - `crates/patingog-input`: bounded, non-blocking press/release event transport and the backend lifecycle contract.
 - `crates/patingog-runtime`: consumes input actions, triggers matching audio playback, and exits cleanly when the input sender disconnects.
 - `platforms/input-manager`: standalone cross-platform facade that selects and controls the native adapter for the current OS.
