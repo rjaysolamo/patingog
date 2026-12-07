@@ -5,8 +5,8 @@ use std::thread;
 use std::time::Duration;
 
 use anyhow::{Context, Result, ensure};
-use dioxus::desktop::trayicon::menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem};
-use dioxus::desktop::trayicon::{MenuId, TrayIcon, TrayIconBuilder};
+use dioxus::desktop::trayicon::menu::{Menu, MenuEvent, MenuId, MenuItem, PredefinedMenuItem};
+use dioxus::desktop::trayicon::{TrayIcon, TrayIconBuilder};
 use dioxus::prelude::*;
 use directories::ProjectDirs;
 use patingog_core::SwitchProfile as AudioProfile;
