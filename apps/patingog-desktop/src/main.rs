@@ -1,7 +1,7 @@
 use std::fs;
 use std::path::PathBuf;
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, ensure};
 use directories::ProjectDirs;
 use dioxus::prelude::*;
 use serde::{Deserialize, Serialize};
@@ -49,8 +49,10 @@ fn load_settings() -> Result<Settings> {
 
     let content = fs::read_to_string(&path)
         .with_context(|| format!("could not read {}", path.display()))?;
-    serde_json::from_str(&content)
-        .with_context(|| format!("could not parse {}", path.display()))
+    let settings: Settings = serde_json::from_str(&content)
+        .with_context(|| format!("could not parse {}", path.display()))?;
+    ensure!(settings.volume <= 100, "saved volume must be between 0 and 100");
+    Ok(settings)
 }
 
 fn save_settings(settings: Settings) -> Result<()> {
