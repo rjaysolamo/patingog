@@ -195,13 +195,14 @@ fn App() -> Element {
     });
     let window = dioxus::desktop::use_window();
 
+    let close_window = window.clone();
     use_effect(move || {
-        window.set_close_behavior(dioxus::desktop::WindowCloseBehaviour::WindowHides);
+        close_window.set_close_behavior(dioxus::desktop::WindowCloseBehaviour::WindowHides);
     });
 
     let tray_error = tray.as_ref().err().cloned();
     use_effect(move || {
-        if let Some(error) = tray_error {
+        if let Some(error) = &tray_error {
             status.set(format!("System tray is unavailable: {error}"));
         }
     });
