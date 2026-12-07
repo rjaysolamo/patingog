@@ -82,27 +82,30 @@ mod platform {
                     while running.load(Ordering::Acquire) {
                         let mut index = 0;
                         while index < devices.len() {
-                            let result = devices[index].1.fetch_events();
-                            match result {
-                                Ok(input_events) => {
-                                    for event in input_events {
-                                        if event.event_type() == EventType::KEY {
-                                            if let Some(action) = action_for_value(event.value()) {
-                                                // Never block the input reader waiting for audio.
-                                                let _ = events.try_send(action);
+                            let disconnected = {
+                                match devices[index].1.fetch_events() {
+                                    Ok(input_events) => {
+                                        for event in input_events {
+                                            if event.event_type() == EventType::KEY {
+                                                if let Some(action) = action_for_value(event.value()) {
+                                                    // Never block the input reader waiting for audio.
+                                                    let _ = events.try_send(action);
+                                                }
                                             }
                                         }
+                                        false
                                     }
-                                    index += 1;
+                                    Err(error) if error.kind() == ErrorKind::WouldBlock => false,
+                                    Err(_) => true,
                                 }
-                                Err(error) if error.kind() == ErrorKind::WouldBlock => {
-                                    index += 1;
-                                }
-                                Err(_) => {
-                                    // A disconnected or no-longer-readable device is
-                                    // removed; periodic discovery can add it again.
-                                    devices.remove(index);
-                                }
+                            };
+
+                            if disconnected {
+                                // A disconnected or no-longer-readable device is
+                                // removed; periodic discovery can add it again.
+                                devices.remove(index);
+                            } else {
+                                index += 1;
                             }
                         }
 
@@ -142,7 +145,6 @@ mod platform {
                 continue;
             }
 
-            let mut device = device;
             device.set_nonblocking(true).with_context(|| {
                 format!("failed to configure {} as non-blocking", path.display())
             })?;
