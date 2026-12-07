@@ -84,7 +84,7 @@ impl AudioOutput {
         let supported = device
             .default_output_config()
             .context("cannot read audio device configuration")?;
-        let config: StreamConfig = supported.clone().into();
+        let config: StreamConfig = supported.into();
         let sample_rate = config.sample_rate;
         let mut profiles = Vec::with_capacity(SwitchProfile::ALL.len());
         for selected in SwitchProfile::ALL {
@@ -245,7 +245,7 @@ where
 
 #[cfg(test)]
 mod tests {
-    use super::{DEFAULT_VOLUME, OUTPUT_CEILING, VOICE_COUNT, VoiceBank};
+    use super::{DEFAULT_VOLUME, MAX_VOLUME, OUTPUT_CEILING, VOICE_COUNT, VoiceBank};
     use patingog_core::{KeyAction, SwitchProfile, render_key_sound};
     use std::sync::atomic::Ordering;
 
