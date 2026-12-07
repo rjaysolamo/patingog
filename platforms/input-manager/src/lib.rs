@@ -119,6 +119,16 @@ impl InputBackend for UnsupportedInputBackend {
     }
 }
 
+
+impl Drop for PlatformInput {
+    fn drop(&mut self) {
+        if self.active {
+            let _ = self.backend.stop();
+            self.active = false;
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::PlatformInput;
@@ -197,14 +207,5 @@ mod tests {
 
         assert!(manager.start(2).is_err());
         assert!(!manager.is_running());
-    }
-}
-
-impl Drop for PlatformInput {
-    fn drop(&mut self) {
-        if self.active {
-            let _ = self.backend.stop();
-            self.active = false;
-        }
     }
 }
