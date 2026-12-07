@@ -2,6 +2,7 @@
 
 use std::sync::mpsc::{Receiver, RecvError, RecvTimeoutError, TryRecvError};
 use std::time::Duration;
+use std::thread;
 
 use anyhow::{Context, Result};
 use patingog_audio::AudioOutput;
@@ -16,6 +17,14 @@ pub enum RuntimeCommand {
     SetProfile(SwitchProfile),
     TestSound,
     Shutdown,
+}
+
+/// Plays a short sound preview without starting keyboard monitoring.
+pub fn preview_sound(profile: SwitchProfile) -> Result<()> {
+    let output = AudioOutput::new(profile).context("failed to initialize sound preview")?;
+    output.trigger(KeyAction::Press).context("failed to play sound preview")?;
+    thread::sleep(Duration::from_millis(110));
+    Ok(())
 }
 
 /// Consumes input actions and schedules their matching sounds.
