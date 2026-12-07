@@ -186,7 +186,7 @@ fn load_settings() -> Result<Settings> {
 
     let content =
         fs::read_to_string(&path).with_context(|| format!("could not read {}", path.display()))?;
-    let settings: Settings = serde_json::from_str(&content)
+    let mut settings: Settings = serde_json::from_str(&content)
         .with_context(|| format!("could not parse {}", path.display()))?;
     ensure!(
         settings.volume <= 100,
