@@ -491,7 +491,7 @@ fn App() -> Element {
                             status.set("Audio output selection updated. Save preferences and restart sounds to apply it.".to_string());
                         },
                         option { value: "", "System default" }
-                        for device in available_devices() {
+                        for device in available_devices.read().clone() {
                             option { value: "{device}", "{device}" }
                         }
                     }
@@ -720,6 +720,15 @@ mod tests {
                 output_device: None,
             }
         );
+    }
+
+    #[test]
+    fn older_settings_default_to_the_system_audio_device() -> anyhow::Result<()> {
+        let settings: Settings = serde_json::from_str(
+            r#"{"profile":"Clicky","volume":20,"muted":false}"#,
+        )?;
+        assert_eq!(settings.output_device, None);
+        Ok(())
     }
 
     #[test]
