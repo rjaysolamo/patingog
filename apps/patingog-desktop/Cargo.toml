@@ -17,7 +17,7 @@ serde_json = "1.0.149"
 patingog-core = { path = "../../crates/patingog-core" }
 patingog-runtime = { path = "../../crates/patingog-runtime" }
 patingog-input-manager = { path = "../../platforms/input-manager" }
-tokio = { version = "1", features = ["time"] }
+futures-timer = "3"
 
 [lints.rust]
 unsafe_code = "forbid"
