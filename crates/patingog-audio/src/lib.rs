@@ -353,7 +353,10 @@ mod tests {
             })
             .collect::<anyhow::Result<Vec<_>>>()?;
         let bank = VoiceBank::new(&profiles, SwitchProfile::Clicky);
-        assert_eq!(bank.volume.load(Ordering::Acquire), usize::from(DEFAULT_VOLUME));
+        assert_eq!(
+            bank.volume.load(Ordering::Acquire),
+            usize::from(DEFAULT_VOLUME)
+        );
         assert!(!bank.muted.load(Ordering::Acquire));
 
         for _ in 0..VOICE_COUNT {
