@@ -37,7 +37,6 @@ Linux users need the GTK/WebKit runtime dependencies used by Dioxus Desktop. Tes
 - The application does not capture typed text, key identities, scan codes, or keyboard history.
 - The system tray does not start monitoring automatically.
 
-
 ## Audio output safety
 
 - New installations start at 20% in-app volume.
