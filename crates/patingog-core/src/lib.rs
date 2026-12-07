@@ -146,7 +146,8 @@ pub fn render_key_sound(
         (SwitchProfile::Thock, KeyAction::Release) => 48,
         (SwitchProfile::Typewriter, KeyAction::Press) => 48,
         (SwitchProfile::Typewriter, KeyAction::Release) => 34,
-        (SwitchProfile::TakTaTak, _) => 90,
+        (SwitchProfile::TakTaTak, KeyAction::Press) => 90,
+        (SwitchProfile::TakTaTak, KeyAction::Release) => 30,
         (SwitchProfile::Silent, _) => 20,
     };
     let sample_count = (u64::from(sample_rate) * duration_ms / 1_000) as usize;
@@ -191,10 +192,15 @@ pub fn render_key_sound(
                 (base_tone.signum() * 0.35 + base_tone * 0.65) * decay * amplitude
             }
             SwitchProfile::TakTaTak => {
-                let first = (-(position - 0.12).powi(2) / 0.00045).exp();
-                let second = (-(position - 0.46).powi(2) / 0.00045).exp();
-                let third = (-(position - 0.80).powi(2) / 0.00045).exp();
-                (first + second + third) * (0.7 + base_tone.abs() * 0.3) * amplitude
+                let pulse = if action == KeyAction::Press {
+                    let first = (-(position - 0.12).powi(2) / 0.00045).exp();
+                    let second = (-(position - 0.46).powi(2) / 0.00045).exp();
+                    let third = (-(position - 0.80).powi(2) / 0.00045).exp();
+                    first + second + third
+                } else {
+                    (-(position - 0.35).powi(2) / 0.00045).exp()
+                };
+                pulse * (0.7 + base_tone.abs() * 0.3) * amplitude
             }
             _ => base_tone * decay * amplitude,
         };
