@@ -18,7 +18,7 @@ PATINGOG is a free, open-source, Rust-powered mechanical keyboard sound engine f
 - patingog-runtime event loop connecting input actions to matching audio playback, with clean channel-disconnect shutdown.
 - Unified patingog-input-manager facade selecting the native adapter and coordinating start/stop.
 - Interactive `patingog-listener` app connecting real keyboard press/release events to the audio runtime; Enter stops monitoring cleanly.
-- Initial Dioxus Desktop preferences window for switch profile, volume, and mute settings; runtime controls are still in progress.
+- Dioxus Desktop control panel with explicit Start/Stop monitoring, saved switch profile, and live volume/mute controls. The audio runtime runs on a dedicated worker thread so the desktop window remains responsive.
 - macOS 10.15+ listen-only keyboard event tap; forwards only press/release actions after explicit Input Monitoring permission.
 - Windows low-level keyboard hook; checks only key-down/key-up message types and never reads the event payload.
 - Linux evdev adapter; reads only EV_KEY press/release values, does not inspect key codes, and does not grab devices.
@@ -66,8 +66,7 @@ Launch the desktop preferences window:
 cargo run --manifest-path apps/patingog-desktop/Cargo.toml
 ```
 
-The current desktop window saves preferences locally; live runtime controls and
-system-tray integration are not connected yet. See [desktop app setup](apps/patingog-desktop/README.md).
+The desktop app saves preferences locally and connects them to the live keyboard/audio runtime. Monitoring starts only after the user selects Start. System-tray integration and packaging remain follow-up work. See [desktop app setup](apps/patingog-desktop/README.md).
 
 ## Workspace
 
@@ -99,7 +98,7 @@ system-tray integration are not connected yet. See [desktop app setup](apps/pati
 2. **Audio output:** low-latency playback and device handling.
 3. **Input contract:** bounded press/release event transport, with no key identity or text.
 4. **Platform adapters:** macOS, Windows, and Linux evdev adapters implemented; desktop integration and hot-plug handling remain planned.
-5. **Desktop app:** profile selection, sound settings, and system-tray controls.
+5. **Desktop app:** profile selection, live volume/mute, and explicit monitoring lifecycle; system-tray controls remain planned.
 
 The Linux adapter uses kernel evdev devices, so it is independent of X11 versus Wayland when the current user has device access. It enumerates devices at startup; newly connected devices require restarting the adapter. Devices that report EV_KEY events (including some mouse buttons) can trigger sounds.
 
