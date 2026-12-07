@@ -174,7 +174,6 @@ where
         .context("cannot build audio output stream")
 }
 
-
 fn apply_volume(sample: f32, volume: f32) -> f32 {
     (sample * volume * 2.5).tanh()
 }
