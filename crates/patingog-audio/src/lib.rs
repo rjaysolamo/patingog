@@ -112,7 +112,9 @@ impl AudioOutput {
     /// Sets playback volume from 0 (silent) through 100 (full volume).
     pub fn set_volume(&self, volume: u8) -> Result<()> {
         ensure!(volume <= 100, "volume must be between 0 and 100");
-        self.voices.volume.store(usize::from(volume), Ordering::Release);
+        self.voices
+            .volume
+            .store(usize::from(volume), Ordering::Release);
         Ok(())
     }
 
@@ -207,8 +209,8 @@ where
 #[cfg(test)]
 mod tests {
     use super::{VOICE_COUNT, VoiceBank};
-    use std::sync::atomic::Ordering;
     use patingog_core::{KeyAction, SwitchProfile, render_key_sound};
+    use std::sync::atomic::Ordering;
 
     #[test]
     fn triggers_use_the_fixed_voice_pool() -> anyhow::Result<()> {
