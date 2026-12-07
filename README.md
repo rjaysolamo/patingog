@@ -4,7 +4,7 @@
 
 PATINGOG is a free, open-source, Rust-powered mechanical keyboard sound engine for macOS, Windows, and Linux. It aims to bring customizable mechanical typing sounds to ordinary keyboards.
 
-> **Early development:** Sound synthesis, WAV export, real-time audio playback, the privacy-safe input contract, and isolated macOS, Windows, and Linux keyboard input adapters are implemented. The macOS adapter requires explicit Input Monitoring permission. The Windows adapter uses a low-level keyboard hook in an interactive desktop session. The Linux adapter reads accessible evdev devices and requires /dev/input permissions.
+> **Early development:** Sound synthesis, WAV export, real-time audio playback, the privacy-safe input contract, and isolated macOS, Windows, and Linux keyboard input adapters are implemented. The macOS adapter requires explicit Input Monitoring permission. The Windows adapter uses a low-level keyboard hook in an interactive desktop session. The Linux adapter reads accessible evdev devices and requires /dev/input permissions. A unified input manager now provides one lifecycle API across supported platforms.
 
 ## Current implementation
 
@@ -16,6 +16,7 @@ PATINGOG is a free, open-source, Rust-powered mechanical keyboard sound engine f
 - Eight overlapping playback voices for quick repeated triggers.
 - patingog-input bounded event queue carrying press/release actions only.
 - patingog-runtime event loop connecting input actions to matching audio playback, with clean channel-disconnect shutdown.
+- Unified patingog-input-manager facade selecting the native adapter and coordinating start/stop.
 - macOS 10.15+ listen-only keyboard event tap; forwards only press/release actions after explicit Input Monitoring permission.
 - Windows low-level keyboard hook; checks only key-down/key-up message types and never reads the event payload.
 - Linux evdev adapter; reads only EV_KEY press/release values, does not inspect key codes, and does not grab devices.
@@ -58,8 +59,10 @@ cargo run -p patingog-cli -- preview --profile tactile --output tactile.wav
 │   ├── patingog-input/     # Privacy-safe keyboard event contract
 │   └── patingog-runtime/   # Input-to-audio event loop
 ├── platforms/
-│   ├── macos-input/        # Isolated macOS Core Graphics event-tap adapter
-│   └── windows-input/     # Isolated Windows low-level keyboard hook
+│   ├── input-manager/      # Unified native input lifecycle facade
+│   ├── macos-input/        # macOS Core Graphics event-tap adapter
+│   ├── windows-input/      # Windows low-level keyboard hook
+│   └── linux-input/        # Linux evdev adapter
 ├── docs/
 ├── skills/
 ├── .github/
@@ -84,6 +87,7 @@ PATINGOG must never capture or reconstruct typed text. Input adapters emit only 
 
 - [Architecture](docs/architecture.md)
 - [Development setup](docs/development.md)
+- [Input manager usage](platforms/input-manager/README.md)
 - [CI/CD and releases](docs/ci-cd.md)
 - [Contributing](CONTRIBUTING.md)
 - [Code of Conduct](CODE_OF_CONDUCT.md)

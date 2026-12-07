@@ -2,10 +2,12 @@
 
 PATINGOG is a local-first, cross-platform mechanical keyboard sound engine. The current workspace includes procedural sound synthesis, WAV preview export, persistent system audio output, and a privacy-safe input event contract.
 
-## Current workspace
+## Runtime flow
 
 ```text
-macOS / Windows / Linux keyboard input adapters
+macOS / Windows / Linux native adapters
+                 |
+          patingog-input-manager
                  |
             KeyAction only
                  |
@@ -22,21 +24,29 @@ macOS / Windows / Linux keyboard input adapters
             patingog-core
 ```
 
-- crates/patingog-core: platform-independent key-action model, switch profiles, and procedural sound synthesis.
-- crates/patingog-audio: default output-device selection, persistent audio stream, and fixed-size overlapping voice pool.
-- crates/patingog-input: bounded, non-blocking press/release event transport and the backend lifecycle contract.
-- crates/patingog-runtime: consumes input actions, triggers matching audio playback, and exits cleanly when the input sender disconnects.
-- apps/patingog-cli: WAV preview generation and direct audio playback commands.
+- `crates/patingog-core`: platform-independent key-action model, switch profiles, and procedural sound synthesis.
+- `crates/patingog-audio`: default output-device selection, persistent audio stream, and fixed-size overlapping voice pool.
+- `crates/patingog-input`: bounded, non-blocking press/release event transport and the backend lifecycle contract.
+- `crates/patingog-runtime`: consumes input actions, triggers matching audio playback, and exits cleanly when the input sender disconnects.
+- `platforms/input-manager`: standalone cross-platform facade that selects and controls the native adapter for the current OS.
+- `platforms/macos-input`, `platforms/windows-input`, and `platforms/linux-input`: isolated operating-system adapters.
+- `apps/patingog-cli`: WAV preview generation and direct audio playback commands.
 
-The input crate defines the platform-neutral contract. Platform adapters are implemented separately and are never started automatically; the application must explicitly enable keyboard sounds before starting one.
+## Input manager lifecycle
+
+The input manager is a standalone package so platform-specific dependencies and native code remain outside the platform-neutral workspace. Its constructor creates a stopped adapter only; it never requests permissions or starts monitoring.
+
+The application explicitly calls `request_permission` after the user opts in. This opens the Input Monitoring prompt on macOS. Windows has no equivalent application-level prompt. Linux access is validated when the evdev adapter starts and depends on the current user's device permissions.
+
+The application then calls `start` to receive a bounded `InputEventReceiver`, connects that receiver to the audio runtime, and calls `stop` during shutdown. A repeated start is rejected. A failed start does not mark the manager as running. The application must coordinate shutdown so the audio consumer exits before stopping the producer.
 
 ## Platform adapter strategy
 
-- macOS: implemented in `platforms/macos-input` with a listen-only Core Graphics event tap, explicit Input Monitoring permission request, preflight checks, and stoppable lifecycle. It observes only key-down/key-up event types and passes all events through unchanged.
-- Windows: implemented in `platforms/windows-input` with a low-level keyboard hook. The callback checks only key-down/key-up message identifiers, ignores the event payload, and always passes input to the next hook. Secure desktop surfaces are outside the supported scope.
-- Linux: implemented in `platforms/linux-input` using the kernel evdev interface. It reads only EV_KEY event values (press/release/repeat), never event codes or device names, and never grabs devices. It works independently of X11/Wayland if the user can open the relevant `/dev/input/event*` nodes. Devices are enumerated at startup; hot-plug discovery requires a restart. Some non-keyboard devices also emit EV_KEY events and may trigger sounds.
+- macOS: listen-only Core Graphics event tap, explicit Input Monitoring permission request, preflight checks, and stoppable lifecycle. It observes only key-down/key-up event types and passes all events through unchanged.
+- Windows: low-level keyboard hook. The callback checks only key-down/key-up message identifiers, ignores the event payload, and always passes input to the next hook. Secure desktop surfaces are outside the supported scope.
+- Linux: kernel evdev interface. It reads only EV_KEY event values (press/release/repeat), never event codes or device names, and never grabs devices. It works independently of X11/Wayland if the user can open the relevant `/dev/input/event*` nodes. Devices are enumerated at startup; hot-plug discovery requires a restart. Some non-keyboard devices also emit EV_KEY events and may trigger sounds.
 
-OS-specific dependencies and any required unsafe code must remain isolated from the platform-neutral workspace crates. The macOS adapter uses the safe `cgevents` binding and keeps `unsafe_code = forbid`. The Windows adapter contains a small, audited Win32 FFI boundary in its standalone package. The Linux adapter uses the safe `evdev` crate and keeps `unsafe_code = forbid`. The core, audio, and input abstraction crates continue to forbid unsafe code.
+OS-specific dependencies and any required unsafe code remain isolated from the platform-neutral workspace crates. The macOS adapter uses safe bindings and forbids unsafe code. The Windows adapter contains a small, isolated Win32 FFI boundary. The Linux adapter uses the safe evdev crate and forbids unsafe code.
 
 ## Audio callback rules
 
