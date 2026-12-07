@@ -310,8 +310,8 @@ mod tests {
     }
 
     #[test]
-    fn playback_cursor_preserves_profile_and_advances() -> anyhow::Result<()> {
-        let profile = SwitchProfile::TakTaTak;
+    fn playback_cursor_preserves_high_profile_indices_and_advances() -> anyhow::Result<()> {
+        let profile = SwitchProfile::Spacebar;
         let profiles = SwitchProfile::ALL
             .into_iter()
             .map(|selected| {
