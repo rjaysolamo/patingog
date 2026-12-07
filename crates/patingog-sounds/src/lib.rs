@@ -17,7 +17,7 @@ pub enum SoundPack {
 
 impl SoundPack {
     /// All built-in packs in their display order.
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::Linear,
         Self::Tactile,
         Self::Clicky,
