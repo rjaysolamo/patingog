@@ -13,6 +13,7 @@ use directories::ProjectDirs;
 use patingog_core::SwitchProfile as AudioProfile;
 use patingog_input_manager::PlatformInput;
 use patingog_runtime::{AudioEventLoop, RuntimeCommand};
+use patingog_sounds::SoundPack;
 use serde::{Deserialize, Serialize};
 
 fn main() {
@@ -35,6 +36,18 @@ struct Settings {
 }
 
 impl SwitchProfile {
+    const fn sound_pack(self) -> SoundPack {
+        match self {
+            Self::Linear => SoundPack::Linear,
+            Self::Tactile => SoundPack::Tactile,
+            Self::Clicky => SoundPack::Clicky,
+            Self::Creamy => SoundPack::Creamy,
+            Self::Thock => SoundPack::Thock,
+            Self::Typewriter => SoundPack::Typewriter,
+            Self::Silent => SoundPack::Silent,
+        }
+    }
+
     const fn audio_profile(self) -> AudioProfile {
         match self {
             Self::Linear => AudioProfile::Linear,
@@ -403,7 +416,7 @@ fn select_profile(
         let _ = sender.send(RuntimeCommand::SetProfile(profile.audio_profile()));
     }
     match patingog_runtime::preview_sound(profile.audio_profile()) {
-        Ok(()) => status.set(format!("Previewing {} sound.", profile.name())),
+        Ok(()) => status.set(format!("Previewing {} sound.", profile.sound_pack().name())),
         Err(error) => status.set(format!("Could not preview sound: {error:#}")),
     }
 }
