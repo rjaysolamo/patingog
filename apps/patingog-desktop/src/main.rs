@@ -3,13 +3,15 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, ensure};
 use dioxus::desktop::trayicon::menu::{Menu, MenuEvent, MenuId, MenuItem, PredefinedMenuItem};
 use dioxus::desktop::trayicon::{TrayIcon, TrayIconBuilder};
 use dioxus::prelude::*;
 use directories::ProjectDirs;
+use katang_easing::Ease;
+use katang_style::{StyleTransition, Theme, TransitionSpec};
 use patingog_core::SwitchProfile as AudioProfile;
 use patingog_input_manager::PlatformInput;
 use patingog_runtime::{AudioEventLoop, RuntimeCommand};
@@ -212,6 +214,8 @@ fn App() -> Element {
     let mut command_sender = use_signal(|| None::<Sender<RuntimeCommand>>);
     let mut status_receiver = use_signal(|| None::<Receiver<(String, bool)>>);
     let mut is_running = use_signal(|| false);
+    let mut selection_motion = use_signal(|| 1.0_f64);
+    let mut selection_transition = use_signal(|| None::<(StyleTransition<f64>, Instant)>);
     let tray = use_hook(|| {
         create_tray_menu()
             .map(Rc::new)
@@ -252,7 +256,18 @@ fn App() -> Element {
 
     use_future(move || async move {
         loop {
-            futures_timer::Delay::new(Duration::from_millis(120)).await;
+            let frame_delay = if selection_transition.read().is_some() { 16 } else { 120 };
+            futures_timer::Delay::new(Duration::from_millis(frame_delay)).await;
+            if let Some((mut transition, started)) = selection_transition() {
+                if let Some(frame) = transition.tick(started.elapsed().as_secs_f64() * 1_000.0) {
+                    selection_motion.set(frame.value);
+                    if frame.completed {
+                        selection_transition.set(None);
+                    } else {
+                        selection_transition.set(Some((transition, started)));
+                    }
+                }
+            }
             let updates = {
                 let receiver = status_receiver.read();
                 receiver
@@ -272,9 +287,19 @@ fn App() -> Element {
     });
 
     let current = settings();
+    let theme = Theme::dark();
+    let theme_css = format!(
+        ":root {{ --theme-bg: rgba({:.0}, {:.0}, {:.0}, {:.2}); --theme-surface: rgba({:.0}, {:.0}, {:.0}, {:.2}); --theme-text: rgba({:.0}, {:.0}, {:.0}, {:.2}); --theme-muted: rgba({:.0}, {:.0}, {:.0}, {:.2}); --theme-border: rgba({:.0}, {:.0}, {:.0}, {:.2}); --theme-accent: rgba({:.0}, {:.0}, {:.0}, {:.2}); }}",
+        theme.colors.background.red * 255.0, theme.colors.background.green * 255.0, theme.colors.background.blue * 255.0, theme.colors.background.alpha,
+        theme.colors.surface.red * 255.0, theme.colors.surface.green * 255.0, theme.colors.surface.blue * 255.0, theme.colors.surface.alpha,
+        theme.colors.on_background.red * 255.0, theme.colors.on_background.green * 255.0, theme.colors.on_background.blue * 255.0, theme.colors.on_background.alpha,
+        theme.colors.muted.red * 255.0, theme.colors.muted.green * 255.0, theme.colors.muted.blue * 255.0, theme.colors.muted.alpha,
+        theme.colors.border.red * 255.0, theme.colors.border.green * 255.0, theme.colors.border.blue * 255.0, theme.colors.border.alpha,
+        theme.colors.primary.red * 255.0, theme.colors.primary.green * 255.0, theme.colors.primary.blue * 255.0, theme.colors.primary.alpha,
+    );
 
     rsx! {
-        style { {STYLE} }
+        style { "{theme_css}{STYLE}" }
         div { class: "app-shell",
             section { class: "sidebar",
                 div { class: "brand-mark", "P" }
@@ -301,15 +326,30 @@ fn App() -> Element {
                             p { "Preview a sound, then choose the feel you want for every keystroke." }
                         }
                     }
+                    div { class: "selected-preview",
+                        div { class: "selected-preview-copy",
+                            span { class: "preview-kicker", "CURRENT SOUND" }
+                            h3 { "{current.profile.sound_pack().name()}" }
+                            p { "{current.profile.sound_pack().description()}" }
+                            span { class: if is_running() { "preview-state live" } else { "preview-state" },
+                                if is_running() { "ENGINE ACTIVE" } else { "READY TO PREVIEW" }
+                            }
+                        }
+                        div { class: if current.profile == SwitchProfile::Silent { "waveform quiet" } else { "waveform" },
+                            for (index, height) in [10, 18, 26, 14, 30, 20, 12, 24, 16, 28, 12, 20].into_iter().enumerate() {
+                                span { class: "wave-bar", style: "height: {height}px; animation-delay: {index * 65}ms;" }
+                            }
+                        }
+                    }
                     div { class: "profiles",
-                        SoundCard { title: "Linear", description: "Smooth and soft", selected: current.profile == SwitchProfile::Linear, onclick: move |_| select_profile(SwitchProfile::Linear, settings, command_sender, status) }
-                        SoundCard { title: "Brown Switch", description: "Gentle tactile bump", selected: current.profile == SwitchProfile::Tactile, onclick: move |_| select_profile(SwitchProfile::Tactile, settings, command_sender, status) }
-                        SoundCard { title: "Blue Switch", description: "Sharp mechanical click", selected: current.profile == SwitchProfile::Clicky, onclick: move |_| select_profile(SwitchProfile::Clicky, settings, command_sender, status) }
-                        SoundCard { title: "Creamy", description: "Rounded, smooth keystrokes", selected: current.profile == SwitchProfile::Creamy, onclick: move |_| select_profile(SwitchProfile::Creamy, settings, command_sender, status) }
-                        SoundCard { title: "Thock", description: "Deep, bass-heavy sound", selected: current.profile == SwitchProfile::Thock, onclick: move |_| select_profile(SwitchProfile::Thock, settings, command_sender, status) }
-                        SoundCard { title: "Typewriter", description: "Retro, crisp typing", selected: current.profile == SwitchProfile::Typewriter, onclick: move |_| select_profile(SwitchProfile::Typewriter, settings, command_sender, status) }
-                        SoundCard { title: "Tak-Ta-Tak", description: "Three rapid, crisp mechanical taps", selected: current.profile == SwitchProfile::TakTaTak, onclick: move |_| select_profile(SwitchProfile::TakTaTak, settings, command_sender, status) }
-                        SoundCard { title: "Silent", description: "No keyboard sound", selected: current.profile == SwitchProfile::Silent, onclick: move |_| select_profile(SwitchProfile::Silent, settings, command_sender, status) }
+                        SoundCard { title: "Linear", description: "Smooth and soft", selected: current.profile == SwitchProfile::Linear, motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::Linear, settings, command_sender, status, selection_transition, selection_motion) }
+                        SoundCard { title: "Brown Switch", description: "Gentle tactile bump", selected: current.profile == SwitchProfile::Tactile, motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::Tactile, settings, command_sender, status, selection_transition, selection_motion) }
+                        SoundCard { title: "Blue Switch", description: "Sharp mechanical click", selected: current.profile == SwitchProfile::Clicky, motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::Clicky, settings, command_sender, status, selection_transition, selection_motion) }
+                        SoundCard { title: "Creamy", description: "Rounded, smooth keystrokes", selected: current.profile == SwitchProfile::Creamy, motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::Creamy, settings, command_sender, status, selection_transition, selection_motion) }
+                        SoundCard { title: "Thock", description: "Deep, bass-heavy sound", selected: current.profile == SwitchProfile::Thock, motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::Thock, settings, command_sender, status, selection_transition, selection_motion) }
+                        SoundCard { title: "Typewriter", description: "Retro, crisp typing", selected: current.profile == SwitchProfile::Typewriter, motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::Typewriter, settings, command_sender, status, selection_transition, selection_motion) }
+                        SoundCard { title: "Tak-Ta-Tak", description: "Three rapid, crisp mechanical taps", selected: current.profile == SwitchProfile::TakTaTak, motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::TakTaTak, settings, command_sender, status, selection_transition, selection_motion) }
+                        SoundCard { title: "Silent", description: "No keyboard sound", selected: current.profile == SwitchProfile::Silent, motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::Silent, settings, command_sender, status, selection_transition, selection_motion) }
                     }
                 }
                 div { class: "panel",
@@ -411,11 +451,21 @@ fn select_profile(
     mut settings: Signal<Settings>,
     command_sender: Signal<Option<Sender<RuntimeCommand>>>,
     mut status: Signal<String>,
+    mut selection_transition: Signal<Option<(StyleTransition<f64>, Instant)>>,
+    mut selection_motion: Signal<f64>,
 ) {
     settings.write().profile = profile;
     if let Some(sender) = command_sender.read().as_ref() {
         let _ = sender.send(RuntimeCommand::SetProfile(profile.audio_profile()));
     }
+    let mut transition = StyleTransition::new(
+        0.92_f64,
+        1.0,
+        TransitionSpec::new(280.0, Ease::OutBack),
+    );
+    transition.play(0.0);
+    selection_motion.set(0.92);
+    selection_transition.set(Some((transition, Instant::now())));
     let volume = settings.read().volume;
     match patingog_runtime::preview_sound(profile.audio_profile(), volume) {
         Ok(()) => status.set(format!("Previewing {} sound.", profile.sound_pack().name())),
@@ -428,11 +478,22 @@ fn SoundCard(
     title: &'static str,
     description: &'static str,
     selected: bool,
+    motion: f64,
     onclick: EventHandler<MouseEvent>,
 ) -> Element {
+    let style = if selected {
+        format!(
+            "transform: translateY({:.2}px) scale({:.4});",
+            (1.0 - motion) * 7.0,
+            0.96 + motion * 0.04,
+        )
+    } else {
+        String::new()
+    };
     rsx! {
         button {
             class: if selected { "profile-card selected" } else { "profile-card" },
+            style: "{style}",
             onclick: move |event| onclick.call(event),
             span { class: "profile-indicator" }
             strong { "{title}" }
