@@ -1,5 +1,6 @@
 use std::fs;
 use std::path::PathBuf;
+use std::rc::Rc;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread;
 use std::time::Duration;
@@ -187,14 +188,14 @@ fn App() -> Element {
     let mut command_sender = use_signal(|| None::<Sender<RuntimeCommand>>);
     let mut status_receiver = use_signal(|| None::<Receiver<(String, bool)>>);
     let mut is_running = use_signal(|| false);
-    let tray = use_hook(create_tray_menu);
+    let tray = use_hook(|| create_tray_menu().map(Rc::new).map_err(|error| format!("{error:#}")));
     let window = dioxus::desktop::use_window();
 
     use_effect(move || {
         window.set_close_behavior(dioxus::desktop::WindowCloseBehaviour::WindowHides);
     });
 
-    let tray_error = tray.as_ref().err().map(|error| format!("{error:#}"));
+    let tray_error = tray.as_ref().err().cloned();
     use_effect(move || {
         if let Some(error) = tray_error {
             status.set(format!("System tray is unavailable: {error}"));
