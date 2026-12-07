@@ -22,6 +22,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Require Rust workspace
+        shell: bash
         run: test -f Cargo.toml
       - name: Install Linux audio development libraries
         if: runner.os == 'Linux'
