@@ -9,6 +9,7 @@ publish = false
 
 [dependencies]
 anyhow = "1.0.105"
+patingog-core = { path = "../../crates/patingog-core" }
 patingog-input = { path = "../../crates/patingog-input" }
 
 [target.'cfg(target_os = "macos")'.dependencies]
