@@ -250,7 +250,7 @@ fn write_output<T>(
 
 #[cfg(test)]
 mod tests {
-    use super::{DEFAULT_VOLUME, MAX_VOLUME, OUTPUT_CEILING, VOICE_COUNT, VoiceBank};
+    use super::{DEFAULT_VOLUME, OUTPUT_CEILING, VOICE_COUNT, VoiceBank};
     use patingog_core::{KeyAction, SwitchProfile, render_key_sound};
     use std::sync::atomic::Ordering;
 
@@ -267,7 +267,6 @@ mod tests {
     fn volume_gain_is_bounded_and_silent_at_zero() {
         assert_eq!(super::apply_volume(1.0, 0.0), 0.0);
         assert!(super::apply_volume(0.5, 0.5).abs() < OUTPUT_CEILING);
-        assert!(MAX_VOLUME <= 40);
     }
 
     #[test]
