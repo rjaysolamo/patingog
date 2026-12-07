@@ -24,7 +24,13 @@ Connect an audio output device, then run:
 ```sh
 cargo run -p patingog-cli -- play --profile clicky
 cargo run -p patingog-cli -- play --profile tactile
-cargo run -p patingog-cli -- play --profile linear\ncargo run -p patingog-cli -- play --profile tak-ta-tak
+cargo run -p patingog-cli -- play --profile linear
+cargo run -p patingog-cli -- play --profile tak-ta-tak
+cargo run -p patingog-cli -- play --profile marble
+cargo run -p patingog-cli -- play --profile rain
+cargo run -p patingog-cli -- play --profile pop
+cargo run -p patingog-cli -- play --profile ceramic
+cargo run -p patingog-cli -- play --profile spacebar
 ```
 
 The play command opens the default audio output, triggers one press and one release sound, and exits after playback. The audio crate itself keeps a persistent stream alive and exposes non-blocking trigger calls for future keyboard adapters.
@@ -34,7 +40,10 @@ The play command opens the default audio output, triggers one press and one rele
 ```sh
 cargo run -p patingog-cli -- preview --profile clicky
 cargo run -p patingog-cli -- preview --profile tactile --output tactile.wav
-cargo run -p patingog-cli -- preview --profile linear --output linear.wav\ncargo run -p patingog-cli -- preview --profile tak-ta-tak --output tak-ta-tak.wav
+cargo run -p patingog-cli -- preview --profile linear --output linear.wav
+cargo run -p patingog-cli -- preview --profile tak-ta-tak --output tak-ta-tak.wav
+cargo run -p patingog-cli -- preview --profile bubble --output bubble.wav
+cargo run -p patingog-cli -- preview --profile arcade --output arcade.wav
 ```
 
 The CLI writes a 44.1 kHz, mono, 16-bit PCM WAV file.
