@@ -207,6 +207,7 @@ where
 #[cfg(test)]
 mod tests {
     use super::{VOICE_COUNT, VoiceBank};
+    use std::sync::atomic::Ordering;
     use patingog_core::{KeyAction, SwitchProfile, render_key_sound};
 
     #[test]
