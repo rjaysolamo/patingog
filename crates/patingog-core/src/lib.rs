@@ -13,10 +13,15 @@ pub enum KeyAction {
 
 /// A sound character inspired by common mechanical switch types.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[repr(usize)]
 pub enum SwitchProfile {
-    Linear,
-    Tactile,
-    Clicky,
+    Linear, Tactile, Clicky, Creamy, Thock, Typewriter, Silent,
+}
+
+impl SwitchProfile {
+    pub const ALL: [Self; 7] = [Self::Linear, Self::Tactile, Self::Clicky, Self::Creamy, Self::Thock, Self::Typewriter, Self::Silent];
+    #[must_use]
+    pub const fn index(self) -> usize { self as usize }
 }
 
 impl SwitchProfile {
@@ -27,6 +32,10 @@ impl SwitchProfile {
             Self::Linear => "linear",
             Self::Tactile => "tactile",
             Self::Clicky => "clicky",
+            Self::Creamy => "creamy",
+            Self::Thock => "thock",
+            Self::Typewriter => "typewriter",
+            Self::Silent => "silent",
         }
     }
 }
@@ -39,7 +48,11 @@ impl FromStr for SwitchProfile {
             "linear" => Ok(Self::Linear),
             "tactile" => Ok(Self::Tactile),
             "clicky" => Ok(Self::Clicky),
-            _ => bail!("unknown profile; choose linear, tactile, or clicky"),
+            "creamy" => Ok(Self::Creamy),
+            "thock" => Ok(Self::Thock),
+            "typewriter" => Ok(Self::Typewriter),
+            "silent" => Ok(Self::Silent),
+            _ => bail!("unknown profile; choose linear, tactile, clicky, creamy, thock, typewriter, or silent"),
         }
     }
 }
@@ -104,17 +117,32 @@ pub fn render_key_sound(
         (SwitchProfile::Tactile, KeyAction::Release) => 25,
         (SwitchProfile::Clicky, KeyAction::Press) => 42,
         (SwitchProfile::Clicky, KeyAction::Release) => 30,
+        (SwitchProfile::Creamy, KeyAction::Press) => 52,
+        (SwitchProfile::Creamy, KeyAction::Release) => 38,
+        (SwitchProfile::Thock, KeyAction::Press) => 64,
+        (SwitchProfile::Thock, KeyAction::Release) => 48,
+        (SwitchProfile::Typewriter, KeyAction::Press) => 48,
+        (SwitchProfile::Typewriter, KeyAction::Release) => 34,
+        (SwitchProfile::Silent, _) => 20,
     };
     let sample_count = (u64::from(sample_rate) * duration_ms / 1_000) as usize;
     let frequency = match profile {
         SwitchProfile::Linear => 360.0,
         SwitchProfile::Tactile => 520.0,
         SwitchProfile::Clicky => 760.0,
+        SwitchProfile::Creamy => 290.0,
+        SwitchProfile::Thock => 105.0,
+        SwitchProfile::Typewriter => 880.0,
+        SwitchProfile::Silent => 0.0,
     };
     let amplitude = match profile {
         SwitchProfile::Linear => 0.24,
         SwitchProfile::Tactile => 0.32,
         SwitchProfile::Clicky => 0.38,
+        SwitchProfile::Creamy => 0.28,
+        SwitchProfile::Thock => 0.48,
+        SwitchProfile::Typewriter => 0.34,
+        SwitchProfile::Silent => 0.0,
     };
     let release_scale = if action == KeyAction::Release {
         0.72
@@ -128,20 +156,26 @@ pub fn render_key_sound(
         let position = index as f32 / sample_count.max(1) as f32;
         let decay = (-position * 13.0).exp();
         let phase = std::f32::consts::TAU * frequency * index as f32 / sample_rate as f32;
-        let tone = phase.sin() * decay * amplitude;
+        let base_tone = phase.sin();
+        let tone = match profile {
+            SwitchProfile::Thock => (base_tone * 0.72 + (phase * 0.5).sin() * 0.28) * decay * amplitude,
+            SwitchProfile::Typewriter => (base_tone.signum() * 0.35 + base_tone * 0.65) * decay * amplitude,
+            _ => base_tone * decay * amplitude,
+        };
         noise_state ^= noise_state << 13;
         noise_state ^= noise_state >> 17;
         noise_state ^= noise_state << 5;
         let noise = (noise_state as i32 as f32 / i32::MAX as f32) * decay * 0.035;
-        let tactile_bump = if profile == SwitchProfile::Tactile {
-            (-(position - 0.22).powi(2) / 0.004).exp() * 0.12
-        } else {
-            0.0
+        let tactile_bump = match profile {
+            SwitchProfile::Tactile => (-(position - 0.22).powi(2) / 0.004).exp() * 0.12,
+            SwitchProfile::Creamy => (-(position - 0.35).powi(2) / 0.018).exp() * 0.09,
+            SwitchProfile::Thock => (-(position - 0.08).powi(2) / 0.003).exp() * 0.18,
+            _ => 0.0,
         };
-        let click_transient = if profile == SwitchProfile::Clicky && position < 0.12 {
-            noise * 2.4
-        } else {
-            0.0
+        let click_transient = match profile {
+            SwitchProfile::Clicky if position < 0.12 => noise * 2.4,
+            SwitchProfile::Typewriter if position < 0.08 => noise * 3.2,
+            _ => 0.0,
         };
         let envelope = (1.0 - position).powi(2);
         let sample = (tone + noise + tactile_bump + click_transient) * envelope * release_scale;
@@ -162,6 +196,10 @@ mod tests {
             SwitchProfile::Linear,
             SwitchProfile::Tactile,
             SwitchProfile::Clicky,
+            SwitchProfile::Creamy,
+            SwitchProfile::Thock,
+            SwitchProfile::Typewriter,
+            SwitchProfile::Silent,
         ] {
             for action in [KeyAction::Press, KeyAction::Release] {
                 let buffer = render_key_sound(profile, action, 44_100)?;
