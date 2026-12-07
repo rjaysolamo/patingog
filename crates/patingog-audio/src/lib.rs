@@ -63,7 +63,7 @@ impl AudioOutput {
         let supported = device
             .default_output_config()
             .context("cannot read audio device configuration")?;
-        let config: StreamConfig = supported.clone().into();
+        let config: StreamConfig = supported.into();
         let sample_rate = config.sample_rate;
         let press = render_key_sound(profile, KeyAction::Press, sample_rate)
             .context("failed to render key press sound")?;
