@@ -81,8 +81,8 @@ jobs:
         run: |
           mkdir -p dist
           cp "apps/patingog-desktop/target/release/${{ matrix.executable }}" dist/
-          printf '%s\\n' "PATINGOG desktop executable for ${{ matrix.artifact }}." > dist/README.txt
-          printf '%s\\n' "Unsigned build artifact; this is not an installer." >> dist/README.txt
+          printf '%s\n' "PATINGOG desktop executable for ${{ matrix.artifact }}." > dist/README.txt
+          printf '%s\n' "Unsigned build artifact; this is not an installer." >> dist/README.txt
           tar -czf "patingog-${{ github.ref_name }}-desktop-${{ matrix.artifact }}.tar.gz" -C dist .
       - uses: actions/upload-artifact@v7
         with:
