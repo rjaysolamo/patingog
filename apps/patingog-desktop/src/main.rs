@@ -295,28 +295,17 @@ fn App() -> Element {
                     div { class: "panel-heading",
                         div {
                             h2 { "Switch profile" }
-                            p { "Choose the mechanical character you prefer." }
+                            p { "Preview a sound, then choose the feel you want for every keystroke." }
                         }
                     }
                     div { class: "profiles",
-                        ProfileCard {
-                            title: "Linear",
-                            description: "Smooth and quiet",
-                            selected: current.profile == SwitchProfile::Linear,
-                            onclick: move |_| settings.write().profile = SwitchProfile::Linear,
-                        }
-                        ProfileCard {
-                            title: "Tactile",
-                            description: "A soft tactile bump",
-                            selected: current.profile == SwitchProfile::Tactile,
-                            onclick: move |_| settings.write().profile = SwitchProfile::Tactile,
-                        }
-                        ProfileCard {
-                            title: "Clicky",
-                            description: "Crisp audible feedback",
-                            selected: current.profile == SwitchProfile::Clicky,
-                            onclick: move |_| settings.write().profile = SwitchProfile::Clicky,
-                        }
+                        SoundCard { title: "Linear", description: "Smooth and soft", selected: current.profile == SwitchProfile::Linear, onclick: move |_| select_profile(SwitchProfile::Linear, settings, command_sender, status) }
+                        SoundCard { title: "Brown Switch", description: "Gentle tactile bump", selected: current.profile == SwitchProfile::Tactile, onclick: move |_| select_profile(SwitchProfile::Tactile, settings, command_sender, status) }
+                        SoundCard { title: "Blue Switch", description: "Sharp mechanical click", selected: current.profile == SwitchProfile::Clicky, onclick: move |_| select_profile(SwitchProfile::Clicky, settings, command_sender, status) }
+                        SoundCard { title: "Creamy", description: "Rounded, smooth keystrokes", selected: current.profile == SwitchProfile::Creamy, onclick: move |_| select_profile(SwitchProfile::Creamy, settings, command_sender, status) }
+                        SoundCard { title: "Thock", description: "Deep, bass-heavy sound", selected: current.profile == SwitchProfile::Thock, onclick: move |_| select_profile(SwitchProfile::Thock, settings, command_sender, status) }
+                        SoundCard { title: "Typewriter", description: "Retro, crisp typing", selected: current.profile == SwitchProfile::Typewriter, onclick: move |_| select_profile(SwitchProfile::Typewriter, settings, command_sender, status) }
+                        SoundCard { title: "Silent", description: "No keyboard sound", selected: current.profile == SwitchProfile::Silent, onclick: move |_| select_profile(SwitchProfile::Silent, settings, command_sender, status) }
                     }
                 }
                 div { class: "panel",
