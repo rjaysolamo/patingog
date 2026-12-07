@@ -11,6 +11,7 @@ pub enum SoundPack {
     Creamy,
     Thock,
     Typewriter,
+    TakTaTak,
     Silent,
 }
 
@@ -23,6 +24,7 @@ impl SoundPack {
         Self::Creamy,
         Self::Thock,
         Self::Typewriter,
+        Self::TakTaTak,
         Self::Silent,
     ];
 
@@ -36,6 +38,7 @@ impl SoundPack {
             Self::Creamy => "Creamy",
             Self::Thock => "Thock",
             Self::Typewriter => "Typewriter",
+            Self::TakTaTak => "Tak-Ta-Tak",
             Self::Silent => "Silent",
         }
     }
@@ -50,6 +53,7 @@ impl SoundPack {
             Self::Creamy => "Rounded, smooth keystrokes",
             Self::Thock => "Deep, bass-heavy sound",
             Self::Typewriter => "Retro, crisp typing",
+            Self::TakTaTak => "Three rapid, crisp mechanical taps",
             Self::Silent => "No keyboard sound",
         }
     }
@@ -64,6 +68,7 @@ impl SoundPack {
             Self::Creamy => SwitchProfile::Creamy,
             Self::Thock => SwitchProfile::Thock,
             Self::Typewriter => SwitchProfile::Typewriter,
+            Self::TakTaTak => SwitchProfile::TakTaTak,
             Self::Silent => SwitchProfile::Silent,
         }
     }
