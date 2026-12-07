@@ -182,7 +182,7 @@ pub fn render_key_sound(
             }
             SwitchProfile::Typewriter => {
                 (base_tone.signum() * 0.35 + base_tone * 0.65) * decay * amplitude
-            },
+            }
             _ => base_tone * decay * amplitude,
         };
         noise_state ^= noise_state << 13;
