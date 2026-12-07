@@ -143,9 +143,9 @@ mod platform {
             }
 
             let mut device = device;
-            device
-                .set_nonblocking(true)
-                .with_context(|| format!("failed to configure {} as non-blocking", path.display()))?;
+            device.set_nonblocking(true).with_context(|| {
+                format!("failed to configure {} as non-blocking", path.display())
+            })?;
             devices.push((path, device));
         }
 
