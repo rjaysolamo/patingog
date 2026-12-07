@@ -70,31 +70,6 @@ cargo run --manifest-path apps/patingog-desktop/Cargo.toml
 
 The desktop app saves preferences locally and connects them to the live keyboard/audio runtime. Its native tray menu can reopen the window, start or stop sounds, and quit. Closing the window hides the app in the tray. Monitoring starts only after an explicit Start action. See [desktop app setup](apps/patingog-desktop/README.md).
 
-## Workspace
-
-```text
-.
-├── apps/
-│   ├── patingog-cli/       # Playback and WAV preview commands
-│   ├── patingog-listener/  # Live keyboard-to-audio listener
-│   └── patingog-desktop/   # Dioxus desktop preferences window
-├── crates/
-│   ├── patingog-core/      # Platform-independent sound synthesis
-│   ├── patingog-sounds/    # Reusable built-in sound-pack catalog
-│   ├── patingog-audio/     # CPAL audio-device output
-│   ├── patingog-input/     # Privacy-safe keyboard event contract
-│   └── patingog-runtime/   # Input-to-audio event loop
-├── platforms/
-│   ├── input-manager/      # Unified native input lifecycle facade
-│   ├── macos-input/        # macOS Core Graphics event-tap adapter
-│   ├── windows-input/      # Windows low-level keyboard hook
-│   └── linux-input/        # Linux evdev adapter
-├── docs/
-├── skills/
-├── .github/
-└── .devcontainer/
-```
-
 ## Project direction
 
 1. **Sound engine:** synthesis primitives and switch profiles.
