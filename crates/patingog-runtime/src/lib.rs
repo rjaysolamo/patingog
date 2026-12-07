@@ -214,7 +214,7 @@ mod tests {
             applied,
             [
                 RuntimeCommand::SetVolume(45),
-                RuntimeCommand::SetMuted(true)
+                RuntimeCommand::SetMuted(true),
             ]
         );
         Ok(())
