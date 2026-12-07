@@ -1,0 +1,10 @@
+[application]
+name = "PATINGOG"
+default_platform = "desktop"
+
+[bundle]
+identifier = "ph.patingog.desktop"
+publisher = "PATINGOG"
+category = "Utility"
+short_description = "Customizable mechanical keyboard sounds"
+long_description = "A privacy-first mechanical keyboard sound engine for macOS, Windows, and Linux."
