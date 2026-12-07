@@ -39,7 +39,17 @@ pub struct AudioEventLoop {
 impl AudioEventLoop {
     /// Initializes audio playback for the selected switch profile.
     pub fn new(receiver: InputEventReceiver, profile: SwitchProfile) -> Result<Self> {
-        let output = AudioOutput::new(profile).context("failed to initialize PATINGOG audio")?;
+        Self::new_with_output_device(receiver, profile, None)
+    }
+
+    /// Initializes audio playback using a selected output device, if provided.
+    pub fn new_with_output_device(
+        receiver: InputEventReceiver,
+        profile: SwitchProfile,
+        device_name: Option<&str>,
+    ) -> Result<Self> {
+        let output = AudioOutput::new_for_device(profile, device_name)
+            .context("failed to initialize PATINGOG audio")?;
         Ok(Self { receiver, output })
     }
 
