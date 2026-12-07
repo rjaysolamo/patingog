@@ -48,7 +48,6 @@ cargo run -p patingog-cli -- preview --profile linear --output linear.wav
 cargo run -p patingog-cli -- preview --profile tactile --output tactile.wav
 ```
 
-
 Run the live keyboard-to-audio listener (from the repository root):
 
 ```sh
