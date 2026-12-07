@@ -28,8 +28,14 @@ struct VoiceBank {
 impl VoiceBank {
     fn new(profiles: &[(AudioBuffer, AudioBuffer)], active_profile: SwitchProfile) -> Self {
         Self {
-            press: profiles.iter().map(|(press, _)| Arc::from(press.samples())).collect(),
-            release: profiles.iter().map(|(_, release)| Arc::from(release.samples())).collect(),
+            press: profiles
+                .iter()
+                .map(|(press, _)| Arc::from(press.samples()))
+                .collect(),
+            release: profiles
+                .iter()
+                .map(|(_, release)| Arc::from(release.samples()))
+                .collect(),
             active_profile: AtomicUsize::new(active_profile.index()),
             voices: std::array::from_fn(|_| Voice {
                 state: AtomicUsize::new(0),
@@ -127,7 +133,9 @@ impl AudioOutput {
 
     /// Changes the active sound profile without restarting the audio stream.
     pub fn set_profile(&self, profile: SwitchProfile) {
-        self.voices.active_profile.store(profile.index(), Ordering::Release);
+        self.voices
+            .active_profile
+            .store(profile.index(), Ordering::Release);
     }
 
     /// Enables or disables audio output without stopping keyboard monitoring.
@@ -229,10 +237,12 @@ mod tests {
     fn triggers_use_the_fixed_voice_pool() -> anyhow::Result<()> {
         let profiles = SwitchProfile::ALL
             .into_iter()
-            .map(|profile| Ok((
-                render_key_sound(profile, KeyAction::Press, 44_100)?,
-                render_key_sound(profile, KeyAction::Release, 44_100)?,
-            )))
+            .map(|profile| {
+                Ok((
+                    render_key_sound(profile, KeyAction::Press, 44_100)?,
+                    render_key_sound(profile, KeyAction::Release, 44_100)?,
+                ))
+            })
             .collect::<anyhow::Result<Vec<_>>>()?;
         let bank = VoiceBank::new(&profiles, SwitchProfile::Clicky);
         assert_eq!(bank.volume.load(Ordering::Acquire), 100);
@@ -246,11 +256,10 @@ mod tests {
         for _ in 0..VOICE_COUNT {
             bank.trigger(KeyAction::Press);
         }
-        assert!(
-            bank.voices
-                .iter()
-                .all(|voice| voice.state.load(std::sync::atomic::Ordering::Acquire) == ((1 << 4) | (SwitchProfile::Clicky.index() << 1)))
-        );
+        assert!(bank.voices.iter().all(|voice| {
+            voice.state.load(std::sync::atomic::Ordering::Acquire)
+                == ((1 << 4) | (SwitchProfile::Clicky.index() << 1))
+        }));
         bank.trigger(KeyAction::Release);
         assert_eq!(
             bank.voices[0]
