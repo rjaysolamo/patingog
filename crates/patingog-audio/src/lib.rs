@@ -70,8 +70,8 @@ pub fn output_devices() -> Result<Vec<String>> {
     let mut names = host
         .output_devices()
         .context("cannot enumerate audio output devices")?
-        .map(|device| device.name().context("cannot read audio output device name"))
-        .collect::<Result<Vec<_>>>()?;
+        .map(|device| device.to_string())
+        .collect::<Vec<_>>();
     names.sort();
     names.dedup();
     Ok(names)
@@ -100,7 +100,7 @@ impl AudioOutput {
             Some(name) => host
                 .output_devices()
                 .context("cannot enumerate audio output devices")?
-                .find(|device| device.name().is_ok_and(|candidate| candidate == name))
+                .find(|device| device.to_string() == name)
                 .with_context(|| format!("audio output device '{name}' is unavailable"))?,
             None => host
                 .default_output_device()
