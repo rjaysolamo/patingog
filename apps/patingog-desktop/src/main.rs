@@ -1,10 +1,13 @@
 use std::fs;
 use std::path::PathBuf;
+use std::rc::Rc;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread;
 use std::time::Duration;
 
 use anyhow::{Context, Result, ensure};
+use dioxus::desktop::trayicon::menu::{Menu, MenuEvent, MenuId, MenuItem, PredefinedMenuItem};
+use dioxus::desktop::trayicon::{TrayIcon, TrayIconBuilder};
 use dioxus::prelude::*;
 use directories::ProjectDirs;
 use patingog_core::SwitchProfile as AudioProfile;
@@ -51,6 +54,97 @@ impl Default for Settings {
     }
 }
 
+struct TrayMenu {
+    _icon: TrayIcon,
+    show_id: MenuId,
+    start_id: MenuId,
+    stop_id: MenuId,
+}
+
+fn create_tray_menu() -> Result<TrayMenu> {
+    let show = MenuItem::new("Open PATINGOG", true, None);
+    let start = MenuItem::new("Start keyboard sounds", true, None);
+    let stop = MenuItem::new("Stop keyboard sounds", true, None);
+    let separator = PredefinedMenuItem::separator();
+    let quit = PredefinedMenuItem::quit(None);
+    let menu = Menu::new();
+
+    menu.append_items(&[&show, &start, &stop, &separator, &quit])
+        .context("could not create the PATINGOG tray menu")?;
+    let icon =
+        dioxus::desktop::default_icon().context("could not load the default PATINGOG tray icon")?;
+    let tray = TrayIconBuilder::new()
+        .with_menu(Box::new(menu))
+        .with_icon(icon)
+        .with_tooltip("PATINGOG")
+        .build()
+        .context("could not create the PATINGOG system tray icon")?;
+
+    Ok(TrayMenu {
+        _icon: tray,
+        show_id: show.id().clone(),
+        start_id: start.id().clone(),
+        stop_id: stop.id().clone(),
+    })
+}
+
+fn start_runtime(
+    selected: Settings,
+    mut command_sender: Signal<Option<Sender<RuntimeCommand>>>,
+    mut status_receiver: Signal<Option<Receiver<(String, bool)>>>,
+    mut status: Signal<String>,
+) {
+    if command_sender.read().is_some() {
+        return;
+    }
+
+    let (command_tx, command_rx) = mpsc::channel();
+    let (status_tx, status_rx) = mpsc::channel();
+    let _ = command_tx.send(RuntimeCommand::SetVolume(selected.volume));
+    let _ = command_tx.send(RuntimeCommand::SetMuted(selected.muted));
+    command_sender.set(Some(command_tx));
+    status_receiver.set(Some(status_rx));
+    status.set("Starting keyboard sounds...".to_string());
+
+    thread::spawn(move || {
+        let mut input = PlatformInput::new();
+        let result = (|| -> Result<()> {
+            input
+                .request_permission()
+                .context("keyboard input permission was not granted")?;
+            let receiver = input.start(256).context("could not start keyboard input")?;
+            let runtime = AudioEventLoop::new(receiver, selected.profile.audio_profile())
+                .context("could not initialize keyboard sound playback")?;
+            let _ = status_tx.send(("Keyboard sounds are active.".to_string(), true));
+            let runtime_result = runtime.run_with_commands(command_rx);
+            let stop_result = input.stop().context("failed to stop keyboard input");
+            runtime_result?;
+            stop_result?;
+            Ok(())
+        })();
+
+        match result {
+            Ok(()) => {
+                let _ = status_tx.send(("Keyboard sounds stopped.".to_string(), false));
+            }
+            Err(error) => {
+                let _ =
+                    status_tx.send((format!("Could not run keyboard sounds: {error:#}"), false));
+            }
+        }
+    });
+}
+
+fn stop_runtime(
+    command_sender: Signal<Option<Sender<RuntimeCommand>>>,
+    mut status: Signal<String>,
+) {
+    if let Some(sender) = command_sender.read().as_ref() {
+        let _ = sender.send(RuntimeCommand::Shutdown);
+        status.set("Stopping keyboard sounds...".to_string());
+    }
+}
+
 fn settings_path() -> Result<PathBuf> {
     let directories = ProjectDirs::from("org", "Patingog", "Patingog")
         .context("could not determine the PATINGOG configuration directory")?;
@@ -94,6 +188,38 @@ fn App() -> Element {
     let mut command_sender = use_signal(|| None::<Sender<RuntimeCommand>>);
     let mut status_receiver = use_signal(|| None::<Receiver<(String, bool)>>);
     let mut is_running = use_signal(|| false);
+    let tray = use_hook(|| {
+        create_tray_menu()
+            .map(Rc::new)
+            .map_err(|error| format!("{error:#}"))
+    });
+    let window = dioxus::desktop::use_window();
+
+    let close_window = window.clone();
+    use_effect(move || {
+        close_window.set_close_behavior(dioxus::desktop::WindowCloseBehaviour::WindowHides);
+    });
+
+    let tray_error = tray.as_ref().err().cloned();
+    use_effect(move || {
+        if let Some(error) = &tray_error {
+            status.set(format!("System tray is unavailable: {error}"));
+        }
+    });
+
+    let show_id = tray.as_ref().ok().map(|tray| tray.show_id.clone());
+    let start_id = tray.as_ref().ok().map(|tray| tray.start_id.clone());
+    let stop_id = tray.as_ref().ok().map(|tray| tray.stop_id.clone());
+    let _tray_handler = dioxus::desktop::use_tray_menu_event_handler(move |event: &MenuEvent| {
+        if show_id.as_ref().is_some_and(|id| event.id == *id) {
+            window.set_visible(true);
+            window.set_focus();
+        } else if start_id.as_ref().is_some_and(|id| event.id == *id) {
+            start_runtime(settings(), command_sender, status_receiver, status);
+        } else if stop_id.as_ref().is_some_and(|id| event.id == *id) {
+            stop_runtime(command_sender, status);
+        }
+    });
 
     use_effect(move || match load_settings() {
         Ok(loaded) => settings.set(loaded),
@@ -219,17 +345,14 @@ fn App() -> Element {
                 }
                 div { class: "notice",
                     strong { "Privacy-first keyboard monitoring" }
-                    p { "Monitoring starts only after you press Start. PATINGOG receives only key press and release actions; it never reads typed characters, key identities, or text. Profile changes apply the next time you start. Volume and mute changes apply immediately." }
+                    p { "Monitoring starts only after you press Start. PATINGOG receives only key press and release actions; it never reads typed characters, key identities, or text. Profile changes apply the next time you start. Volume and mute changes apply immediately. Closing this window hides PATINGOG in the system tray; use the tray menu to reopen it or quit." }
                 }
                 div { class: "runtime-controls",
                     if is_running() {
                         button {
                             class: "control-button stop",
                             onclick: move |_| {
-                                if let Some(sender) = command_sender.read().as_ref() {
-                                    let _ = sender.send(RuntimeCommand::Shutdown);
-                                    status.set("Stopping keyboard sounds...".to_string());
-                                }
+                                stop_runtime(command_sender, status);
                             },
                             "Stop keyboard sounds"
                         }
@@ -238,45 +361,7 @@ fn App() -> Element {
                             class: "control-button",
                             disabled: command_sender.read().is_some(),
                             onclick: move |_| {
-                                if command_sender.read().is_some() {
-                                    return;
-                                }
-                                let selected = settings();
-                                let (command_tx, command_rx) = mpsc::channel();
-                                let (status_tx, status_rx) = mpsc::channel();
-                                let _ = command_tx.send(RuntimeCommand::SetVolume(selected.volume));
-                                let _ = command_tx.send(RuntimeCommand::SetMuted(selected.muted));
-                                command_sender.set(Some(command_tx));
-                                status_receiver.set(Some(status_rx));
-                                status.set("Starting keyboard sounds...".to_string());
-
-                                thread::spawn(move || {
-                                    let mut input = PlatformInput::new();
-                                    let result = (|| -> Result<()> {
-                                        input.request_permission()
-                                            .context("keyboard input permission was not granted")?;
-                                        let receiver = input.start(256)
-                                            .context("could not start keyboard input")?;
-                                        let runtime = AudioEventLoop::new(receiver, selected.profile.audio_profile())
-                                            .context("could not initialize keyboard sound playback")?;
-                                        let _ = status_tx.send(("Keyboard sounds are active.".to_string(), true));
-                                        let runtime_result = runtime.run_with_commands(command_rx);
-                                        let stop_result = input.stop()
-                                            .context("failed to stop keyboard input");
-                                        runtime_result?;
-                                        stop_result?;
-                                        Ok(())
-                                    })();
-
-                                    match result {
-                                        Ok(()) => {
-                                            let _ = status_tx.send(("Keyboard sounds stopped.".to_string(), false));
-                                        }
-                                        Err(error) => {
-                                            let _ = status_tx.send((format!("Could not run keyboard sounds: {error:#}"), false));
-                                        }
-                                    }
-                                });
+                                start_runtime(settings(), command_sender, status_receiver, status);
                             },
                             if command_sender.read().is_some() { "Starting..." } else { "Start keyboard sounds" }
                         }
