@@ -1,0 +1,21 @@
+[package]
+name = "patingog-listener"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+publish = false
+description = "Interactive cross-platform keyboard-to-audio listener for PATINGOG"
+
+[workspace]
+
+[dependencies]
+anyhow = "1.0.105"
+patingog-core = { path = "../../crates/patingog-core" }
+patingog-runtime = { path = "../../crates/patingog-runtime" }
+patingog-input-manager = { path = "../../platforms/input-manager" }
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }

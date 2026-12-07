@@ -17,6 +17,7 @@ PATINGOG is a free, open-source, Rust-powered mechanical keyboard sound engine f
 - patingog-input bounded event queue carrying press/release actions only.
 - patingog-runtime event loop connecting input actions to matching audio playback, with clean channel-disconnect shutdown.
 - Unified patingog-input-manager facade selecting the native adapter and coordinating start/stop.
+- Interactive `patingog-listener` app connecting real keyboard press/release events to the audio runtime; Enter stops monitoring cleanly.
 - macOS 10.15+ listen-only keyboard event tap; forwards only press/release actions after explicit Input Monitoring permission.
 - Windows low-level keyboard hook; checks only key-down/key-up message types and never reads the event payload.
 - Linux evdev adapter; reads only EV_KEY press/release values, does not inspect key codes, and does not grab devices.
@@ -47,12 +48,24 @@ cargo run -p patingog-cli -- preview --profile linear --output linear.wav
 cargo run -p patingog-cli -- preview --profile tactile --output tactile.wav
 ```
 
+Run the live keyboard-to-audio listener (from the repository root):
+
+```sh
+cargo run --manifest-path apps/patingog-listener/Cargo.toml
+cargo run --manifest-path apps/patingog-listener/Cargo.toml -- --profile tactile
+```
+
+The listener starts only when explicitly launched. Press Enter in its terminal
+to stop monitoring. See [listener usage](apps/patingog-listener/README.md) for
+platform permission and device-access requirements.
+
 ## Workspace
 
 ```text
 .
 ├── apps/
-│   └── patingog-cli/       # Playback and WAV preview commands
+│   ├── patingog-cli/       # Playback and WAV preview commands
+│   └── patingog-listener/  # Live keyboard-to-audio listener
 ├── crates/
 │   ├── patingog-core/      # Platform-independent sound synthesis
 │   ├── patingog-audio/     # CPAL audio-device output
