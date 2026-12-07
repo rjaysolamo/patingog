@@ -1,6 +1,7 @@
 //! Connects privacy-safe keyboard actions to the audio output engine.
 
 use std::sync::mpsc::{Receiver, RecvError, RecvTimeoutError, TryRecvError};
+use std::thread;
 use std::time::Duration;
 
 use anyhow::{Context, Result};
@@ -13,8 +14,20 @@ use patingog_input::InputEventReceiver;
 pub enum RuntimeCommand {
     SetVolume(u8),
     SetMuted(bool),
+    SetProfile(SwitchProfile),
     TestSound,
     Shutdown,
+}
+
+/// Plays a short sound preview without starting keyboard monitoring.
+pub fn preview_sound(profile: SwitchProfile, volume: u8) -> Result<()> {
+    let output = AudioOutput::new(profile).context("failed to initialize sound preview")?;
+    output.set_volume(volume)?;
+    output
+        .trigger(KeyAction::Press)
+        .context("failed to play sound preview")?;
+    thread::sleep(Duration::from_millis(110));
+    Ok(())
 }
 
 /// Consumes input actions and schedules their matching sounds.
@@ -46,6 +59,10 @@ impl AudioEventLoop {
                 RuntimeCommand::SetVolume(volume) => output.set_volume(volume),
                 RuntimeCommand::SetMuted(muted) => {
                     output.set_muted(muted);
+                    Ok(())
+                }
+                RuntimeCommand::SetProfile(profile) => {
+                    output.set_profile(profile);
                     Ok(())
                 }
                 RuntimeCommand::TestSound => output.trigger(KeyAction::Press),

@@ -13,6 +13,7 @@ use directories::ProjectDirs;
 use patingog_core::SwitchProfile as AudioProfile;
 use patingog_input_manager::PlatformInput;
 use patingog_runtime::{AudioEventLoop, RuntimeCommand};
+use patingog_sounds::SoundPack;
 use serde::{Deserialize, Serialize};
 
 fn main() {
@@ -25,6 +26,10 @@ enum SwitchProfile {
     Tactile,
     #[default]
     Clicky,
+    Creamy,
+    Thock,
+    Typewriter,
+    Silent,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
@@ -35,11 +40,27 @@ struct Settings {
 }
 
 impl SwitchProfile {
+    const fn sound_pack(self) -> SoundPack {
+        match self {
+            Self::Linear => SoundPack::Linear,
+            Self::Tactile => SoundPack::Tactile,
+            Self::Clicky => SoundPack::Clicky,
+            Self::Creamy => SoundPack::Creamy,
+            Self::Thock => SoundPack::Thock,
+            Self::Typewriter => SoundPack::Typewriter,
+            Self::Silent => SoundPack::Silent,
+        }
+    }
+
     const fn audio_profile(self) -> AudioProfile {
         match self {
             Self::Linear => AudioProfile::Linear,
             Self::Tactile => AudioProfile::Tactile,
             Self::Clicky => AudioProfile::Clicky,
+            Self::Creamy => AudioProfile::Creamy,
+            Self::Thock => AudioProfile::Thock,
+            Self::Typewriter => AudioProfile::Typewriter,
+            Self::Silent => AudioProfile::Silent,
         }
     }
 }
@@ -274,28 +295,17 @@ fn App() -> Element {
                     div { class: "panel-heading",
                         div {
                             h2 { "Switch profile" }
-                            p { "Choose the mechanical character you prefer." }
+                            p { "Preview a sound, then choose the feel you want for every keystroke." }
                         }
                     }
                     div { class: "profiles",
-                        ProfileCard {
-                            title: "Linear",
-                            description: "Smooth and quiet",
-                            selected: current.profile == SwitchProfile::Linear,
-                            onclick: move |_| settings.write().profile = SwitchProfile::Linear,
-                        }
-                        ProfileCard {
-                            title: "Tactile",
-                            description: "A soft tactile bump",
-                            selected: current.profile == SwitchProfile::Tactile,
-                            onclick: move |_| settings.write().profile = SwitchProfile::Tactile,
-                        }
-                        ProfileCard {
-                            title: "Clicky",
-                            description: "Crisp audible feedback",
-                            selected: current.profile == SwitchProfile::Clicky,
-                            onclick: move |_| settings.write().profile = SwitchProfile::Clicky,
-                        }
+                        SoundCard { title: "Linear", description: "Smooth and soft", selected: current.profile == SwitchProfile::Linear, onclick: move |_| select_profile(SwitchProfile::Linear, settings, command_sender, status) }
+                        SoundCard { title: "Brown Switch", description: "Gentle tactile bump", selected: current.profile == SwitchProfile::Tactile, onclick: move |_| select_profile(SwitchProfile::Tactile, settings, command_sender, status) }
+                        SoundCard { title: "Blue Switch", description: "Sharp mechanical click", selected: current.profile == SwitchProfile::Clicky, onclick: move |_| select_profile(SwitchProfile::Clicky, settings, command_sender, status) }
+                        SoundCard { title: "Creamy", description: "Rounded, smooth keystrokes", selected: current.profile == SwitchProfile::Creamy, onclick: move |_| select_profile(SwitchProfile::Creamy, settings, command_sender, status) }
+                        SoundCard { title: "Thock", description: "Deep, bass-heavy sound", selected: current.profile == SwitchProfile::Thock, onclick: move |_| select_profile(SwitchProfile::Thock, settings, command_sender, status) }
+                        SoundCard { title: "Typewriter", description: "Retro, crisp typing", selected: current.profile == SwitchProfile::Typewriter, onclick: move |_| select_profile(SwitchProfile::Typewriter, settings, command_sender, status) }
+                        SoundCard { title: "Silent", description: "No keyboard sound", selected: current.profile == SwitchProfile::Silent, onclick: move |_| select_profile(SwitchProfile::Silent, settings, command_sender, status) }
                     }
                 }
                 div { class: "panel",
@@ -392,8 +402,25 @@ fn App() -> Element {
     }
 }
 
+fn select_profile(
+    profile: SwitchProfile,
+    mut settings: Signal<Settings>,
+    command_sender: Signal<Option<Sender<RuntimeCommand>>>,
+    mut status: Signal<String>,
+) {
+    settings.write().profile = profile;
+    if let Some(sender) = command_sender.read().as_ref() {
+        let _ = sender.send(RuntimeCommand::SetProfile(profile.audio_profile()));
+    }
+    let volume = settings.read().volume;
+    match patingog_runtime::preview_sound(profile.audio_profile(), volume) {
+        Ok(()) => status.set(format!("Previewing {} sound.", profile.sound_pack().name())),
+        Err(error) => status.set(format!("Could not preview sound: {error:#}")),
+    }
+}
+
 #[component]
-fn ProfileCard(
+fn SoundCard(
     title: &'static str,
     description: &'static str,
     selected: bool,
@@ -406,9 +433,7 @@ fn ProfileCard(
             span { class: "profile-indicator" }
             strong { "{title}" }
             small { "{description}" }
-            if selected {
-                span { class: "selected-label", "SELECTED" }
-            }
+            span { class: "selected-label", if selected { "SELECTED · PREVIEW" } else { "CLICK TO PREVIEW" } }
         }
     }
 }
