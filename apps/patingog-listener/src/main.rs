@@ -21,9 +21,7 @@ fn run() -> Result<()> {
     input
         .request_permission()
         .context("keyboard input permission was not granted")?;
-    let receiver = input
-        .start(256)
-        .context("could not start keyboard input")?;
+    let receiver = input.start(256).context("could not start keyboard input")?;
     let runtime = AudioEventLoop::new(receiver, profile)
         .context("could not initialize keyboard sound playback")?;
     let worker = thread::spawn(move || runtime.run());
@@ -53,7 +51,9 @@ fn parse_profile(mut arguments: impl Iterator<Item = String>) -> Result<SwitchPr
     };
 
     if argument == "--help" || argument == "-h" {
-        println!("PATINGOG live keyboard listener\n\nUsage:\n  patingog-listener [--profile linear|tactile|clicky]\n\nPress Enter to stop listening.");
+        println!(
+            "PATINGOG live keyboard listener\n\nUsage:\n  patingog-listener [--profile linear|tactile|clicky]\n\nPress Enter to stop listening."
+        );
         std::process::exit(0);
     }
 
