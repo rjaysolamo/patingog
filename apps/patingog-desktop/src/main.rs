@@ -12,7 +12,7 @@ use dioxus::prelude::*;
 use directories::ProjectDirs;
 use katang_easing::Ease;
 use katang_style::{StyleTransition, Theme, TransitionSpec};
-use patingog_audio::{DEFAULT_VOLUME, MAX_VOLUME};
+use patingog_audio::{DEFAULT_VOLUME, MAX_VOLUME, output_devices};
 use patingog_core::SwitchProfile as AudioProfile;
 use patingog_input_manager::PlatformInput;
 use patingog_runtime::{AudioEventLoop, RuntimeCommand};
@@ -46,11 +46,13 @@ enum SwitchProfile {
     Silent,
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 struct Settings {
     profile: SwitchProfile,
     volume: u8,
     muted: bool,
+    #[serde(default)]
+    output_device: Option<String>,
 }
 
 impl SwitchProfile {
@@ -107,6 +109,7 @@ impl Default for Settings {
             profile: SwitchProfile::Clicky,
             volume: DEFAULT_VOLUME,
             muted: false,
+            output_device: None,
         }
     }
 }
@@ -170,8 +173,12 @@ fn start_runtime(
                 .request_permission()
                 .context("keyboard input permission was not granted")?;
             let receiver = input.start(256).context("could not start keyboard input")?;
-            let runtime = AudioEventLoop::new(receiver, selected.profile.audio_profile())
-                .context("could not initialize keyboard sound playback")?;
+            let runtime = AudioEventLoop::new_with_output_device(
+                receiver,
+                selected.profile.audio_profile(),
+                selected.output_device.as_deref(),
+            )
+            .context("could not initialize keyboard sound playback")?;
             let _ = status_tx.send(("Keyboard sounds are active.".to_string(), true));
             let runtime_result = runtime.run_with_commands(command_rx);
             let stop_result = input.stop().context("failed to stop keyboard input");
@@ -243,6 +250,7 @@ fn save_settings(settings: Settings) -> Result<()> {
 fn App() -> Element {
     let mut settings = use_signal(Settings::default);
     let mut status = use_signal(|| "Keyboard sounds are stopped.".to_string());
+    let mut available_devices = use_signal(Vec::<String>::new);
     let mut command_sender = use_signal(|| None::<Sender<RuntimeCommand>>);
     let mut status_receiver = use_signal(|| None::<Receiver<(String, bool)>>);
     let mut is_running = use_signal(|| false);
@@ -276,10 +284,15 @@ fn App() -> Element {
             window.set_visible(true);
             window.set_focus();
         } else if start_id.as_ref().is_some_and(|id| event.id == *id) {
-            start_runtime(settings(), command_sender, status_receiver, status);
+            start_runtime(settings.read().clone(), command_sender, status_receiver, status);
         } else if stop_id.as_ref().is_some_and(|id| event.id == *id) {
             stop_runtime(command_sender, status);
         }
+    });
+
+    use_effect(move || match output_devices() {
+        Ok(devices) => available_devices.set(devices),
+        Err(error) => status.set(format!("Audio devices could not be listed: {error:#}")),
     });
 
     use_effect(move || match load_settings() {
@@ -323,7 +336,7 @@ fn App() -> Element {
         }
     });
 
-    let current = settings();
+    let current = settings.read().clone();
     let theme = Theme::dark();
     let theme_css = format!(
         ":root {{ --theme-bg: rgba({:.0}, {:.0}, {:.0}, {:.2}); --theme-surface: rgba({:.0}, {:.0}, {:.0}, {:.2}); --theme-text: rgba({:.0}, {:.0}, {:.0}, {:.2}); --theme-muted: rgba({:.0}, {:.0}, {:.0}, {:.2}); --theme-border: rgba({:.0}, {:.0}, {:.0}, {:.2}); --theme-accent: rgba({:.0}, {:.0}, {:.0}, {:.2}); }}",
@@ -462,6 +475,27 @@ fn App() -> Element {
                         }
                     }
                 }
+                div { class: "panel",
+                    div { class: "panel-heading",
+                        div {
+                            h2 { "Audio output" }
+                            p { "Choose where PATINGOG plays keyboard sounds." }
+                        }
+                    }
+                    select {
+                        class: "device-select",
+                        value: current.output_device.as_deref().unwrap_or(""),
+                        onchange: move |event| {
+                            let value = event.value();
+                            settings.write().output_device = if value.is_empty() { None } else { Some(value) };
+                            status.set("Audio output selection updated. Save preferences and restart sounds to apply it.".to_string());
+                        },
+                        option { value: "", "System default" }
+                        for device in available_devices() {
+                            option { value: "{device}", "{device}" }
+                        }
+                    }
+                }
                 div { class: "notice",
                     strong { "Privacy-first keyboard monitoring" }
                     p { "Monitoring starts only after you press Start. PATINGOG receives only key press and release actions; it never reads typed characters, key identities, or text. Sound profile changes apply immediately while the engine is active. Volume and mute changes apply immediately. Closing this window hides PATINGOG in the system tray; use the tray menu to reopen it or quit." }
@@ -489,7 +523,7 @@ fn App() -> Element {
                             class: "control-button",
                             disabled: command_sender.read().is_some(),
                             onclick: move |_| {
-                                start_runtime(settings(), command_sender, status_receiver, status);
+                                start_runtime(settings.read().clone(), command_sender, status_receiver, status);
                             },
                             if command_sender.read().is_some() { "Starting..." } else { "Start keyboard sounds" }
                         }
@@ -499,7 +533,7 @@ fn App() -> Element {
                     p { class: "status", "{status()}" }
                     button {
                         class: "save-button",
-                        onclick: move |_| match save_settings(settings()) {
+                        onclick: move |_| match save_settings(settings.read().clone()) {
                             Ok(()) => status.set("Preferences saved on this device.".to_string()),
                             Err(error) => status.set(format!("Could not save preferences: {error:#}")),
                         },
@@ -611,6 +645,7 @@ h2 { font-size: 16px; margin: 0 0 6px; }
 .volume-value { color: var(--theme-accent); font-size: 20px; }
 input[type=range] { width: 100%; margin-top: 28px; accent-color: var(--theme-accent); }
 .range-labels { display: flex; justify-content: space-between; color: #8993a3; font-size: 10px; }
+.device-select { width: 100%; margin-top: 18px; padding: 12px 14px; color: #edf0f5; background: #1d2430; border: 1px solid #303a49; border-radius: 9px; font: inherit; font-size: 12px; }
 .toggle-row { display: flex; align-items: center; gap: 12px; margin-top: 25px; padding-top: 20px; border-top: 1px solid #2b323e; cursor: pointer; }
 .toggle-row input { accent-color: var(--theme-accent); width: 16px; height: 16px; }
 .toggle-copy { display: flex; flex-direction: column; gap: 4px; }
@@ -682,6 +717,7 @@ mod tests {
                 profile: SwitchProfile::Clicky,
                 volume: DEFAULT_VOLUME,
                 muted: false,
+                output_device: None,
             }
         );
     }
@@ -692,6 +728,7 @@ mod tests {
             profile: SwitchProfile::Tactile,
             volume: 35,
             muted: true,
+            output_device: Some("Headphones".to_string()),
         };
         let encoded = serde_json::to_string(&settings)?;
         let decoded: Settings = serde_json::from_str(&encoded)?;
