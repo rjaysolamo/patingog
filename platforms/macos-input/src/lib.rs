@@ -70,7 +70,6 @@ mod platform {
         fn stop_worker(&mut self) -> Result<()> {
             if let Some(run_loop) = self.run_loop.take() {
                 run_loop.stop();
-                run_loop.wake_up();
             }
             if let Some(worker) = self.worker.take() {
                 worker
