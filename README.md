@@ -1,5 +1,3 @@
-# PATINGOG
-
 <p align="center">
   <img src="assets/patingog.jpeg" alt="PATINGOG application preview" width="900">
 </p>
