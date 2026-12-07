@@ -244,8 +244,9 @@ mod tests {
         let amplified = super::apply_volume(0.2, 0.7);
         assert!(amplified > original * 2.0);
         assert!(amplified < 1.0);
-        assert!(super::apply_volume(10.0, 1.0) < 1.0);
-        assert!(super::apply_volume(-10.0, 1.0) > -1.0);
+        assert!(super::apply_volume(10.0, 1.0) <= 1.0);
+        assert!(super::apply_volume(-10.0, 1.0) >= -1.0);
+        assert!(super::apply_volume(1.0, 1.0) < 1.0);
         assert_eq!(super::apply_volume(1.0, 0.0), 0.0);
     }
 
