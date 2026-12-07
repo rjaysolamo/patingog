@@ -44,7 +44,7 @@ The application then calls `start` to receive a bounded `InputEventReceiver`, co
 
 - macOS: listen-only Core Graphics event tap, explicit Input Monitoring permission request, preflight checks, and stoppable lifecycle. It observes only key-down/key-up event types and passes all events through unchanged.
 - Windows: low-level keyboard hook. The callback checks only key-down/key-up message identifiers, ignores the event payload, and always passes input to the next hook. Secure desktop surfaces are outside the supported scope.
-- Linux: kernel evdev interface. It reads only EV_KEY event values (press/release/repeat), never event codes or device names, and never grabs devices. It works independently of X11/Wayland if the user can open the relevant `/dev/input/event*` nodes. Devices are enumerated at startup; hot-plug discovery requires a restart. Some non-keyboard devices also emit EV_KEY events and may trigger sounds.
+- Linux: kernel evdev interface. It reads only EV_KEY event values (press/release/repeat), never event codes or device names, and never grabs devices. It works independently of X11/Wayland if the user can open the relevant `/dev/input/event*` nodes. The adapter checks for newly connected devices every 500 ms and drops devices that become unreadable, allowing disconnect/reconnect without restarting PATINGOG. Some non-keyboard devices also emit EV_KEY events and may trigger sounds.
 
 OS-specific dependencies and any required unsafe code remain isolated from the platform-neutral workspace crates. The macOS adapter uses safe bindings and forbids unsafe code. The Windows adapter contains a small, isolated Win32 FFI boundary. The Linux adapter uses the safe evdev crate and forbids unsafe code.
 
