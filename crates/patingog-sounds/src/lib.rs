@@ -12,12 +12,22 @@ pub enum SoundPack {
     Thock,
     Typewriter,
     TakTaTak,
+    Marble,
+    Rain,
+    Pop,
+    Foam,
+    Ceramic,
+    Resonant,
+    Crisp,
+    Bubble,
+    Arcade,
+    Spacebar,
     Silent,
 }
 
 impl SoundPack {
     /// All built-in packs in their display order.
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 18] = [
         Self::Linear,
         Self::Tactile,
         Self::Clicky,
@@ -25,6 +35,16 @@ impl SoundPack {
         Self::Thock,
         Self::Typewriter,
         Self::TakTaTak,
+        Self::Marble,
+        Self::Rain,
+        Self::Pop,
+        Self::Foam,
+        Self::Ceramic,
+        Self::Resonant,
+        Self::Crisp,
+        Self::Bubble,
+        Self::Arcade,
+        Self::Spacebar,
         Self::Silent,
     ];
 
@@ -39,6 +59,16 @@ impl SoundPack {
             Self::Thock => "Thock",
             Self::Typewriter => "Typewriter",
             Self::TakTaTak => "Tak-Ta-Tak",
+            Self::Marble => "Marble",
+            Self::Rain => "Rain",
+            Self::Pop => "Pop",
+            Self::Foam => "Foam",
+            Self::Ceramic => "Ceramic",
+            Self::Resonant => "Resonant",
+            Self::Crisp => "Crisp",
+            Self::Bubble => "Bubble",
+            Self::Arcade => "Arcade",
+            Self::Spacebar => "Spacebar",
             Self::Silent => "Silent",
         }
     }
@@ -54,6 +84,16 @@ impl SoundPack {
             Self::Thock => "Deep, bass-heavy sound",
             Self::Typewriter => "Retro, crisp typing",
             Self::TakTaTak => "Three rapid, crisp mechanical taps",
+            Self::Marble => "Rounded, resonant marble-like taps",
+            Self::Rain => "Soft, fine-grained pattering",
+            Self::Pop => "Short, punchy pop with a warm body",
+            Self::Foam => "Quiet, heavily damped keystrokes",
+            Self::Ceramic => "Bright, delicate ceramic chime",
+            Self::Resonant => "Layered harmonics with a warm ring",
+            Self::Crisp => "Fast, bright and sharply defined",
+            Self::Bubble => "A playful, rising bubbly tone",
+            Self::Arcade => "Retro square-wave inspired clicks",
+            Self::Spacebar => "Deep, weighty spacebar thump",
             Self::Silent => "No keyboard sound",
         }
     }
@@ -69,6 +109,16 @@ impl SoundPack {
             Self::Thock => SwitchProfile::Thock,
             Self::Typewriter => SwitchProfile::Typewriter,
             Self::TakTaTak => SwitchProfile::TakTaTak,
+            Self::Marble => SwitchProfile::Marble,
+            Self::Rain => SwitchProfile::Rain,
+            Self::Pop => SwitchProfile::Pop,
+            Self::Foam => SwitchProfile::Foam,
+            Self::Ceramic => SwitchProfile::Ceramic,
+            Self::Resonant => SwitchProfile::Resonant,
+            Self::Crisp => SwitchProfile::Crisp,
+            Self::Bubble => SwitchProfile::Bubble,
+            Self::Arcade => SwitchProfile::Arcade,
+            Self::Spacebar => SwitchProfile::Spacebar,
             Self::Silent => SwitchProfile::Silent,
         }
     }

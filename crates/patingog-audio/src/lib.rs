@@ -60,7 +60,7 @@ impl VoiceBank {
         let profile = self.active_profile.load(Ordering::Acquire);
         self.voices[index]
             .state
-            .store((1 << 4) | (profile << 1) | action_bit, Ordering::Release);
+            .store((1 << 6) | (profile << 1) | action_bit, Ordering::Release);
     }
 }
 
@@ -205,8 +205,8 @@ where
             }
 
             let action_bit = state & 1;
-            let profile = (state >> 1) & 0b111;
-            let sample_index = (state >> 4) - 1;
+            let profile = (state >> 1) & 0b1_1111;
+            let sample_index = (state >> 6) - 1;
             let samples = if action_bit == 1 {
                 &voices.release[profile]
             } else {
@@ -217,7 +217,7 @@ where
                 let next_state = if sample_index + 1 == samples.len() {
                     0
                 } else {
-                    ((sample_index + 2) << 4) | (profile << 1) | action_bit
+                    ((sample_index + 2) << 6) | (profile << 1) | action_bit
                 };
                 let _ = voice.state.compare_exchange(
                     state,
@@ -310,8 +310,8 @@ mod tests {
     }
 
     #[test]
-    fn playback_cursor_preserves_profile_and_advances() -> anyhow::Result<()> {
-        let profile = SwitchProfile::TakTaTak;
+    fn playback_cursor_preserves_high_profile_indices_and_advances() -> anyhow::Result<()> {
+        let profile = SwitchProfile::Spacebar;
         let profiles = SwitchProfile::ALL
             .into_iter()
             .map(|selected| {
@@ -329,13 +329,13 @@ mod tests {
         super::write_output(&mut output, 1, &bank, &mut gain);
         assert_eq!(
             bank.voices[0].state.load(Ordering::Acquire),
-            (2 << 4) | (profile.index() << 1)
+            (2 << 6) | (profile.index() << 1)
         );
 
         super::write_output(&mut output, 1, &bank, &mut gain);
         assert_eq!(
             bank.voices[0].state.load(Ordering::Acquire),
-            (3 << 4) | (profile.index() << 1)
+            (3 << 6) | (profile.index() << 1)
         );
 
         Ok(())
@@ -364,14 +364,14 @@ mod tests {
         }
         assert!(bank.voices.iter().all(|voice| {
             voice.state.load(std::sync::atomic::Ordering::Acquire)
-                == ((1 << 4) | (SwitchProfile::Clicky.index() << 1))
+                == ((1 << 6) | (SwitchProfile::Clicky.index() << 1))
         }));
         bank.trigger(KeyAction::Release);
         assert_eq!(
             bank.voices[0]
                 .state
                 .load(std::sync::atomic::Ordering::Acquire),
-            ((1 << 4) | (SwitchProfile::Clicky.index() << 1) | 1)
+            ((1 << 6) | (SwitchProfile::Clicky.index() << 1) | 1)
         );
 
         Ok(())

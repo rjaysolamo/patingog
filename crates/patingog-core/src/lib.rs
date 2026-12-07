@@ -22,11 +22,21 @@ pub enum SwitchProfile {
     Thock,
     Typewriter,
     TakTaTak,
+    Marble,
+    Rain,
+    Pop,
+    Foam,
+    Ceramic,
+    Resonant,
+    Crisp,
+    Bubble,
+    Arcade,
+    Spacebar,
     Silent,
 }
 
 impl SwitchProfile {
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 18] = [
         Self::Linear,
         Self::Tactile,
         Self::Clicky,
@@ -34,6 +44,16 @@ impl SwitchProfile {
         Self::Thock,
         Self::Typewriter,
         Self::TakTaTak,
+        Self::Marble,
+        Self::Rain,
+        Self::Pop,
+        Self::Foam,
+        Self::Ceramic,
+        Self::Resonant,
+        Self::Crisp,
+        Self::Bubble,
+        Self::Arcade,
+        Self::Spacebar,
         Self::Silent,
     ];
 
@@ -55,6 +75,16 @@ impl SwitchProfile {
             Self::Thock => "thock",
             Self::Typewriter => "typewriter",
             Self::TakTaTak => "tak-ta-tak",
+            Self::Marble => "marble",
+            Self::Rain => "rain",
+            Self::Pop => "pop",
+            Self::Foam => "foam",
+            Self::Ceramic => "ceramic",
+            Self::Resonant => "resonant",
+            Self::Crisp => "crisp",
+            Self::Bubble => "bubble",
+            Self::Arcade => "arcade",
+            Self::Spacebar => "spacebar",
             Self::Silent => "silent",
         }
     }
@@ -72,9 +102,19 @@ impl FromStr for SwitchProfile {
             "thock" => Ok(Self::Thock),
             "typewriter" => Ok(Self::Typewriter),
             "tak-ta-tak" => Ok(Self::TakTaTak),
+            "marble" => Ok(Self::Marble),
+            "rain" => Ok(Self::Rain),
+            "pop" => Ok(Self::Pop),
+            "foam" => Ok(Self::Foam),
+            "ceramic" => Ok(Self::Ceramic),
+            "resonant" => Ok(Self::Resonant),
+            "crisp" => Ok(Self::Crisp),
+            "bubble" => Ok(Self::Bubble),
+            "arcade" => Ok(Self::Arcade),
+            "spacebar" => Ok(Self::Spacebar),
             "silent" => Ok(Self::Silent),
             _ => bail!(
-                "unknown profile; choose linear, tactile, clicky, creamy, thock, typewriter, tak-ta-tak, or silent"
+                "unknown profile; choose linear, tactile, clicky, creamy, thock, typewriter, tak-ta-tak, marble, rain, pop, foam, ceramic, resonant, crisp, bubble, arcade, spacebar, or silent"
             ),
         }
     }
@@ -148,6 +188,26 @@ pub fn render_key_sound(
         (SwitchProfile::Typewriter, KeyAction::Release) => 34,
         (SwitchProfile::TakTaTak, KeyAction::Press) => 90,
         (SwitchProfile::TakTaTak, KeyAction::Release) => 30,
+        (SwitchProfile::Marble, KeyAction::Press) => 58,
+        (SwitchProfile::Marble, KeyAction::Release) => 42,
+        (SwitchProfile::Rain, KeyAction::Press) => 44,
+        (SwitchProfile::Rain, KeyAction::Release) => 32,
+        (SwitchProfile::Pop, KeyAction::Press) => 24,
+        (SwitchProfile::Pop, KeyAction::Release) => 18,
+        (SwitchProfile::Foam, KeyAction::Press) => 36,
+        (SwitchProfile::Foam, KeyAction::Release) => 26,
+        (SwitchProfile::Ceramic, KeyAction::Press) => 62,
+        (SwitchProfile::Ceramic, KeyAction::Release) => 44,
+        (SwitchProfile::Resonant, KeyAction::Press) => 70,
+        (SwitchProfile::Resonant, KeyAction::Release) => 52,
+        (SwitchProfile::Crisp, KeyAction::Press) => 26,
+        (SwitchProfile::Crisp, KeyAction::Release) => 20,
+        (SwitchProfile::Bubble, KeyAction::Press) => 48,
+        (SwitchProfile::Bubble, KeyAction::Release) => 34,
+        (SwitchProfile::Arcade, KeyAction::Press) => 54,
+        (SwitchProfile::Arcade, KeyAction::Release) => 38,
+        (SwitchProfile::Spacebar, KeyAction::Press) => 76,
+        (SwitchProfile::Spacebar, KeyAction::Release) => 58,
         (SwitchProfile::Silent, _) => 20,
     };
     let sample_count = (u64::from(sample_rate) * duration_ms / 1_000) as usize;
@@ -159,6 +219,16 @@ pub fn render_key_sound(
         SwitchProfile::Thock => 105.0,
         SwitchProfile::Typewriter => 880.0,
         SwitchProfile::TakTaTak => 620.0,
+        SwitchProfile::Marble => 245.0,
+        SwitchProfile::Rain => 1_420.0,
+        SwitchProfile::Pop => 185.0,
+        SwitchProfile::Foam => 310.0,
+        SwitchProfile::Ceramic => 1_040.0,
+        SwitchProfile::Resonant => 430.0,
+        SwitchProfile::Crisp => 1_760.0,
+        SwitchProfile::Bubble => 520.0,
+        SwitchProfile::Arcade => 940.0,
+        SwitchProfile::Spacebar => 82.0,
         SwitchProfile::Silent => 0.0,
     };
     let amplitude = match profile {
@@ -169,6 +239,16 @@ pub fn render_key_sound(
         SwitchProfile::Thock => 0.48,
         SwitchProfile::Typewriter => 0.34,
         SwitchProfile::TakTaTak => 0.72,
+        SwitchProfile::Marble => 0.34,
+        SwitchProfile::Rain => 0.18,
+        SwitchProfile::Pop => 0.56,
+        SwitchProfile::Foam => 0.14,
+        SwitchProfile::Ceramic => 0.28,
+        SwitchProfile::Resonant => 0.38,
+        SwitchProfile::Crisp => 0.42,
+        SwitchProfile::Bubble => 0.32,
+        SwitchProfile::Arcade => 0.36,
+        SwitchProfile::Spacebar => 0.52,
         SwitchProfile::Silent => 0.0,
     };
     let release_scale = if action == KeyAction::Release {
@@ -202,27 +282,71 @@ pub fn render_key_sound(
                 };
                 pulse * (0.7 + base_tone.abs() * 0.3) * amplitude
             }
+            SwitchProfile::Marble => {
+                (base_tone * 0.65 + (phase * 1.48).sin() * 0.35) * decay * amplitude
+            }
+            SwitchProfile::Rain => base_tone * decay * amplitude * 0.25,
+            SwitchProfile::Pop => {
+                let thump = (-(position - 0.08).powi(2) / 0.0012).exp();
+                (base_tone * 0.25 + thump) * decay * amplitude
+            }
+            SwitchProfile::Foam => base_tone * (-position * 22.0).exp() * amplitude,
+            SwitchProfile::Ceramic => {
+                (base_tone * 0.58 + (phase * 2.76).sin() * 0.42) * decay * amplitude
+            }
+            SwitchProfile::Resonant => {
+                (base_tone * 0.55 + (phase * 2.0).sin() * 0.3 + (phase * 3.0).sin() * 0.15)
+                    * decay
+                    * amplitude
+            }
+            SwitchProfile::Crisp => {
+                (base_tone.signum() * 0.55 + base_tone * 0.45) * decay * amplitude
+            }
+            SwitchProfile::Bubble => {
+                let sweep = phase * (1.0 + position * 1.7);
+                (sweep.sin() * 0.8 + (sweep * 2.0).sin() * 0.2) * decay * amplitude
+            }
+            SwitchProfile::Arcade => {
+                (base_tone.signum() * 0.48 + base_tone * 0.52) * decay * amplitude
+            }
+            SwitchProfile::Spacebar => {
+                (base_tone * 0.7 + (phase * 0.5).sin() * 0.3) * decay * amplitude
+            }
             _ => base_tone * decay * amplitude,
         };
         noise_state ^= noise_state << 13;
         noise_state ^= noise_state >> 17;
         noise_state ^= noise_state << 5;
-        let noise = (noise_state as i32 as f32 / i32::MAX as f32) * decay * 0.035;
+        let noise_level = if profile == SwitchProfile::Rain {
+            0.42
+        } else {
+            0.035
+        };
+        let noise = (noise_state as i32 as f32 / i32::MAX as f32) * decay * noise_level;
         let tactile_bump = match profile {
             SwitchProfile::Tactile => (-(position - 0.22).powi(2) / 0.004).exp() * 0.12,
             SwitchProfile::Creamy => (-(position - 0.35).powi(2) / 0.018).exp() * 0.09,
             SwitchProfile::Thock => (-(position - 0.08).powi(2) / 0.003).exp() * 0.18,
+            SwitchProfile::Marble => (-(position - 0.18).powi(2) / 0.006).exp() * 0.12,
+            SwitchProfile::Pop => (-(position - 0.08).powi(2) / 0.0012).exp() * 0.24,
+            SwitchProfile::Foam => (-(position - 0.25).powi(2) / 0.012).exp() * 0.035,
+            SwitchProfile::Ceramic => (-(position - 0.16).powi(2) / 0.004).exp() * 0.1,
+            SwitchProfile::Resonant => (-(position - 0.1).powi(2) / 0.008).exp() * 0.14,
+            SwitchProfile::Spacebar => (-(position - 0.06).powi(2) / 0.002).exp() * 0.22,
             _ => 0.0,
         };
         let click_transient = match profile {
             SwitchProfile::Clicky if position < 0.12 => noise * 2.4,
             SwitchProfile::Typewriter if position < 0.08 => noise * 3.2,
+            SwitchProfile::Crisp if position < 0.16 => noise * 4.2,
+            SwitchProfile::Arcade if position < 0.1 => noise * 2.8,
             _ => 0.0,
         };
-        let envelope = if profile == SwitchProfile::TakTaTak {
-            1.0
-        } else {
-            (1.0 - position).powi(2)
+        let envelope = match profile {
+            SwitchProfile::TakTaTak => 1.0,
+            SwitchProfile::Rain => (1.0 - position).powf(1.4),
+            SwitchProfile::Foam => (1.0 - position).powi(4),
+            _ => (1.0 - position).powi(2),
         };
         let sample = if profile == SwitchProfile::Silent {
             0.0
@@ -250,6 +374,16 @@ mod tests {
             SwitchProfile::Thock,
             SwitchProfile::Typewriter,
             SwitchProfile::TakTaTak,
+            SwitchProfile::Marble,
+            SwitchProfile::Rain,
+            SwitchProfile::Pop,
+            SwitchProfile::Foam,
+            SwitchProfile::Ceramic,
+            SwitchProfile::Resonant,
+            SwitchProfile::Crisp,
+            SwitchProfile::Bubble,
+            SwitchProfile::Arcade,
+            SwitchProfile::Spacebar,
             SwitchProfile::Silent,
         ] {
             for action in [KeyAction::Press, KeyAction::Release] {
@@ -308,6 +442,16 @@ mod tests {
             SwitchProfile::from_str("typewriter").is_ok_and(|p| p == SwitchProfile::Typewriter)
         );
         assert!(SwitchProfile::from_str("tak-ta-tak").is_ok_and(|p| p == SwitchProfile::TakTaTak));
+        assert!(SwitchProfile::from_str("marble").is_ok_and(|p| p == SwitchProfile::Marble));
+        assert!(SwitchProfile::from_str("rain").is_ok_and(|p| p == SwitchProfile::Rain));
+        assert!(SwitchProfile::from_str("pop").is_ok_and(|p| p == SwitchProfile::Pop));
+        assert!(SwitchProfile::from_str("foam").is_ok_and(|p| p == SwitchProfile::Foam));
+        assert!(SwitchProfile::from_str("ceramic").is_ok_and(|p| p == SwitchProfile::Ceramic));
+        assert!(SwitchProfile::from_str("resonant").is_ok_and(|p| p == SwitchProfile::Resonant));
+        assert!(SwitchProfile::from_str("crisp").is_ok_and(|p| p == SwitchProfile::Crisp));
+        assert!(SwitchProfile::from_str("bubble").is_ok_and(|p| p == SwitchProfile::Bubble));
+        assert!(SwitchProfile::from_str("arcade").is_ok_and(|p| p == SwitchProfile::Arcade));
+        assert!(SwitchProfile::from_str("spacebar").is_ok_and(|p| p == SwitchProfile::Spacebar));
         assert!(SwitchProfile::from_str("silent").is_ok_and(|p| p == SwitchProfile::Silent));
         assert!(SwitchProfile::from_str("invalid").is_err());
     }
