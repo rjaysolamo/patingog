@@ -214,6 +214,13 @@ mod tests {
         let press = render_key_sound(SwitchProfile::Clicky, KeyAction::Press, 44_100)?;
         let release = render_key_sound(SwitchProfile::Clicky, KeyAction::Release, 44_100)?;
         let bank = VoiceBank::new(&press, &release);
+        assert_eq!(bank.volume.load(Ordering::Acquire), 100);
+        assert!(!bank.muted.load(Ordering::Acquire));
+
+        bank.volume.store(45, Ordering::Release);
+        bank.muted.store(true, Ordering::Release);
+        assert_eq!(bank.volume.load(Ordering::Acquire), 45);
+        assert!(bank.muted.load(Ordering::Acquire));
 
         for _ in 0..VOICE_COUNT {
             bank.trigger(KeyAction::Press);
