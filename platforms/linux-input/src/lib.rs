@@ -87,7 +87,9 @@ mod platform {
                                     Ok(input_events) => {
                                         for event in input_events {
                                             if event.event_type() == EventType::KEY {
-                                                if let Some(action) = action_for_value(event.value()) {
+                                                if let Some(action) =
+                                                    action_for_value(event.value())
+                                                {
                                                     // Never block the input reader waiting for audio.
                                                     let _ = events.try_send(action);
                                                 }
