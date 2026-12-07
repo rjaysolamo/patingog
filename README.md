@@ -11,7 +11,7 @@ PATINGOG is a free, open-source, Rust-powered mechanical keyboard sound engine f
 ## Current implementation
 
 - Pure Rust sound synthesis in patingog-core.
-- Eight selectable synthesized sound packs: Linear, Brown Switch, Blue Switch, Creamy, Thock, Typewriter, Tak-Ta-Tak, and Silent.
+- Eighteen selectable synthesized sound packs: Linear, Brown Switch, Blue Switch, Creamy, Thock, Typewriter, Tak-Ta-Tak, Marble, Rain, Pop, Foam, Ceramic, Resonant, Crisp, Bubble, Arcade, Spacebar, and Silent.
 - A reusable `patingog-sounds` catalog crate shared by application frontends.
 - Sound previews that do not require keyboard monitoring; selected profiles can be changed live during an active session.
 - Press and release sound generation.
@@ -43,6 +43,11 @@ Try another profile:
 ```sh
 cargo run -p patingog-cli -- play --profile tactile
 cargo run -p patingog-cli -- play --profile linear
+cargo run -p patingog-cli -- play --profile marble
+cargo run -p patingog-cli -- play --profile rain
+cargo run -p patingog-cli -- play --profile pop
+cargo run -p patingog-cli -- play --profile ceramic
+cargo run -p patingog-cli -- play --profile spacebar
 ```
 
 Export a WAV preview:
@@ -51,6 +56,8 @@ Export a WAV preview:
 cargo run -p patingog-cli -- preview --profile clicky
 cargo run -p patingog-cli -- preview --profile linear --output linear.wav
 cargo run -p patingog-cli -- preview --profile tactile --output tactile.wav
+cargo run -p patingog-cli -- preview --profile bubble --output bubble.wav
+cargo run -p patingog-cli -- preview --profile arcade --output arcade.wav
 ```
 
 Run the live keyboard-to-audio listener (from the repository root):
