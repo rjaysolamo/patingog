@@ -18,16 +18,6 @@ enum SwitchProfile {
     Clicky,
 }
 
-impl SwitchProfile {
-    const fn label(self) -> &'static str {
-        match self {
-            Self::Linear => "Linear",
-            Self::Tactile => "Tactile",
-            Self::Clicky => "Clicky",
-        }
-    }
-}
-
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
 struct Settings {
     profile: SwitchProfile,
