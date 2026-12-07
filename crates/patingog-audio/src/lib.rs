@@ -20,6 +20,8 @@ struct VoiceBank {
     release: Arc<[f32]>,
     voices: [Voice; VOICE_COUNT],
     next_voice: AtomicUsize,
+    volume: AtomicUsize,
+    muted: AtomicBool,
 }
 
 impl VoiceBank {
@@ -31,6 +33,8 @@ impl VoiceBank {
                 state: AtomicUsize::new(0),
             }),
             next_voice: AtomicUsize::new(0),
+            volume: AtomicUsize::new(100),
+            muted: AtomicBool::new(false),
         }
     }
 
@@ -105,6 +109,20 @@ impl AudioOutput {
         })
     }
 
+    /// Sets playback volume from 0 (silent) through 100 (full volume).
+    pub fn set_volume(&self, volume: u8) -> Result<()> {
+        ensure!(volume <= 100, "volume must be between 0 and 100");
+        self.voices
+            .volume
+            .store(usize::from(volume), Ordering::Release);
+        Ok(())
+    }
+
+    /// Enables or disables audio output without stopping keyboard monitoring.
+    pub fn set_muted(&self, muted: bool) {
+        self.voices.muted.store(muted, Ordering::Release);
+    }
+
     /// Schedules a press or release sound without waiting for playback.
     pub fn trigger(&self, action: KeyAction) -> Result<()> {
         ensure!(
@@ -175,7 +193,13 @@ where
             }
         }
 
-        let sample = T::from_sample(mixed.clamp(-1.0, 1.0));
+        let muted = voices.muted.load(Ordering::Acquire);
+        let volume = voices.volume.load(Ordering::Acquire) as f32 / 100.0;
+        let sample = T::from_sample(if muted {
+            0.0
+        } else {
+            (mixed * volume).clamp(-1.0, 1.0)
+        });
         for channel in frame {
             *channel = sample;
         }
@@ -186,12 +210,20 @@ where
 mod tests {
     use super::{VOICE_COUNT, VoiceBank};
     use patingog_core::{KeyAction, SwitchProfile, render_key_sound};
+    use std::sync::atomic::Ordering;
 
     #[test]
     fn triggers_use_the_fixed_voice_pool() -> anyhow::Result<()> {
         let press = render_key_sound(SwitchProfile::Clicky, KeyAction::Press, 44_100)?;
         let release = render_key_sound(SwitchProfile::Clicky, KeyAction::Release, 44_100)?;
         let bank = VoiceBank::new(&press, &release);
+        assert_eq!(bank.volume.load(Ordering::Acquire), 100);
+        assert!(!bank.muted.load(Ordering::Acquire));
+
+        bank.volume.store(45, Ordering::Release);
+        bank.muted.store(true, Ordering::Release);
+        assert_eq!(bank.volume.load(Ordering::Acquire), 45);
+        assert!(bank.muted.load(Ordering::Acquire));
 
         for _ in 0..VOICE_COUNT {
             bank.trigger(KeyAction::Press);

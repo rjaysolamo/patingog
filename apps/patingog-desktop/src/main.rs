@@ -1,9 +1,15 @@
 use std::fs;
 use std::path::PathBuf;
+use std::sync::mpsc::{self, Receiver, Sender};
+use std::thread;
+use std::time::Duration;
 
 use anyhow::{Context, Result, ensure};
 use dioxus::prelude::*;
 use directories::ProjectDirs;
+use patingog_core::SwitchProfile as AudioProfile;
+use patingog_input_manager::PlatformInput;
+use patingog_runtime::{AudioEventLoop, RuntimeCommand};
 use serde::{Deserialize, Serialize};
 
 fn main() {
@@ -23,6 +29,16 @@ struct Settings {
     profile: SwitchProfile,
     volume: u8,
     muted: bool,
+}
+
+impl SwitchProfile {
+    const fn audio_profile(self) -> AudioProfile {
+        match self {
+            Self::Linear => AudioProfile::Linear,
+            Self::Tactile => AudioProfile::Tactile,
+            Self::Clicky => AudioProfile::Clicky,
+        }
+    }
 }
 
 impl Default for Settings {
@@ -74,11 +90,35 @@ fn save_settings(settings: Settings) -> Result<()> {
 #[component]
 fn App() -> Element {
     let mut settings = use_signal(Settings::default);
-    let mut status = use_signal(|| "Preferences are stored locally.".to_string());
+    let mut status = use_signal(|| "Keyboard sounds are stopped.".to_string());
+    let mut command_sender = use_signal(|| None::<Sender<RuntimeCommand>>);
+    let mut status_receiver = use_signal(|| None::<Receiver<(String, bool)>>);
+    let mut is_running = use_signal(|| false);
 
     use_effect(move || match load_settings() {
         Ok(loaded) => settings.set(loaded),
         Err(error) => status.set(format!("Settings could not be loaded: {error:#}")),
+    });
+
+    use_future(move || async move {
+        loop {
+            futures_timer::Delay::new(Duration::from_millis(120)).await;
+            let updates = {
+                let receiver = status_receiver.read();
+                receiver
+                    .as_ref()
+                    .map(|receiver| receiver.try_iter().collect::<Vec<_>>())
+                    .unwrap_or_default()
+            };
+            for (message, running) in updates {
+                status.set(message);
+                is_running.set(running);
+                if !running {
+                    command_sender.set(None);
+                    status_receiver.set(None);
+                }
+            }
+        }
     });
 
     let current = settings();
@@ -147,7 +187,11 @@ fn App() -> Element {
                         value: "{current.volume}",
                         oninput: move |event| {
                             if let Ok(value) = event.value().parse::<u8>() {
-                                settings.write().volume = value.min(100);
+                                let volume = value.min(100);
+                                settings.write().volume = volume;
+                                if let Some(sender) = command_sender.read().as_ref() {
+                                    let _ = sender.send(RuntimeCommand::SetVolume(volume));
+                                }
                             }
                         }
                     }
@@ -159,7 +203,13 @@ fn App() -> Element {
                         input {
                             r#type: "checkbox",
                             checked: current.muted,
-                            onchange: move |event| settings.write().muted = event.checked(),
+                            onchange: move |event| {
+                                let muted = event.checked();
+                                settings.write().muted = muted;
+                                if let Some(sender) = command_sender.read().as_ref() {
+                                    let _ = sender.send(RuntimeCommand::SetMuted(muted));
+                                }
+                            },
                         }
                         span { class: "toggle-copy",
                             strong { "Mute sounds" }
@@ -168,8 +218,69 @@ fn App() -> Element {
                     }
                 }
                 div { class: "notice",
-                    strong { "Desktop integration is being built" }
-                    p { "These preferences are saved locally. Live keyboard monitoring and applying playback controls will be connected in the next milestone. No keyboard input is collected by this settings window." }
+                    strong { "Privacy-first keyboard monitoring" }
+                    p { "Monitoring starts only after you press Start. PATINGOG receives only key press and release actions; it never reads typed characters, key identities, or text. Profile changes apply the next time you start. Volume and mute changes apply immediately." }
+                }
+                div { class: "runtime-controls",
+                    if is_running() {
+                        button {
+                            class: "control-button stop",
+                            onclick: move |_| {
+                                if let Some(sender) = command_sender.read().as_ref() {
+                                    let _ = sender.send(RuntimeCommand::Shutdown);
+                                    status.set("Stopping keyboard sounds...".to_string());
+                                }
+                            },
+                            "Stop keyboard sounds"
+                        }
+                    } else {
+                        button {
+                            class: "control-button",
+                            disabled: command_sender.read().is_some(),
+                            onclick: move |_| {
+                                if command_sender.read().is_some() {
+                                    return;
+                                }
+                                let selected = settings();
+                                let (command_tx, command_rx) = mpsc::channel();
+                                let (status_tx, status_rx) = mpsc::channel();
+                                let _ = command_tx.send(RuntimeCommand::SetVolume(selected.volume));
+                                let _ = command_tx.send(RuntimeCommand::SetMuted(selected.muted));
+                                command_sender.set(Some(command_tx));
+                                status_receiver.set(Some(status_rx));
+                                status.set("Starting keyboard sounds...".to_string());
+
+                                thread::spawn(move || {
+                                    let mut input = PlatformInput::new();
+                                    let result = (|| -> Result<()> {
+                                        input.request_permission()
+                                            .context("keyboard input permission was not granted")?;
+                                        let receiver = input.start(256)
+                                            .context("could not start keyboard input")?;
+                                        let runtime = AudioEventLoop::new(receiver, selected.profile.audio_profile())
+                                            .context("could not initialize keyboard sound playback")?;
+                                        let _ = status_tx.send(("Keyboard sounds are active.".to_string(), true));
+                                        let runtime_result = runtime.run_with_commands(command_rx);
+                                        let stop_result = input.stop()
+                                            .context("failed to stop keyboard input");
+                                        runtime_result?;
+                                        stop_result?;
+                                        Ok(())
+                                    })();
+
+                                    match result {
+                                        Ok(()) => {
+                                            let _ = status_tx.send(("Keyboard sounds stopped.".to_string(), false));
+                                        }
+                                        Err(error) => {
+                                            let _ = status_tx.send((format!("Could not run keyboard sounds: {error:#}"), false));
+                                        }
+                                    }
+                                });
+                            },
+                            if command_sender.read().is_some() { "Starting..." } else { "Start keyboard sounds" }
+                        }
+                    }
                 }
                 footer {
                     p { class: "status", "{status()}" }
@@ -244,6 +355,10 @@ input[type=range] { width: 100%; margin-top: 28px; accent-color: #d6f36a; }
 .notice p { margin: 7px 0 0; color: #929cab; font-size: 11px; line-height: 1.6; }
 footer { margin-top: 24px; }
 .status { color: #929cab; font-size: 11px; }
+.runtime-controls { margin-top: 18px; display: flex; justify-content: flex-end; }
+.control-button { padding: 12px 18px; border: 0; border-radius: 7px; color: #151a22; background: #d6f36a; font-weight: 800; cursor: pointer; }
+.control-button.stop { color: #fff; background: #9b4141; }
+.control-button:disabled { opacity: 0.55; cursor: wait; }
 .save-button { padding: 11px 16px; border: 0; border-radius: 7px; color: #151a22; background: #d6f36a; font-weight: 800; cursor: pointer; }
 @media (max-width: 680px) { .app-shell { grid-template-columns: 1fr; } .sidebar { display: none; } .content { padding: 28px 18px; } .profiles { grid-template-columns: 1fr; } header { align-items: flex-start; } footer { align-items: flex-start; flex-direction: column; } }
 "#;
