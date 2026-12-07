@@ -25,9 +25,10 @@ Linux users need the GTK/WebKit runtime dependencies used by Dioxus Desktop. Tes
 ## Interface and motion
 
 - `katang-style` supplies the semantic dark theme and typed style-transition API.
-- `katang-easing` supplies the OutBack selection easing curve; Katang owns the deterministic transition sampling while Dioxus renders each frame.
-- Selecting a sound animates its card state and updates the selected-sound waveform preview.
-- The interface includes a reduced-motion preference override and responsive sound-card layout.
+- `katang-easing` supplies the InOutCubic curve for a 3D flip when selecting a sound; Katang owns deterministic transition sampling while Dioxus renders each frame.
+- The desktop window title is explicitly set to `PATINGOG`, including when launched without the Dioxus CLI.
+- The control center uses staggered entrance motion, lifted hover states, responsive sound cards, animated waveforms, and a creator credit in the bottom-right footer.
+- Reduced-motion preferences disable decorative animation.
 - No JavaScript application layer or external animation framework is added.
 
 ## Runtime and privacy
