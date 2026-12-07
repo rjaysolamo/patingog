@@ -22,7 +22,7 @@ This is the preferences UI foundation. Applying settings to the audio runtime, s
 Install the Dioxus Desktop WebView dependencies before building:
 
 ```sh
-sudo apt-get install --yes build-essential pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev
+sudo apt-get install --yes build-essential pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev
 ```
 
 See the [Dioxus Desktop guide](https://dioxuslabs.com/learn/0.7/guides/platforms/desktop/) for platform-specific requirements.
