@@ -19,6 +19,8 @@ patingog-sounds = { path = "../../crates/patingog-sounds" }
 patingog-runtime = { path = "../../crates/patingog-runtime" }
 patingog-input-manager = { path = "../../platforms/input-manager" }
 futures-timer = "3"
+katang-easing = "0.1.0"
+katang-style = "0.1.0"
 
 [lints.rust]
 unsafe_code = "forbid"
