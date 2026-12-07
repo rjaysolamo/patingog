@@ -13,7 +13,7 @@ mod platform {
     use std::thread::{self, JoinHandle};
     use std::time::Duration;
 
-    use anyhow::{Context, Result, bail, ensure};
+    use anyhow::{Context, Result, ensure};
     use evdev::{Device, EventType, enumerate};
     use patingog_core::KeyAction;
     use patingog_input::{InputBackend, InputEventSender};
