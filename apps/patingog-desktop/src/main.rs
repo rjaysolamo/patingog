@@ -612,7 +612,7 @@ footer { margin-top: 24px; }
 
 #[cfg(test)]
 mod tests {
-    use super::{Settings, SwitchProfile};
+    use super::{Settings, SwitchProfile, DEFAULT_VOLUME};
 
     #[test]
     fn defaults_to_clicky_with_a_conservative_volume() {
