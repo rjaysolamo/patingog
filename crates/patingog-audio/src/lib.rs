@@ -9,6 +9,14 @@ use cpal::{FromSample, Sample, SampleFormat, SizedSample, Stream, StreamConfig};
 use patingog_core::{AudioBuffer, KeyAction, SwitchProfile, render_key_sound};
 
 const VOICE_COUNT: usize = 8;
+const OUTPUT_CEILING: f32 = 0.5;
+const GAIN_SMOOTHING: f32 = 0.02;
+
+/// Maximum in-app volume. This is a digital output limit, not an SPL guarantee.
+pub const MAX_VOLUME: u8 = 40;
+
+/// Conservative volume selected for a new installation.
+pub const DEFAULT_VOLUME: u8 = 20;
 
 struct Voice {
     // Zero means idle; upper bits encode cursor and profile, and bit zero selects release.
@@ -41,7 +49,7 @@ impl VoiceBank {
                 state: AtomicUsize::new(0),
             }),
             next_voice: AtomicUsize::new(0),
-            volume: AtomicUsize::new(100),
+            volume: AtomicUsize::new(usize::from(DEFAULT_VOLUME)),
             muted: AtomicBool::new(false),
         }
     }
@@ -76,7 +84,7 @@ impl AudioOutput {
         let supported = device
             .default_output_config()
             .context("cannot read audio device configuration")?;
-        let config: StreamConfig = supported.into();
+        let config: StreamConfig = supported.clone().into();
         let sample_rate = config.sample_rate;
         let mut profiles = Vec::with_capacity(SwitchProfile::ALL.len());
         for selected in SwitchProfile::ALL {
@@ -122,9 +130,12 @@ impl AudioOutput {
         })
     }
 
-    /// Sets playback volume from 0 (silent) through 100 (full volume).
+    /// Sets playback volume from 0 (silent) through MAX_VOLUME.
     pub fn set_volume(&self, volume: u8) -> Result<()> {
-        ensure!(volume <= 100, "volume must be between 0 and 100");
+        ensure!(
+            volume <= MAX_VOLUME,
+            "volume must be between 0 and {MAX_VOLUME}"
+        );
         self.voices
             .volume
             .store(usize::from(volume), Ordering::Release);
@@ -167,19 +178,27 @@ where
     device
         .build_output_stream(
             *config,
-            move |output: &mut [T], _| write_output(output, channels, &voices),
+            move |output: &mut [T], _| {
+                let mut current_gain = 0.0_f32;
+                write_output(output, channels, &voices, &mut current_gain);
+            },
             move |_| stream_error.store(true, Ordering::Release),
             None,
         )
         .context("cannot build audio output stream")
 }
 
-fn apply_volume(sample: f32, volume: f32) -> f32 {
-    (sample * volume * 2.5).tanh()
+fn apply_volume(sample: f32, gain: f32) -> f32 {
+    let normalization = OUTPUT_CEILING / 1.0_f32.tanh();
+    (sample * gain).tanh() * normalization
 }
 
-fn write_output<T>(output: &mut [T], channels: usize, voices: &VoiceBank)
-where
+fn write_output<T>(
+    output: &mut [T],
+    channels: usize,
+    voices: &VoiceBank,
+    current_gain: &mut f32,
+) where
     T: Sample + FromSample<f32>,
 {
     for frame in output.chunks_mut(channels) {
@@ -219,12 +238,11 @@ where
         }
 
         let muted = voices.muted.load(Ordering::Acquire);
-        let volume = voices.volume.load(Ordering::Acquire) as f32 / 100.0;
-        let sample = T::from_sample(if muted {
-            0.0
-        } else {
-            apply_volume(mixed, volume)
-        });
+        let volume = voices.volume.load(Ordering::Acquire) as f32
+            / f32::from(MAX_VOLUME);
+        let target_gain = if muted { 0.0 } else { volume };
+        *current_gain += (target_gain - *current_gain) * GAIN_SMOOTHING;
+        let sample = T::from_sample(apply_volume(mixed, *current_gain));
         for channel in frame {
             *channel = sample;
         }
@@ -233,20 +251,64 @@ where
 
 #[cfg(test)]
 mod tests {
-    use super::{VOICE_COUNT, VoiceBank};
+    use super::{DEFAULT_VOLUME, MAX_VOLUME, OUTPUT_CEILING, VOICE_COUNT, VoiceBank};
     use patingog_core::{KeyAction, SwitchProfile, render_key_sound};
     use std::sync::atomic::Ordering;
 
     #[test]
-    fn master_gain_boosts_quiet_sounds_without_clipping() {
-        let original = 0.2_f32 * 0.7;
-        let amplified = super::apply_volume(0.2, 0.7);
-        assert!(amplified > original * 2.0);
-        assert!(amplified < 1.0);
-        assert!(super::apply_volume(10.0, 1.0) <= 1.0);
-        assert!(super::apply_volume(-10.0, 1.0) >= -1.0);
-        assert!(super::apply_volume(1.0, 1.0) < 1.0);
+    fn limiter_keeps_extreme_mixed_samples_inside_the_output_ceiling() {
+        for sample in [-100.0_f32, -2.0, -1.0, 0.0, 1.0, 2.0, 100.0] {
+            let output = super::apply_volume(sample, 1.0);
+            assert!(output.is_finite());
+            assert!(output.abs() <= OUTPUT_CEILING);
+        }
+    }
+
+    #[test]
+    fn volume_gain_is_bounded_and_silent_at_zero() {
         assert_eq!(super::apply_volume(1.0, 0.0), 0.0);
+        assert!(super::apply_volume(0.5, 0.5).abs() < OUTPUT_CEILING);
+        assert!(MAX_VOLUME <= 40);
+    }
+
+    #[test]
+    fn voice_bank_starts_at_a_conservative_volume() -> anyhow::Result<()> {
+        let profiles = SwitchProfile::ALL
+            .into_iter()
+            .map(|profile| {
+                Ok((
+                    render_key_sound(profile, KeyAction::Press, 44_100)?,
+                    render_key_sound(profile, KeyAction::Release, 44_100)?,
+                ))
+            })
+            .collect::<anyhow::Result<Vec<_>>>()?;
+        let bank = VoiceBank::new(&profiles, SwitchProfile::Clicky);
+        assert_eq!(bank.volume.load(Ordering::Acquire), usize::from(DEFAULT_VOLUME));
+        assert!(!bank.muted.load(Ordering::Acquire));
+        Ok(())
+    }
+
+    #[test]
+    fn volume_and_mute_targets_are_smoothed() -> anyhow::Result<()> {
+        let profiles = SwitchProfile::ALL
+            .into_iter()
+            .map(|profile| {
+                Ok((
+                    render_key_sound(profile, KeyAction::Press, 44_100)?,
+                    render_key_sound(profile, KeyAction::Release, 44_100)?,
+                ))
+            })
+            .collect::<anyhow::Result<Vec<_>>>()?;
+        let bank = VoiceBank::new(&profiles, SwitchProfile::Clicky);
+        bank.volume.store(usize::from(MAX_VOLUME), Ordering::Release);
+        let mut gain = 0.0_f32;
+        let mut output = [0.0_f32; 1];
+        super::write_output(&mut output, 1, &bank, &mut gain);
+        assert!(gain > 0.0 && gain < 1.0);
+        bank.muted.store(true, Ordering::Release);
+        super::write_output(&mut output, 1, &bank, &mut gain);
+        assert!(gain < 1.0);
+        Ok(())
     }
 
     #[test]
@@ -265,13 +327,14 @@ mod tests {
         bank.trigger(KeyAction::Press);
 
         let mut output = [0.0_f32; 1];
-        super::write_output(&mut output, 1, &bank);
+        let mut gain = 0.0_f32;
+        super::write_output(&mut output, 1, &bank, &mut gain);
         assert_eq!(
             bank.voices[0].state.load(Ordering::Acquire),
             (2 << 4) | (profile.index() << 1)
         );
 
-        super::write_output(&mut output, 1, &bank);
+        super::write_output(&mut output, 1, &bank, &mut gain);
         assert_eq!(
             bank.voices[0].state.load(Ordering::Acquire),
             (3 << 4) | (profile.index() << 1)
@@ -292,13 +355,8 @@ mod tests {
             })
             .collect::<anyhow::Result<Vec<_>>>()?;
         let bank = VoiceBank::new(&profiles, SwitchProfile::Clicky);
-        assert_eq!(bank.volume.load(Ordering::Acquire), 100);
+        assert_eq!(bank.volume.load(Ordering::Acquire), usize::from(DEFAULT_VOLUME));
         assert!(!bank.muted.load(Ordering::Acquire));
-
-        bank.volume.store(45, Ordering::Release);
-        bank.muted.store(true, Ordering::Release);
-        assert_eq!(bank.volume.load(Ordering::Acquire), 45);
-        assert!(bank.muted.load(Ordering::Acquire));
 
         for _ in 0..VOICE_COUNT {
             bank.trigger(KeyAction::Press);
