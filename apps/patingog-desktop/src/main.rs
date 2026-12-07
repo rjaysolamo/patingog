@@ -188,7 +188,11 @@ fn App() -> Element {
     let mut command_sender = use_signal(|| None::<Sender<RuntimeCommand>>);
     let mut status_receiver = use_signal(|| None::<Receiver<(String, bool)>>);
     let mut is_running = use_signal(|| false);
-    let tray = use_hook(|| create_tray_menu().map(Rc::new).map_err(|error| format!("{error:#}")));
+    let tray = use_hook(|| {
+        create_tray_menu()
+            .map(Rc::new)
+            .map_err(|error| format!("{error:#}"))
+    });
     let window = dioxus::desktop::use_window();
 
     use_effect(move || {
