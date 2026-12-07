@@ -1,6 +1,6 @@
-<p align="center">
-  <img src="assets/patingog.jpeg" alt="PATINGOG application preview" width="900">
-</p>
+# PATINGOG
+
+![PATINGOG application preview](assets/patingog.jpeg)
 
 **Mechanical sounds. Software freedom.**
 
