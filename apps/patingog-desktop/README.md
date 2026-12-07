@@ -36,3 +36,10 @@ Linux users need the GTK/WebKit runtime dependencies used by Dioxus Desktop. Tes
 - macOS Input Monitoring permission is requested only after the user chooses Start.
 - The application does not capture typed text, key identities, scan codes, or keyboard history.
 - The system tray does not start monitoring automatically.
+
+## Audio output safety
+
+- New installations start at 20% in-app volume.
+- The desktop volume control is capped at 40%; previously saved values above the new cap are reduced when loaded.
+- The audio callback applies a smoothed gain ramp and a soft output ceiling of -6 dBFS after mixing overlapping voices.
+- This limits digital sample peaks; it cannot guarantee a particular acoustic loudness or protect speakers from every hardware, operating-system, or user-volume condition. Start with a low macOS system volume and raise it gradually.

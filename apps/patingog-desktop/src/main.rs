@@ -12,6 +12,7 @@ use dioxus::prelude::*;
 use directories::ProjectDirs;
 use katang_easing::Ease;
 use katang_style::{StyleTransition, Theme, TransitionSpec};
+use patingog_audio::{DEFAULT_VOLUME, MAX_VOLUME};
 use patingog_core::SwitchProfile as AudioProfile;
 use patingog_input_manager::PlatformInput;
 use patingog_runtime::{AudioEventLoop, RuntimeCommand};
@@ -74,7 +75,7 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             profile: SwitchProfile::Clicky,
-            volume: 100,
+            volume: DEFAULT_VOLUME,
             muted: false,
         }
     }
@@ -185,12 +186,13 @@ fn load_settings() -> Result<Settings> {
 
     let content =
         fs::read_to_string(&path).with_context(|| format!("could not read {}", path.display()))?;
-    let settings: Settings = serde_json::from_str(&content)
+    let mut settings: Settings = serde_json::from_str(&content)
         .with_context(|| format!("could not parse {}", path.display()))?;
     ensure!(
         settings.volume <= 100,
         "saved volume must be between 0 and 100"
     );
+    settings.volume = settings.volume.min(MAX_VOLUME);
     Ok(settings)
 }
 
@@ -385,11 +387,11 @@ fn App() -> Element {
                     input {
                         r#type: "range",
                         min: "0",
-                        max: "100",
+                        max: "{MAX_VOLUME}",
                         value: "{current.volume}",
                         oninput: move |event| {
                             if let Ok(value) = event.value().parse::<u8>() {
-                                let volume = value.min(100);
+                                let volume = value.min(MAX_VOLUME);
                                 settings.write().volume = volume;
                                 if let Some(sender) = command_sender.read().as_ref() {
                                     let _ = sender.send(RuntimeCommand::SetVolume(volume));
@@ -399,7 +401,7 @@ fn App() -> Element {
                     }
                     div { class: "range-labels",
                         span { "0%" }
-                        span { "100%" }
+                        span { "{MAX_VOLUME}%" }
                     }
                     label { class: "toggle-row",
                         input {
@@ -610,15 +612,15 @@ footer { margin-top: 24px; }
 
 #[cfg(test)]
 mod tests {
-    use super::{Settings, SwitchProfile};
+    use super::{DEFAULT_VOLUME, Settings, SwitchProfile};
 
     #[test]
-    fn defaults_to_clicky_with_a_safe_volume() {
+    fn defaults_to_clicky_with_a_conservative_volume() {
         assert_eq!(
             Settings::default(),
             Settings {
                 profile: SwitchProfile::Clicky,
-                volume: 100,
+                volume: DEFAULT_VOLUME,
                 muted: false,
             }
         );
