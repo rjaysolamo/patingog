@@ -21,7 +21,7 @@ PATINGOG is a free, open-source, Rust-powered mechanical keyboard sound engine f
 - Dioxus Desktop control panel with native system-tray menu, window hide/reopen, explicit Start/Stop monitoring, saved switch profile, and live volume/mute controls. Tray actions reuse the same runtime command channel; monitoring never starts automatically.
 - macOS 10.15+ listen-only keyboard event tap; forwards only press/release actions after explicit Input Monitoring permission.
 - Windows low-level keyboard hook; checks only key-down/key-up message types and never reads the event payload.
-- Linux evdev adapter; reads only EV_KEY press/release values, does not inspect key codes, and does not grab devices.
+- Linux evdev adapter; reads only EV_KEY press/release values, does not inspect key codes, does not grab devices, and discovers connected/disconnected devices while running.
 - No keyboard text capture, storage, or network transmission.
 
 ## Try PATINGOG
@@ -100,7 +100,7 @@ The desktop app saves preferences locally and connects them to the live keyboard
 4. **Platform adapters:** macOS, Windows, and Linux evdev adapters implemented; desktop integration and hot-plug handling remain planned.
 5. **Desktop app:** profile selection, live volume/mute, explicit monitoring lifecycle, and native system-tray controls.
 
-The Linux adapter uses kernel evdev devices, so it is independent of X11 versus Wayland when the current user has device access. It enumerates devices at startup; newly connected devices require restarting the adapter. Devices that report EV_KEY events (including some mouse buttons) can trigger sounds.
+The Linux adapter uses kernel evdev devices, so it is independent of X11 versus Wayland when the current user has device access. It checks for newly connected devices every 500 ms and removes devices that become unreadable. Devices that report EV_KEY events (including some mouse buttons) can trigger sounds.
 
 ## Privacy
 
