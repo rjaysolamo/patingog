@@ -33,6 +33,7 @@ Linux users need the GTK/WebKit runtime dependencies used by Dioxus Desktop. Tes
 
 ## Runtime and privacy
 
+- Sound-card previews play through the currently selected output device, without starting keyboard monitoring.
 - Monitoring starts only after an explicit Start action.
 - macOS Input Monitoring permission is requested only after the user chooses Start.
 - The application does not capture typed text, key identities, scan codes, or keyboard history.
