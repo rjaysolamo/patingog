@@ -12,9 +12,9 @@ The security workflow runs on a schedule and on relevant pushes. It runs `cargo-
 
 ## Releases
 
-Pushing a version tag matching `v*` starts the release workflow. It verifies and builds the Rust workspace on Linux, Windows, and macOS, then uploads build artifacts. A separate matrix builds the standalone Dioxus desktop app and uploads a compressed executable archive for each operating system.
+Pushing a version tag matching `v*` starts the release workflow. It verifies and builds the Rust workspace on Linux, Windows, and macOS. A separate native-platform matrix uses the Dioxus CLI bundler to produce a Linux Debian package, Windows MSI installer, and macOS DMG disk image. Each package is uploaded as a GitHub Actions artifact.
 
-The desktop archives are **unsigned build artifacts, not installers**. Linux builds require the documented GTK/WebKit runtime libraries. macOS builds are not signed or notarized, and Windows builds are not code-signed. Native app bundles/installers, signing, notarization, checksums, and GitHub Release asset publication remain future milestones.
+The first installer builds are unsigned: macOS is not notarized and Windows is not code-signed. Users may see operating-system security warnings. Signing, notarization, AppImage/RPM packages, checksums, and publishing assets directly to GitHub Releases remain future work. Test packages on clean machines before recommending public installation.
 
 ## Required repository settings
 
