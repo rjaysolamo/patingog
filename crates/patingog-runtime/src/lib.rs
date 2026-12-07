@@ -21,7 +21,17 @@ pub enum RuntimeCommand {
 
 /// Plays a short sound preview without starting keyboard monitoring.
 pub fn preview_sound(profile: SwitchProfile, volume: u8) -> Result<()> {
-    let output = AudioOutput::new(profile).context("failed to initialize sound preview")?;
+    preview_sound_on_device(profile, volume, None)
+}
+
+/// Plays a short sound preview through the selected output device.
+pub fn preview_sound_on_device(
+    profile: SwitchProfile,
+    volume: u8,
+    device_name: Option<&str>,
+) -> Result<()> {
+    let output = AudioOutput::new_for_device(profile, device_name)
+        .context("failed to initialize sound preview")?;
     output.set_volume(volume)?;
     output
         .trigger(KeyAction::Press)
