@@ -9,7 +9,9 @@ PATINGOG is a free, open-source, Rust-powered mechanical keyboard sound engine f
 ## Current implementation
 
 - Pure Rust sound synthesis in patingog-core.
-- Linear, tactile, and clicky sound profiles.
+- Seven selectable synthesized sound packs: Linear, Brown Switch, Blue Switch, Creamy, Thock, Typewriter, and Silent.
+- A reusable `patingog-sounds` catalog crate shared by application frontends.
+- Sound previews that do not require keyboard monitoring; selected profiles can be changed live during an active session.
 - Press and release sound generation.
 - CLI for exporting 16-bit PCM WAV previews.
 - Persistent low-latency audio output through CPAL.
@@ -78,6 +80,7 @@ The desktop app saves preferences locally and connects them to the live keyboard
 │   └── patingog-desktop/   # Dioxus desktop preferences window
 ├── crates/
 │   ├── patingog-core/      # Platform-independent sound synthesis
+│   ├── patingog-sounds/    # Reusable built-in sound-pack catalog
 │   ├── patingog-audio/     # CPAL audio-device output
 │   ├── patingog-input/     # Privacy-safe keyboard event contract
 │   └── patingog-runtime/   # Input-to-audio event loop
