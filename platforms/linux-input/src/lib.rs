@@ -58,7 +58,10 @@ mod platform {
 
     impl InputBackend for LinuxInputBackend {
         fn start(&mut self, events: InputEventSender) -> Result<()> {
-            ensure!(self.worker.is_none(), "Linux keyboard listener is already running");
+            ensure!(
+                self.worker.is_none(),
+                "Linux keyboard listener is already running"
+            );
 
             let mut devices: Vec<Device> = enumerate()
                 .filter_map(|(_, device)| {
@@ -101,7 +104,8 @@ mod platform {
                                 }
                                 Err(error) if error.kind() == ErrorKind::WouldBlock => {}
                                 Err(error) => {
-                                    return Err(error).context("failed to read a Linux evdev device");
+                                    return Err(error)
+                                        .context("failed to read a Linux evdev device");
                                 }
                             }
                         }
