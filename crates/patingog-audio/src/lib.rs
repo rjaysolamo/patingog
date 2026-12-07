@@ -303,9 +303,10 @@ mod tests {
         let mut output = [0.0_f32; 1];
         super::write_output(&mut output, 1, &bank, &mut gain);
         assert!(gain > 0.0 && gain < 1.0);
+        let previous_gain = gain;
         bank.muted.store(true, Ordering::Release);
         super::write_output(&mut output, 1, &bank, &mut gain);
-        assert!(gain < 1.0);
+        assert!(gain > 0.0 && gain < previous_gain);
         Ok(())
     }
 
