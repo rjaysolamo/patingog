@@ -248,3 +248,5 @@ mod platform {
         }
     }
 }
+
+pub use platform::MacOsInputBackend;
