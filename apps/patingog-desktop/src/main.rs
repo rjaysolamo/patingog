@@ -2,8 +2,8 @@ use std::fs;
 use std::path::PathBuf;
 
 use anyhow::{Context, Result, ensure};
-use directories::ProjectDirs;
 use dioxus::prelude::*;
+use directories::ProjectDirs;
 use serde::{Deserialize, Serialize};
 
 fn main() {
