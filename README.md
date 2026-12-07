@@ -4,7 +4,7 @@
 
 PATINGOG is a free, open-source, Rust-powered mechanical keyboard sound engine for macOS, Windows, and Linux. It aims to bring customizable mechanical typing sounds to ordinary keyboards.
 
-> **Early development:** Sound synthesis, WAV export, real-time audio playback, the privacy-safe input contract, and isolated macOS and Windows keyboard adapters are implemented. The macOS adapter requires explicit Input Monitoring permission. The Windows adapter uses a low-level keyboard hook in an interactive desktop session. Linux adapters and the desktop application are not implemented yet.
+> **Early development:** Sound synthesis, WAV export, real-time audio playback, the privacy-safe input contract, and isolated macOS, Windows, and Linux keyboard input adapters are implemented. The macOS adapter requires explicit Input Monitoring permission. The Windows adapter uses a low-level keyboard hook in an interactive desktop session. The Linux adapter reads accessible evdev devices and requires /dev/input permissions.
 
 ## Current implementation
 
@@ -18,6 +18,7 @@ PATINGOG is a free, open-source, Rust-powered mechanical keyboard sound engine f
 - patingog-runtime event loop connecting input actions to matching audio playback, with clean channel-disconnect shutdown.
 - macOS 10.15+ listen-only keyboard event tap; forwards only press/release actions after explicit Input Monitoring permission.
 - Windows low-level keyboard hook; checks only key-down/key-up message types and never reads the event payload.
+- Linux evdev adapter; reads only EV_KEY press/release values, does not inspect key codes, and does not grab devices.
 - No keyboard text capture, storage, or network transmission.
 
 ## Try PATINGOG
@@ -70,10 +71,10 @@ cargo run -p patingog-cli -- preview --profile tactile --output tactile.wav
 1. **Sound engine:** synthesis primitives and switch profiles.
 2. **Audio output:** low-latency playback and device handling.
 3. **Input contract:** bounded press/release event transport, with no key identity or text.
-4. **Platform adapters:** macOS and Windows adapters implemented; supported Linux sessions planned.
+4. **Platform adapters:** macOS, Windows, and Linux evdev adapters implemented; desktop integration and hot-plug handling remain planned.
 5. **Desktop app:** profile selection, sound settings, and system-tray controls.
 
-Linux input support will distinguish X11 from Wayland. We will not claim universal Wayland support where the desktop security model does not provide global keyboard monitoring.
+The Linux adapter uses kernel evdev devices, so it is independent of X11 versus Wayland when the current user has device access. It enumerates devices at startup; newly connected devices require restarting the adapter. Devices that report EV_KEY events (including some mouse buttons) can trigger sounds.
 
 ## Privacy
 
