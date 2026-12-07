@@ -119,7 +119,6 @@ impl InputBackend for UnsupportedInputBackend {
     }
 }
 
-
 impl Drop for PlatformInput {
     fn drop(&mut self) {
         if self.active {
