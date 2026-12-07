@@ -199,3 +199,12 @@ mod tests {
         assert!(!manager.is_running());
     }
 }
+
+impl Drop for PlatformInput {
+    fn drop(&mut self) {
+        if self.active {
+            let _ = self.backend.stop();
+            self.active = false;
+        }
+    }
+}
