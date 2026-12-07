@@ -17,8 +17,13 @@ pub enum SoundPack {
 impl SoundPack {
     /// All built-in packs in their display order.
     pub const ALL: [Self; 7] = [
-        Self::Linear, Self::Tactile, Self::Clicky, Self::Creamy,
-        Self::Thock, Self::Typewriter, Self::Silent,
+        Self::Linear,
+        Self::Tactile,
+        Self::Clicky,
+        Self::Creamy,
+        Self::Thock,
+        Self::Typewriter,
+        Self::Silent,
     ];
 
     /// Human-readable name for the sound pack.
