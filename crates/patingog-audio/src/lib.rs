@@ -192,12 +192,8 @@ fn apply_volume(sample: f32, gain: f32) -> f32 {
     (sample * gain).tanh() * OUTPUT_CEILING
 }
 
-fn write_output<T>(
-    output: &mut [T],
-    channels: usize,
-    voices: &VoiceBank,
-    current_gain: &mut f32,
-) where
+fn write_output<T>(output: &mut [T], channels: usize, voices: &VoiceBank, current_gain: &mut f32)
+where
     T: Sample + FromSample<f32>,
 {
     for frame in output.chunks_mut(channels) {
@@ -237,8 +233,7 @@ fn write_output<T>(
         }
 
         let muted = voices.muted.load(Ordering::Acquire);
-        let volume = voices.volume.load(Ordering::Acquire) as f32
-            / f32::from(MAX_VOLUME);
+        let volume = voices.volume.load(Ordering::Acquire) as f32 / f32::from(MAX_VOLUME);
         let target_gain = if muted { 0.0 } else { volume };
         *current_gain += (target_gain - *current_gain) * GAIN_SMOOTHING;
         let sample = T::from_sample(apply_volume(mixed, *current_gain));
@@ -281,7 +276,10 @@ mod tests {
             })
             .collect::<anyhow::Result<Vec<_>>>()?;
         let bank = VoiceBank::new(&profiles, SwitchProfile::Clicky);
-        assert_eq!(bank.volume.load(Ordering::Acquire), usize::from(DEFAULT_VOLUME));
+        assert_eq!(
+            bank.volume.load(Ordering::Acquire),
+            usize::from(DEFAULT_VOLUME)
+        );
         assert!(!bank.muted.load(Ordering::Acquire));
         Ok(())
     }
@@ -298,7 +296,8 @@ mod tests {
             })
             .collect::<anyhow::Result<Vec<_>>>()?;
         let bank = VoiceBank::new(&profiles, SwitchProfile::Clicky);
-        bank.volume.store(usize::from(MAX_VOLUME), Ordering::Release);
+        bank.volume
+            .store(usize::from(MAX_VOLUME), Ordering::Release);
         let mut gain = 0.0_f32;
         let mut output = [0.0_f32; 1];
         super::write_output(&mut output, 1, &bank, &mut gain);
