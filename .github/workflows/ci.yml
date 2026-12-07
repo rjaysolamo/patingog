@@ -112,3 +112,21 @@ jobs:
         run: cargo clippy --manifest-path platforms/windows-input/Cargo.toml --all-targets -- -D warnings
       - name: Run adapter tests
         run: cargo test --manifest-path platforms/windows-input/Cargo.toml
+
+  linux-input:
+    name: Linux native input adapter
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - name: Check formatting
+        run: cargo fmt --manifest-path platforms/linux-input/Cargo.toml -- --check
+      - name: Check Linux adapter
+        run: cargo check --manifest-path platforms/linux-input/Cargo.toml
+      - name: Run Clippy
+        run: cargo clippy --manifest-path platforms/linux-input/Cargo.toml --all-targets -- -D warnings
+      - name: Run adapter tests
+        run: cargo test --manifest-path platforms/linux-input/Cargo.toml

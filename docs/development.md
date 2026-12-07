@@ -7,6 +7,7 @@
 - A supported desktop operating system for platform-specific work.
 - Native build tools required by the target platform.
 - Linux builds require ALSA development headers (libasound2-dev on Debian/Ubuntu).
+- Linux input monitoring requires read access to the relevant `/dev/input/event*` devices. Do not run PATINGOG as root to bypass device permissions.
 
 ## Local setup
 
@@ -53,8 +54,21 @@ cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --locked
 ```
 
+## Linux input adapter
+
+The standalone adapter can be checked and tested with:
+
+```sh
+cargo fmt --manifest-path platforms/linux-input/Cargo.toml -- --check
+cargo check --manifest-path platforms/linux-input/Cargo.toml
+cargo clippy --manifest-path platforms/linux-input/Cargo.toml --all-targets -- -D warnings
+cargo test --manifest-path platforms/linux-input/Cargo.toml
+```
+
+The adapter reads kernel evdev devices available to the current user. On distributions that restrict `/dev/input`, configure an appropriate least-privilege input group or device ACL using your distribution's documented mechanism. Do not make input devices world-readable. The adapter never grabs devices. It enumerates devices only at startup, so restart it after connecting a new keyboard. Since the privacy contract intentionally avoids inspecting event codes or device names, other EV_KEY devices (for example, mouse buttons) may also trigger sounds.
+
 ## Current limitations
 
-PATINGOG can now synthesize and play a sound preview through the default audio device. Global keyboard event capture, OS permissions, sound configuration, and the desktop application remain future milestones.
+PATINGOG can synthesize and play a sound preview through the default audio device. The platform adapters are not yet connected to a user-facing desktop settings and permission workflow; the desktop application remains a future milestone.
 
 See [CI/CD](ci-cd.md) for the automated pipeline.
