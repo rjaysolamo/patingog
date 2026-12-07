@@ -5,22 +5,25 @@
 
 #[cfg(target_os = "macos")]
 mod platform {
-    use std::sync::{Arc, mpsc::sync_channel};
+    use std::process::Command;
+    use std::sync::mpsc::{self, SyncSender};
     use std::thread::{self, JoinHandle};
 
     use anyhow::{Context, Result, anyhow, bail, ensure};
-    use cgevents::{
-        CGEventTapOptions, CGEventType, EventTap, TapAction, TapLocation, TapPlacement, TappedEvent,
+    use core_foundation::runloop::CFRunLoop;
+    use core_graphics::event::{
+        CGEventTap, CGEventTapLocation, CGEventTapOptions, CGEventTapPlacement, CGEventType,
+        CallbackResult,
     };
     use patingog_core::KeyAction;
     use patingog_input::{InputBackend, InputEventSender};
 
-    const KEYBOARD_EVENT_MASK: u64 =
-        (1_u64 << CGEventType::KeyDown.raw()) | (1_u64 << CGEventType::KeyUp.raw());
+    const INPUT_MONITORING_SETTINGS: &str =
+        "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent";
 
     /// macOS global keyboard listener using a passive, listen-only event tap.
     pub struct MacOsInputBackend {
-        tap: Option<Arc<EventTap>>,
+        run_loop: Option<CFRunLoop>,
         worker: Option<JoinHandle<Result<()>>>,
     }
 
@@ -29,27 +32,44 @@ mod platform {
         #[must_use]
         pub const fn new() -> Self {
             Self {
-                tap: None,
+                run_loop: None,
                 worker: None,
             }
         }
 
-        /// Opens the macOS Input Monitoring permission prompt.
+        /// Opens the macOS Input Monitoring settings when access is missing.
         ///
-        /// Call this only after the user explicitly enables keyboard sounds.
+        /// The user must enable PATINGOG in System Settings, then press Start again.
+        /// This deliberately uses the system settings UI instead of a Swift bridge.
         pub fn request_permission() -> Result<bool> {
-            Ok(EventTap::request_listen_access())
+            if Self::has_permission() {
+                return Ok(true);
+            }
+
+            Command::new("open")
+                .arg(INPUT_MONITORING_SETTINGS)
+                .spawn()
+                .context("could not open macOS Input Monitoring settings")?;
+
+            Ok(false)
         }
 
-        /// Returns whether macOS currently grants Input Monitoring access.
+        /// Checks whether macOS permits creation of a listen-only keyboard event tap.
         #[must_use]
         pub fn has_permission() -> bool {
-            EventTap::preflight_listen_access()
+            CGEventTap::new(
+                CGEventTapLocation::Session,
+                CGEventTapPlacement::HeadInsertEventTap,
+                CGEventTapOptions::ListenOnly,
+                vec![CGEventType::KeyDown, CGEventType::KeyUp],
+                |_proxy, _event_type, _event| CallbackResult::Keep,
+            )
+            .is_ok()
         }
 
         fn stop_worker(&mut self) -> Result<()> {
-            if let Some(tap) = self.tap.take() {
-                tap.stop();
+            if let Some(run_loop) = self.run_loop.take() {
+                run_loop.stop();
             }
             if let Some(worker) = self.worker.take() {
                 worker
@@ -74,45 +94,34 @@ mod platform {
             );
             ensure!(
                 Self::has_permission(),
-                "Input Monitoring permission is required; explicitly request it and enable PATINGOG in System Settings > Privacy & Security > Input Monitoring"
+                "Input Monitoring permission is required; enable PATINGOG in System Settings > Privacy & Security > Input Monitoring, then press Start again"
             );
 
-            let (ready_sender, ready_receiver) = sync_channel(1);
+            let (ready_sender, ready_receiver) = mpsc::sync_channel(1);
+            let error_sender = ready_sender.clone();
             let worker = thread::Builder::new()
                 .name("patingog-macos-input".to_owned())
-                .spawn(move || {
-                    let startup = create_keyboard_tap(events)
-                        .map(Arc::new)
-                        .map_err(|error| format!("{error:#}"));
-                    ready_sender
-                        .send(startup.as_ref().map(Arc::clone).map_err(Clone::clone))
-                        .map_err(|_| anyhow!("macOS input startup receiver disconnected"))?;
-                    let tap = startup.map_err(anyhow::Error::msg)?;
-                    tap.run()
-                        .context("macOS keyboard event tap stopped unexpectedly")
-                })
+                .spawn(move || run_keyboard_tap(events, ready_sender, error_sender))
                 .context("failed to start macOS keyboard listener thread")?;
 
-            let startup = match ready_receiver.recv() {
-                Ok(startup) => startup,
-                Err(error) => {
-                    let _worker_result = worker
-                        .join()
-                        .map_err(|_| anyhow!("macOS keyboard listener thread panicked"))?;
-                    return Err(error).context("macOS keyboard listener failed during startup");
-                }
-            };
-            let tap = match startup {
-                Ok(tap) => tap,
-                Err(message) => {
+            let run_loop = match ready_receiver.recv() {
+                Ok(Ok(run_loop)) => run_loop,
+                Ok(Err(message)) => {
                     let _worker_result = worker
                         .join()
                         .map_err(|_| anyhow!("macOS keyboard listener thread panicked"))?;
                     bail!("{message}");
                 }
+                Err(error) => {
+                    let worker_result = worker
+                        .join()
+                        .map_err(|_| anyhow!("macOS keyboard listener thread panicked"))?;
+                    worker_result?;
+                    return Err(error).context("macOS keyboard listener failed during startup");
+                }
             };
 
-            self.tap = Some(tap);
+            self.run_loop = Some(run_loop);
             self.worker = Some(worker);
             Ok(())
         }
@@ -130,33 +139,46 @@ mod platform {
         }
     }
 
-    fn create_keyboard_tap(events: InputEventSender) -> Result<EventTap> {
-        EventTap::new_with_options(
-            TapLocation::Session,
-            TapPlacement::HeadInsert,
+    fn run_keyboard_tap(
+        events: InputEventSender,
+        ready_sender: SyncSender<Result<CFRunLoop, String>>,
+        error_sender: SyncSender<Result<CFRunLoop, String>>,
+    ) -> Result<()> {
+        let result = CGEventTap::with_enabled(
+            CGEventTapLocation::Session,
+            CGEventTapPlacement::HeadInsertEventTap,
             CGEventTapOptions::ListenOnly,
-            KEYBOARD_EVENT_MASK,
-            move |event: &TappedEvent<'_>| {
-                if let Some(action) = action_for_event(event) {
+            vec![CGEventType::KeyDown, CGEventType::KeyUp],
+            move |_proxy, event_type, _event| {
+                if let Some(action) = action_for_type(event_type) {
                     // A full bounded queue drops this event instead of blocking Core Graphics.
-                    match events.try_send(action) {
-                        Ok(()) | Err(_) => {}
-                    }
+                    let _ = events.try_send(action);
                 }
-                TapAction::Pass
+                CallbackResult::Keep
             },
-        )
-        .context("failed to create listen-only macOS keyboard event tap")
+            || {
+                ready_sender
+                    .send(Ok(CFRunLoop::get_current()))
+                    .map_err(|_| anyhow!("macOS input startup receiver disconnected"))?;
+                CFRunLoop::run_current();
+                Ok::<(), anyhow::Error>(())
+            },
+        );
+
+        match result {
+            Ok(run_loop_result) => run_loop_result,
+            Err(()) => {
+                let message = "failed to create listen-only macOS keyboard event tap; check Input Monitoring permission";
+                let _ = error_sender.send(Err(message.to_owned()));
+                bail!("{message}");
+            }
+        }
     }
 
-    fn action_for_event(event: &TappedEvent<'_>) -> Option<KeyAction> {
-        action_for_type(event.event_type_typed())
-    }
-
-    fn action_for_type(event_type: Option<CGEventType>) -> Option<KeyAction> {
+    fn action_for_type(event_type: CGEventType) -> Option<KeyAction> {
         match event_type {
-            Some(CGEventType::KeyDown) => Some(KeyAction::Press),
-            Some(CGEventType::KeyUp) => Some(KeyAction::Release),
+            CGEventType::KeyDown => Some(KeyAction::Press),
+            CGEventType::KeyUp => Some(KeyAction::Release),
             _ => None,
         }
     }
@@ -164,21 +186,21 @@ mod platform {
     #[cfg(test)]
     mod tests {
         use super::action_for_type;
-        use cgevents::CGEventType;
+        use core_graphics::event::CGEventType;
         use patingog_core::KeyAction;
 
         #[test]
         fn maps_only_key_down_and_key_up() {
             assert_eq!(
-                action_for_type(Some(CGEventType::KeyDown)),
+                action_for_type(CGEventType::KeyDown),
                 Some(KeyAction::Press)
             );
             assert_eq!(
-                action_for_type(Some(CGEventType::KeyUp)),
+                action_for_type(CGEventType::KeyUp),
                 Some(KeyAction::Release)
             );
-            assert_eq!(action_for_type(Some(CGEventType::FlagsChanged)), None);
-            assert_eq!(action_for_type(None), None);
+            assert_eq!(action_for_type(CGEventType::FlagsChanged), None);
+            assert_eq!(action_for_type(CGEventType::MouseMoved), None);
         }
     }
 }
@@ -198,7 +220,7 @@ mod platform {
             Self
         }
 
-        /// macOS permission prompts are unavailable on this operating system.
+        /// macOS Input Monitoring is unavailable on this operating system.
         pub fn request_permission() -> Result<bool> {
             bail!("macOS Input Monitoring permission is available only on macOS")
         }
