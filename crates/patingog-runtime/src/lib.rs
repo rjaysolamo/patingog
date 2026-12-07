@@ -13,6 +13,7 @@ use patingog_input::InputEventReceiver;
 pub enum RuntimeCommand {
     SetVolume(u8),
     SetMuted(bool),
+    TestSound,
     Shutdown,
 }
 
@@ -47,6 +48,7 @@ impl AudioEventLoop {
                     output.set_muted(muted);
                     Ok(())
                 }
+                RuntimeCommand::TestSound => output.trigger(KeyAction::Press),
                 RuntimeCommand::Shutdown => Ok(()),
             },
         )

@@ -350,6 +350,15 @@ fn App() -> Element {
                 div { class: "runtime-controls",
                     if is_running() {
                         button {
+                            class: "control-button",
+                            onclick: move |_| {
+                                if let Some(sender) = command_sender.read().as_ref() {
+                                    let _ = sender.send(RuntimeCommand::TestSound);
+                                }
+                            },
+                            "Test sound"
+                        }
+                        button {
                             class: "control-button stop",
                             onclick: move |_| {
                                 stop_runtime(command_sender, status);
