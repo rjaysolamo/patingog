@@ -125,7 +125,7 @@ fn write_wav(path: &Path, sample_rate: u32, samples: &[f32]) -> Result<()> {
 
 fn print_usage() {
     println!(
-        "PATINGOG — mechanical keyboard sound tools\n\nUsage:\n  patingog preview [--profile linear|tactile|clicky] [--output FILE]\n  patingog play [--profile linear|tactile|clicky]\n\nDefaults:\n  profile: clicky\n  output:  patingog-preview.wav"
+        "PATINGOG — mechanical keyboard sound tools\n\nUsage:\n  patingog preview [--profile linear|tactile|clicky|creamy|thock|typewriter|tak-ta-tak|silent] [--output FILE]\n  patingog play [--profile linear|tactile|clicky|creamy|thock|typewriter|tak-ta-tak|silent]\n\nDefaults:\n  profile: clicky\n  output:  patingog-preview.wav"
     );
 }
 

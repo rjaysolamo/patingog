@@ -21,17 +21,19 @@ pub enum SwitchProfile {
     Creamy,
     Thock,
     Typewriter,
+    TakTaTak,
     Silent,
 }
 
 impl SwitchProfile {
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::Linear,
         Self::Tactile,
         Self::Clicky,
         Self::Creamy,
         Self::Thock,
         Self::Typewriter,
+        Self::TakTaTak,
         Self::Silent,
     ];
 
@@ -52,6 +54,7 @@ impl SwitchProfile {
             Self::Creamy => "creamy",
             Self::Thock => "thock",
             Self::Typewriter => "typewriter",
+            Self::TakTaTak => "tak-ta-tak",
             Self::Silent => "silent",
         }
     }
@@ -68,9 +71,10 @@ impl FromStr for SwitchProfile {
             "creamy" => Ok(Self::Creamy),
             "thock" => Ok(Self::Thock),
             "typewriter" => Ok(Self::Typewriter),
+            "tak-ta-tak" => Ok(Self::TakTaTak),
             "silent" => Ok(Self::Silent),
             _ => bail!(
-                "unknown profile; choose linear, tactile, clicky, creamy, thock, typewriter, or silent"
+                "unknown profile; choose linear, tactile, clicky, creamy, thock, typewriter, tak-ta-tak, or silent"
             ),
         }
     }
@@ -142,6 +146,8 @@ pub fn render_key_sound(
         (SwitchProfile::Thock, KeyAction::Release) => 48,
         (SwitchProfile::Typewriter, KeyAction::Press) => 48,
         (SwitchProfile::Typewriter, KeyAction::Release) => 34,
+        (SwitchProfile::TakTaTak, KeyAction::Press) => 90,
+        (SwitchProfile::TakTaTak, KeyAction::Release) => 30,
         (SwitchProfile::Silent, _) => 20,
     };
     let sample_count = (u64::from(sample_rate) * duration_ms / 1_000) as usize;
@@ -152,6 +158,7 @@ pub fn render_key_sound(
         SwitchProfile::Creamy => 290.0,
         SwitchProfile::Thock => 105.0,
         SwitchProfile::Typewriter => 880.0,
+        SwitchProfile::TakTaTak => 620.0,
         SwitchProfile::Silent => 0.0,
     };
     let amplitude = match profile {
@@ -161,6 +168,7 @@ pub fn render_key_sound(
         SwitchProfile::Creamy => 0.28,
         SwitchProfile::Thock => 0.48,
         SwitchProfile::Typewriter => 0.34,
+        SwitchProfile::TakTaTak => 0.72,
         SwitchProfile::Silent => 0.0,
     };
     let release_scale = if action == KeyAction::Release {
@@ -183,6 +191,17 @@ pub fn render_key_sound(
             SwitchProfile::Typewriter => {
                 (base_tone.signum() * 0.35 + base_tone * 0.65) * decay * amplitude
             }
+            SwitchProfile::TakTaTak => {
+                let pulse = if action == KeyAction::Press {
+                    let first = (-(position - 0.12).powi(2) / 0.00045).exp();
+                    let second = (-(position - 0.46).powi(2) / 0.00045).exp();
+                    let third = (-(position - 0.80).powi(2) / 0.00045).exp();
+                    first + second + third
+                } else {
+                    (-(position - 0.35).powi(2) / 0.00045).exp()
+                };
+                pulse * (0.7 + base_tone.abs() * 0.3) * amplitude
+            }
             _ => base_tone * decay * amplitude,
         };
         noise_state ^= noise_state << 13;
@@ -200,7 +219,11 @@ pub fn render_key_sound(
             SwitchProfile::Typewriter if position < 0.08 => noise * 3.2,
             _ => 0.0,
         };
-        let envelope = (1.0 - position).powi(2);
+        let envelope = if profile == SwitchProfile::TakTaTak {
+            1.0
+        } else {
+            (1.0 - position).powi(2)
+        };
         let sample = if profile == SwitchProfile::Silent {
             0.0
         } else {
@@ -226,6 +249,7 @@ mod tests {
             SwitchProfile::Creamy,
             SwitchProfile::Thock,
             SwitchProfile::Typewriter,
+            SwitchProfile::TakTaTak,
             SwitchProfile::Silent,
         ] {
             for action in [KeyAction::Press, KeyAction::Release] {
@@ -248,6 +272,26 @@ mod tests {
     }
 
     #[test]
+    fn tak_ta_tak_has_three_distinct_audible_taps() -> anyhow::Result<()> {
+        let buffer = render_key_sound(SwitchProfile::TakTaTak, KeyAction::Press, 44_100)?;
+        let samples = buffer.samples();
+        let peak = |center: f32| {
+            let start = (center * samples.len() as f32) as usize;
+            let end = ((center + 0.025) * samples.len() as f32) as usize;
+            samples[start..end.min(samples.len())]
+                .iter()
+                .map(|sample| sample.abs())
+                .fold(0.0_f32, f32::max)
+        };
+        assert!(peak(0.10) > 0.3);
+        assert!(peak(0.44) > 0.3);
+        assert!(peak(0.78) > 0.3);
+        assert!(peak(0.27) < 0.15);
+        assert!(peak(0.61) < 0.15);
+        Ok(())
+    }
+
+    #[test]
     fn rejects_unsupported_sample_rates() {
         assert!(render_key_sound(SwitchProfile::Clicky, KeyAction::Press, 7_999).is_err());
         assert!(render_key_sound(SwitchProfile::Clicky, KeyAction::Press, 192_001).is_err());
@@ -263,6 +307,7 @@ mod tests {
         assert!(
             SwitchProfile::from_str("typewriter").is_ok_and(|p| p == SwitchProfile::Typewriter)
         );
+        assert!(SwitchProfile::from_str("tak-ta-tak").is_ok_and(|p| p == SwitchProfile::TakTaTak));
         assert!(SwitchProfile::from_str("silent").is_ok_and(|p| p == SwitchProfile::Silent));
         assert!(SwitchProfile::from_str("invalid").is_err());
     }

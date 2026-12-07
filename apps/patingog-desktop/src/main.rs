@@ -29,6 +29,7 @@ enum SwitchProfile {
     Creamy,
     Thock,
     Typewriter,
+    TakTaTak,
     Silent,
 }
 
@@ -48,6 +49,7 @@ impl SwitchProfile {
             Self::Creamy => SoundPack::Creamy,
             Self::Thock => SoundPack::Thock,
             Self::Typewriter => SoundPack::Typewriter,
+            Self::TakTaTak => SoundPack::TakTaTak,
             Self::Silent => SoundPack::Silent,
         }
     }
@@ -60,6 +62,7 @@ impl SwitchProfile {
             Self::Creamy => AudioProfile::Creamy,
             Self::Thock => AudioProfile::Thock,
             Self::Typewriter => AudioProfile::Typewriter,
+            Self::TakTaTak => AudioProfile::TakTaTak,
             Self::Silent => AudioProfile::Silent,
         }
     }
@@ -69,7 +72,7 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             profile: SwitchProfile::Clicky,
-            volume: 70,
+            volume: 100,
             muted: false,
         }
     }
@@ -305,6 +308,7 @@ fn App() -> Element {
                         SoundCard { title: "Creamy", description: "Rounded, smooth keystrokes", selected: current.profile == SwitchProfile::Creamy, onclick: move |_| select_profile(SwitchProfile::Creamy, settings, command_sender, status) }
                         SoundCard { title: "Thock", description: "Deep, bass-heavy sound", selected: current.profile == SwitchProfile::Thock, onclick: move |_| select_profile(SwitchProfile::Thock, settings, command_sender, status) }
                         SoundCard { title: "Typewriter", description: "Retro, crisp typing", selected: current.profile == SwitchProfile::Typewriter, onclick: move |_| select_profile(SwitchProfile::Typewriter, settings, command_sender, status) }
+                        SoundCard { title: "Tak-Ta-Tak", description: "Three rapid, crisp mechanical taps", selected: current.profile == SwitchProfile::TakTaTak, onclick: move |_| select_profile(SwitchProfile::TakTaTak, settings, command_sender, status) }
                         SoundCard { title: "Silent", description: "No keyboard sound", selected: current.profile == SwitchProfile::Silent, onclick: move |_| select_profile(SwitchProfile::Silent, settings, command_sender, status) }
                     }
                 }
@@ -492,7 +496,7 @@ mod tests {
             Settings::default(),
             Settings {
                 profile: SwitchProfile::Clicky,
-                volume: 70,
+                volume: 100,
                 muted: false,
             }
         );

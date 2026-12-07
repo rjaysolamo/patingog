@@ -174,6 +174,10 @@ where
         .context("cannot build audio output stream")
 }
 
+fn apply_volume(sample: f32, volume: f32) -> f32 {
+    (sample * volume * 2.5).tanh()
+}
+
 fn write_output<T>(output: &mut [T], channels: usize, voices: &VoiceBank)
 where
     T: Sample + FromSample<f32>,
@@ -219,7 +223,7 @@ where
         let sample = T::from_sample(if muted {
             0.0
         } else {
-            (mixed * volume).clamp(-1.0, 1.0)
+            apply_volume(mixed, volume)
         });
         for channel in frame {
             *channel = sample;
@@ -232,6 +236,18 @@ mod tests {
     use super::{VOICE_COUNT, VoiceBank};
     use patingog_core::{KeyAction, SwitchProfile, render_key_sound};
     use std::sync::atomic::Ordering;
+
+    #[test]
+    fn master_gain_boosts_quiet_sounds_without_clipping() {
+        let original = 0.2_f32 * 0.7;
+        let amplified = super::apply_volume(0.2, 0.7);
+        assert!(amplified > original * 2.0);
+        assert!(amplified < 1.0);
+        assert!(super::apply_volume(10.0, 1.0) <= 1.0);
+        assert!(super::apply_volume(-10.0, 1.0) >= -1.0);
+        assert!(super::apply_volume(1.0, 1.0) < 1.0);
+        assert_eq!(super::apply_volume(1.0, 0.0), 0.0);
+    }
 
     #[test]
     fn triggers_use_the_fixed_voice_pool() -> anyhow::Result<()> {

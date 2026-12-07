@@ -9,7 +9,7 @@ PATINGOG is a free, open-source, Rust-powered mechanical keyboard sound engine f
 ## Current implementation
 
 - Pure Rust sound synthesis in patingog-core.
-- Seven selectable synthesized sound packs: Linear, Brown Switch, Blue Switch, Creamy, Thock, Typewriter, and Silent.
+- Eight selectable synthesized sound packs: Linear, Brown Switch, Blue Switch, Creamy, Thock, Typewriter, Tak-Ta-Tak, and Silent.
 - A reusable `patingog-sounds` catalog crate shared by application frontends.
 - Sound previews that do not require keyboard monitoring; selected profiles can be changed live during an active session.
 - Press and release sound generation.
@@ -20,7 +20,7 @@ PATINGOG is a free, open-source, Rust-powered mechanical keyboard sound engine f
 - patingog-runtime event loop connecting input actions to matching audio playback, with clean channel-disconnect shutdown.
 - Unified patingog-input-manager facade selecting the native adapter and coordinating start/stop.
 - Interactive `patingog-listener` app connecting real keyboard press/release events to the audio runtime; Enter stops monitoring cleanly.
-- Dioxus Desktop control panel with native system-tray menu, window hide/reopen, explicit Start/Stop monitoring, saved switch profile, and live volume/mute controls. Tray actions reuse the same runtime command channel; monitoring never starts automatically.
+- Dioxus Desktop control panel with native system-tray menu, window hide/reopen, explicit Start/Stop monitoring, saved switch profile, and live volume/mute controls with boosted, soft-limited output. Tray actions reuse the same runtime command channel; monitoring never starts automatically.
 - macOS 10.15+ listen-only keyboard event tap; forwards only press/release actions after explicit Input Monitoring permission.
 - Windows low-level keyboard hook; checks only key-down/key-up message types and never reads the event payload.
 - Linux evdev adapter; reads only EV_KEY press/release values, does not inspect key codes, does not grab devices, and discovers connected/disconnected devices while running.
