@@ -284,7 +284,12 @@ fn App() -> Element {
             window.set_visible(true);
             window.set_focus();
         } else if start_id.as_ref().is_some_and(|id| event.id == *id) {
-            start_runtime(settings.read().clone(), command_sender, status_receiver, status);
+            start_runtime(
+                settings.read().clone(),
+                command_sender,
+                status_receiver,
+                status,
+            );
         } else if stop_id.as_ref().is_some_and(|id| event.id == *id) {
             stop_runtime(command_sender, status);
         }
@@ -724,9 +729,8 @@ mod tests {
 
     #[test]
     fn older_settings_default_to_the_system_audio_device() -> anyhow::Result<()> {
-        let settings: Settings = serde_json::from_str(
-            r#"{"profile":"Clicky","volume":20,"muted":false}"#,
-        )?;
+        let settings: Settings =
+            serde_json::from_str(r#"{"profile":"Clicky","volume":20,"muted":false}"#)?;
         assert_eq!(settings.output_device, None);
         Ok(())
     }
