@@ -1,5 +1,9 @@
 # PATINGOG
 
+<p align="center">
+  <img src="assets/patingog.jpeg" alt="PATINGOG application preview" width="900">
+</p>
+
 **Mechanical sounds. Software freedom.**
 
 PATINGOG is a free, open-source, Rust-powered mechanical keyboard sound engine for macOS, Windows, and Linux. It aims to bring customizable mechanical typing sounds to ordinary keyboards.
