@@ -64,6 +64,19 @@ impl VoiceBank {
     }
 }
 
+/// Returns the available audio output device names.
+pub fn output_devices() -> Result<Vec<String>> {
+    let host = cpal::default_host();
+    let mut names = host
+        .output_devices()
+        .context("cannot enumerate audio output devices")?
+        .map(|device| device.name().context("cannot read audio output device name"))
+        .collect::<Result<Vec<_>>>()?;
+    names.sort();
+    names.dedup();
+    Ok(names)
+}
+
 /// Persistent system audio output with a small lock-free sound voice pool.
 ///
 /// Construct this once and call trigger for key press/release events. The audio
@@ -77,10 +90,22 @@ pub struct AudioOutput {
 impl AudioOutput {
     /// Opens the default output device and prepares both sounds for a profile.
     pub fn new(profile: SwitchProfile) -> Result<Self> {
+        Self::new_for_device(profile, None)
+    }
+
+    /// Opens a named output device, or the system default when no name is selected.
+    pub fn new_for_device(profile: SwitchProfile, device_name: Option<&str>) -> Result<Self> {
         let host = cpal::default_host();
-        let device = host
-            .default_output_device()
-            .context("no default audio output device is available")?;
+        let device = match device_name {
+            Some(name) => host
+                .output_devices()
+                .context("cannot enumerate audio output devices")?
+                .find(|device| device.name().is_ok_and(|candidate| candidate == name))
+                .with_context(|| format!("audio output device '{name}' is unavailable"))?,
+            None => host
+                .default_output_device()
+                .context("no default audio output device is available")?,
+        };
         let supported = device
             .default_output_config()
             .context("cannot read audio device configuration")?;
