@@ -11,7 +11,7 @@ use patingog_core::{AudioBuffer, KeyAction, SwitchProfile, render_key_sound};
 const VOICE_COUNT: usize = 8;
 
 struct Voice {
-    // Zero means idle; upper bits encode cursor + 1 and bit zero selects release.
+    // Zero means idle; upper bits encode cursor and profile, and bit zero selects release.
     state: AtomicUsize,
 }
 
