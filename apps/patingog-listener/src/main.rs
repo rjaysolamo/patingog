@@ -31,6 +31,7 @@ fn run() -> Result<()> {
         let mut line = String::new();
         let read_result = io::stdin()
             .read_line(&mut line)
+            .map(|_| ())
             .context("failed to read shutdown input");
         let _ = shutdown_sender.send(());
         read_result
