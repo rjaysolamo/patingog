@@ -232,6 +232,9 @@ mod tests {
                 let buffer = render_key_sound(profile, action, 44_100)?;
                 assert!(!buffer.is_empty());
                 assert!(buffer.samples().iter().all(|sample| sample.is_finite()));
+                if profile == SwitchProfile::Silent {
+                    assert!(buffer.samples().iter().all(|sample| *sample == 0.0));
+                }
                 assert!(
                     buffer
                         .samples()
