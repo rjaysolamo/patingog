@@ -296,7 +296,8 @@ pub fn render_key_sound(
             }
             SwitchProfile::Resonant => {
                 (base_tone * 0.55 + (phase * 2.0).sin() * 0.3 + (phase * 3.0).sin() * 0.15)
-                    * decay * amplitude
+                    * decay
+                    * amplitude
             }
             SwitchProfile::Crisp => {
                 (base_tone.signum() * 0.55 + base_tone * 0.45) * decay * amplitude
@@ -316,7 +317,11 @@ pub fn render_key_sound(
         noise_state ^= noise_state << 13;
         noise_state ^= noise_state >> 17;
         noise_state ^= noise_state << 5;
-        let noise_level = if profile == SwitchProfile::Rain { 0.42 } else { 0.035 };
+        let noise_level = if profile == SwitchProfile::Rain {
+            0.42
+        } else {
+            0.035
+        };
         let noise = (noise_state as i32 as f32 / i32::MAX as f32) * decay * noise_level;
         let tactile_bump = match profile {
             SwitchProfile::Tactile => (-(position - 0.22).powi(2) / 0.004).exp() * 0.12,
