@@ -33,6 +33,16 @@ enum SwitchProfile {
     Thock,
     Typewriter,
     TakTaTak,
+    Marble,
+    Rain,
+    Pop,
+    Foam,
+    Ceramic,
+    Resonant,
+    Crisp,
+    Bubble,
+    Arcade,
+    Spacebar,
     Silent,
 }
 
@@ -53,6 +63,16 @@ impl SwitchProfile {
             Self::Thock => SoundPack::Thock,
             Self::Typewriter => SoundPack::Typewriter,
             Self::TakTaTak => SoundPack::TakTaTak,
+            Self::Marble => SoundPack::Marble,
+            Self::Rain => SoundPack::Rain,
+            Self::Pop => SoundPack::Pop,
+            Self::Foam => SoundPack::Foam,
+            Self::Ceramic => SoundPack::Ceramic,
+            Self::Resonant => SoundPack::Resonant,
+            Self::Crisp => SoundPack::Crisp,
+            Self::Bubble => SoundPack::Bubble,
+            Self::Arcade => SoundPack::Arcade,
+            Self::Spacebar => SoundPack::Spacebar,
             Self::Silent => SoundPack::Silent,
         }
     }
@@ -66,6 +86,16 @@ impl SwitchProfile {
             Self::Thock => AudioProfile::Thock,
             Self::Typewriter => AudioProfile::Typewriter,
             Self::TakTaTak => AudioProfile::TakTaTak,
+            Self::Marble => AudioProfile::Marble,
+            Self::Rain => AudioProfile::Rain,
+            Self::Pop => AudioProfile::Pop,
+            Self::Foam => AudioProfile::Foam,
+            Self::Ceramic => AudioProfile::Ceramic,
+            Self::Resonant => AudioProfile::Resonant,
+            Self::Crisp => AudioProfile::Crisp,
+            Self::Bubble => AudioProfile::Bubble,
+            Self::Arcade => AudioProfile::Arcade,
+            Self::Spacebar => AudioProfile::Spacebar,
             Self::Silent => AudioProfile::Silent,
         }
     }
@@ -374,6 +404,16 @@ fn App() -> Element {
                         SoundCard { title: "Thock", description: "Deep, bass-heavy sound", selected: current.profile == SwitchProfile::Thock, motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::Thock, settings, command_sender, status, selection_transition, selection_motion) }
                         SoundCard { title: "Typewriter", description: "Retro, crisp typing", selected: current.profile == SwitchProfile::Typewriter, motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::Typewriter, settings, command_sender, status, selection_transition, selection_motion) }
                         SoundCard { title: "Tak-Ta-Tak", description: "Three rapid, crisp mechanical taps", selected: current.profile == SwitchProfile::TakTaTak, motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::TakTaTak, settings, command_sender, status, selection_transition, selection_motion) }
+                        SoundCard { title: "Marble", description: "Rounded, resonant marble-like taps", selected: current.profile == SwitchProfile::Marble, motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::Marble, settings, command_sender, status, selection_transition, selection_motion) }
+                        SoundCard { title: "Rain", description: "Soft, fine-grained pattering", selected: current.profile == SwitchProfile::Rain, motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::Rain, settings, command_sender, status, selection_transition, selection_motion) }
+                        SoundCard { title: "Pop", description: "Short, punchy pop with a warm body", selected: current.profile == SwitchProfile::Pop, motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::Pop, settings, command_sender, status, selection_transition, selection_motion) }
+                        SoundCard { title: "Foam", description: "Quiet, heavily damped keystrokes", selected: current.profile == SwitchProfile::Foam, motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::Foam, settings, command_sender, status, selection_transition, selection_motion) }
+                        SoundCard { title: "Ceramic", description: "Bright, delicate ceramic chime", selected: current.profile == SwitchProfile::Ceramic, motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::Ceramic, settings, command_sender, status, selection_transition, selection_motion) }
+                        SoundCard { title: "Resonant", description: "Layered harmonics with a warm ring", selected: current.profile == SwitchProfile::Resonant, motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::Resonant, settings, command_sender, status, selection_transition, selection_motion) }
+                        SoundCard { title: "Crisp", description: "Fast, bright and sharply defined", selected: current.profile == SwitchProfile::Crisp, motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::Crisp, settings, command_sender, status, selection_transition, selection_motion) }
+                        SoundCard { title: "Bubble", description: "A playful, rising bubbly tone", selected: current.profile == SwitchProfile::Bubble, motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::Bubble, settings, command_sender, status, selection_transition, selection_motion) }
+                        SoundCard { title: "Arcade", description: "Retro square-wave inspired clicks", selected: current.profile == SwitchProfile::Arcade, motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::Arcade, settings, command_sender, status, selection_transition, selection_motion) }
+                        SoundCard { title: "Spacebar", description: "Deep, weighty spacebar thump", selected: current.profile == SwitchProfile::Spacebar, motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::Spacebar, settings, command_sender, status, selection_transition, selection_motion) }
                         SoundCard { title: "Silent", description: "No keyboard sound", selected: current.profile == SwitchProfile::Silent, motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::Silent, settings, command_sender, status, selection_transition, selection_motion) }
                     }
                 }
