@@ -139,7 +139,7 @@ fn consume_events_until(
 
 #[cfg(test)]
 mod tests {
-    use super::{consume_events, consume_events_until};
+    use super::{RuntimeCommand, consume_events, consume_events_until, consume_events_with_commands};
     use anyhow::{Context, Result, bail};
     use patingog_core::KeyAction;
     use patingog_input::event_channel;
@@ -187,6 +187,33 @@ mod tests {
         worker
             .join()
             .map_err(|_| anyhow::anyhow!("shutdown test thread panicked"))??;
+        Ok(())
+    }
+
+
+    #[test]
+    fn applies_live_audio_commands_until_shutdown() -> Result<()> {
+        let (_sender, receiver) = event_channel(1);
+        let (command_sender, command_receiver) = mpsc::channel();
+        command_sender.send(RuntimeCommand::SetVolume(45))?;
+        command_sender.send(RuntimeCommand::SetMuted(true))?;
+        command_sender.send(RuntimeCommand::Shutdown)?;
+
+        let mut applied = Vec::new();
+        consume_events_with_commands(
+            receiver,
+            command_receiver,
+            |_| Ok(()),
+            |command| {
+                applied.push(command);
+                Ok(())
+            },
+        )?;
+
+        assert_eq!(
+            applied,
+            [RuntimeCommand::SetVolume(45), RuntimeCommand::SetMuted(true)]
+        );
         Ok(())
     }
 
