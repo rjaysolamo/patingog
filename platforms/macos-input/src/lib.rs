@@ -12,8 +12,8 @@ mod platform {
     use anyhow::{Context, Result, anyhow, bail, ensure};
     use core_foundation::runloop::CFRunLoop;
     use core_graphics::event::{
-        CallbackResult, CGEventTap, CGEventTapLocation, CGEventTapOptions, CGEventTapPlacement,
-        CGEventType,
+        CGEventTap, CGEventTapLocation, CGEventTapOptions, CGEventTapPlacement, CGEventType,
+        CallbackResult,
     };
     use patingog_core::KeyAction;
     use patingog_input::{InputBackend, InputEventSender};
@@ -191,8 +191,14 @@ mod platform {
 
         #[test]
         fn maps_only_key_down_and_key_up() {
-            assert_eq!(action_for_type(CGEventType::KeyDown), Some(KeyAction::Press));
-            assert_eq!(action_for_type(CGEventType::KeyUp), Some(KeyAction::Release));
+            assert_eq!(
+                action_for_type(CGEventType::KeyDown),
+                Some(KeyAction::Press)
+            );
+            assert_eq!(
+                action_for_type(CGEventType::KeyUp),
+                Some(KeyAction::Release)
+            );
             assert_eq!(action_for_type(CGEventType::FlagsChanged), None);
             assert_eq!(action_for_type(CGEventType::MouseMoved), None);
         }
@@ -242,5 +248,3 @@ mod platform {
         }
     }
 }
-
-pub use platform::MacOsInputBackend;
