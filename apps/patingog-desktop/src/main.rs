@@ -568,8 +568,12 @@ fn select_profile(
     transition.play(0.0);
     selection_motion.set(0.0);
     selection_transition.set(Some((transition, Instant::now())));
-    let volume = settings.read().volume;
-    match patingog_runtime::preview_sound(profile.audio_profile(), volume) {
+    let selected = settings.read().clone();
+    match patingog_runtime::preview_sound_on_device(
+        profile.audio_profile(),
+        selected.volume,
+        selected.output_device.as_deref(),
+    ) {
         Ok(()) => status.set(format!("Previewing {} sound.", profile.sound_pack().name())),
         Err(error) => status.set(format!("Could not preview sound: {error:#}")),
     }
