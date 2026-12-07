@@ -15,13 +15,30 @@ pub enum KeyAction {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[repr(usize)]
 pub enum SwitchProfile {
-    Linear, Tactile, Clicky, Creamy, Thock, Typewriter, Silent,
+    Linear,
+    Tactile,
+    Clicky,
+    Creamy,
+    Thock,
+    Typewriter,
+    Silent,
 }
 
 impl SwitchProfile {
-    pub const ALL: [Self; 7] = [Self::Linear, Self::Tactile, Self::Clicky, Self::Creamy, Self::Thock, Self::Typewriter, Self::Silent];
+    pub const ALL: [Self; 7] = [
+        Self::Linear,
+        Self::Tactile,
+        Self::Clicky,
+        Self::Creamy,
+        Self::Thock,
+        Self::Typewriter,
+        Self::Silent,
+    ];
+
     #[must_use]
-    pub const fn index(self) -> usize { self as usize }
+    pub const fn index(self) -> usize {
+        self as usize
+    }
 }
 
 impl SwitchProfile {
@@ -52,7 +69,9 @@ impl FromStr for SwitchProfile {
             "thock" => Ok(Self::Thock),
             "typewriter" => Ok(Self::Typewriter),
             "silent" => Ok(Self::Silent),
-            _ => bail!("unknown profile; choose linear, tactile, clicky, creamy, thock, typewriter, or silent"),
+            _ => bail!(
+                "unknown profile; choose linear, tactile, clicky, creamy, thock, typewriter, or silent"
+            ),
         }
     }
 }
@@ -158,8 +177,12 @@ pub fn render_key_sound(
         let phase = std::f32::consts::TAU * frequency * index as f32 / sample_rate as f32;
         let base_tone = phase.sin();
         let tone = match profile {
-            SwitchProfile::Thock => (base_tone * 0.72 + (phase * 0.5).sin() * 0.28) * decay * amplitude,
-            SwitchProfile::Typewriter => (base_tone.signum() * 0.35 + base_tone * 0.65) * decay * amplitude,
+            SwitchProfile::Thock => {
+                (base_tone * 0.72 + (phase * 0.5).sin() * 0.28) * decay * amplitude
+            }
+            SwitchProfile::Typewriter => {
+                (base_tone.signum() * 0.35 + base_tone * 0.65) * decay * amplitude
+            },
             _ => base_tone * decay * amplitude,
         };
         noise_state ^= noise_state << 13;
@@ -234,7 +257,9 @@ mod tests {
         assert!(SwitchProfile::from_str("clicky").is_ok_and(|p| p == SwitchProfile::Clicky));
         assert!(SwitchProfile::from_str("creamy").is_ok_and(|p| p == SwitchProfile::Creamy));
         assert!(SwitchProfile::from_str("thock").is_ok_and(|p| p == SwitchProfile::Thock));
-        assert!(SwitchProfile::from_str("typewriter").is_ok_and(|p| p == SwitchProfile::Typewriter));
+        assert!(
+            SwitchProfile::from_str("typewriter").is_ok_and(|p| p == SwitchProfile::Typewriter)
+        );
         assert!(SwitchProfile::from_str("silent").is_ok_and(|p| p == SwitchProfile::Silent));
         assert!(SwitchProfile::from_str("invalid").is_err());
     }
