@@ -5,9 +5,9 @@ use std::thread;
 use std::time::Duration;
 
 use anyhow::{Context, Result, ensure};
-use dioxus::prelude::*;
 use dioxus::desktop::trayicon::menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem};
 use dioxus::desktop::trayicon::{MenuId, TrayIcon, TrayIconBuilder};
+use dioxus::prelude::*;
 use directories::ProjectDirs;
 use patingog_core::SwitchProfile as AudioProfile;
 use patingog_input_manager::PlatformInput;
@@ -70,8 +70,8 @@ fn create_tray_menu() -> Result<TrayMenu> {
 
     menu.append_items(&[&show, &start, &stop, &separator, &quit])
         .context("could not create the PATINGOG tray menu")?;
-    let icon = dioxus::desktop::default_icon()
-        .context("could not load the default PATINGOG tray icon")?;
+    let icon =
+        dioxus::desktop::default_icon().context("could not load the default PATINGOG tray icon")?;
     let tray = TrayIconBuilder::new()
         .with_menu(Box::new(menu))
         .with_icon(icon)
@@ -108,10 +108,10 @@ fn start_runtime(
     thread::spawn(move || {
         let mut input = PlatformInput::new();
         let result = (|| -> Result<()> {
-            input.request_permission()
+            input
+                .request_permission()
                 .context("keyboard input permission was not granted")?;
-            let receiver = input.start(256)
-                .context("could not start keyboard input")?;
+            let receiver = input.start(256).context("could not start keyboard input")?;
             let runtime = AudioEventLoop::new(receiver, selected.profile.audio_profile())
                 .context("could not initialize keyboard sound playback")?;
             let _ = status_tx.send(("Keyboard sounds are active.".to_string(), true));
@@ -127,7 +127,8 @@ fn start_runtime(
                 let _ = status_tx.send(("Keyboard sounds stopped.".to_string(), false));
             }
             Err(error) => {
-                let _ = status_tx.send((format!("Could not run keyboard sounds: {error:#}"), false));
+                let _ =
+                    status_tx.send((format!("Could not run keyboard sounds: {error:#}"), false));
             }
         }
     });
