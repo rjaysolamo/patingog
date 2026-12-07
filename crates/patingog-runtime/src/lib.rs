@@ -13,6 +13,7 @@ use patingog_input::InputEventReceiver;
 pub enum RuntimeCommand {
     SetVolume(u8),
     SetMuted(bool),
+    SetProfile(SwitchProfile),
     TestSound,
     Shutdown,
 }
@@ -46,6 +47,10 @@ impl AudioEventLoop {
                 RuntimeCommand::SetVolume(volume) => output.set_volume(volume),
                 RuntimeCommand::SetMuted(muted) => {
                     output.set_muted(muted);
+                    Ok(())
+                }
+                RuntimeCommand::SetProfile(profile) => {
+                    output.set_profile(profile);
                     Ok(())
                 }
                 RuntimeCommand::TestSound => output.trigger(KeyAction::Press),
