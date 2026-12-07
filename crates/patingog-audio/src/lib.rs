@@ -203,7 +203,7 @@ where
                 let next_state = if sample_index + 1 == samples.len() {
                     0
                 } else {
-                    ((sample_index + 2) << 1) | action_bit
+                    ((sample_index + 2) << 4) | (profile << 1) | action_bit
                 };
                 let _ = voice.state.compare_exchange(
                     state,
@@ -247,6 +247,37 @@ mod tests {
         assert!(super::apply_volume(-10.0, 1.0) >= -1.0);
         assert!(super::apply_volume(1.0, 1.0) < 1.0);
         assert_eq!(super::apply_volume(1.0, 0.0), 0.0);
+    }
+
+    #[test]
+    fn playback_cursor_preserves_profile_and_advances() -> anyhow::Result<()> {
+        let profile = SwitchProfile::TakTaTak;
+        let profiles = SwitchProfile::ALL
+            .into_iter()
+            .map(|selected| {
+                Ok((
+                    render_key_sound(selected, KeyAction::Press, 44_100)?,
+                    render_key_sound(selected, KeyAction::Release, 44_100)?,
+                ))
+            })
+            .collect::<anyhow::Result<Vec<_>>>()?;
+        let bank = VoiceBank::new(&profiles, profile);
+        bank.trigger(KeyAction::Press);
+
+        let mut output = [0.0_f32; 1];
+        super::write_output(&mut output, 1, &bank);
+        assert_eq!(
+            bank.voices[0].state.load(Ordering::Acquire),
+            (2 << 4) | (profile.index() << 1)
+        );
+
+        super::write_output(&mut output, 1, &bank);
+        assert_eq!(
+            bank.voices[0].state.load(Ordering::Acquire),
+            (3 << 4) | (profile.index() << 1)
+        );
+
+        Ok(())
     }
 
     #[test]
