@@ -31,7 +31,9 @@ impl AudioEventLoop {
     /// Keeping this loop on the thread that creates the audio stream is
     /// required by CoreAudio, whose CPAL stream is not Send on macOS.
     pub fn run_until_shutdown(self, shutdown: Receiver<()>) -> Result<()> {
-        consume_events_until(self.receiver, shutdown, |action| self.output.trigger(action))
+        consume_events_until(self.receiver, shutdown, |action| {
+            self.output.trigger(action)
+        })
     }
 }
 
@@ -124,7 +126,9 @@ mod tests {
         });
 
         consume_events_until(receiver, shutdown_receiver, |_| Ok(()))?;
-        worker.join().map_err(|_| anyhow::anyhow!("shutdown test thread panicked"))??;
+        worker
+            .join()
+            .map_err(|_| anyhow::anyhow!("shutdown test thread panicked"))??;
         Ok(())
     }
 
