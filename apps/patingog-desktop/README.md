@@ -19,7 +19,13 @@ cargo run --manifest-path apps/patingog-desktop/Cargo.toml
 - Monitoring is never started automatically. On macOS, the application requests Input Monitoring permission only after Start is selected. Windows and Linux follow their platform-specific access requirements.
 - No network requests. Input adapters forward only key press/release actions; they do not read typed characters, key identities, scan codes, or text.
 
-System-tray integration and packaging remain follow-up milestones.
+## System tray
+
+PATINGOG creates a native system-tray menu on macOS, Windows, and Linux with Open PATINGOG, Start keyboard sounds, Stop keyboard sounds, and Quit actions. Closing the control-panel window hides it instead of stopping the app; use the tray menu to reopen it or quit. Quit closes the application, which drops the runtime command channel so the input worker exits and releases its native listener.
+
+The tray menu does not start monitoring automatically. Start keyboard sounds still follows the same explicit permission and runtime startup path as the control-panel button. If the operating system does not provide a usable tray backend, the app reports the tray initialization error in its status area.
+
+Packaging and installer integration remain follow-up milestones.
 
 ## Linux build requirements
 
