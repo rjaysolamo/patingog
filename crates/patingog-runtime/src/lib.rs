@@ -2,7 +2,7 @@
 
 #[cfg(test)]
 use std::sync::mpsc::RecvError;
-use std::sync::mpsc::{Receiver, RecvTimeoutError, TryRecvError};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, TryRecvError};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -73,7 +73,17 @@ impl AudioEventLoop {
     /// Applies live controls and plays input actions until shutdown is requested.
     pub fn run_with_commands(self, commands: Receiver<RuntimeCommand>) -> Result<()> {
         let Self { receiver, output } = self;
-        consume_audio_events_with_commands(receiver, commands, output)
+        consume_audio_events_with_commands(receiver, commands, output, None)
+    }
+
+    /// Applies live controls and reports audio recovery updates to the caller.
+    pub fn run_with_commands_and_status(
+        self,
+        commands: Receiver<RuntimeCommand>,
+        status: Sender<(String, bool)>,
+    ) -> Result<()> {
+        let Self { receiver, output } = self;
+        consume_audio_events_with_commands(receiver, commands, output, Some(status))
     }
 
     /// Plays input actions on the calling thread until shutdown is requested.
@@ -96,6 +106,7 @@ fn recover_if_needed(
     output: &mut AudioOutput,
     attempts: &mut u8,
     retry_at: &mut Option<Instant>,
+    status: Option<&Sender<(String, bool)>>,
 ) -> Result<()> {
     if !output.needs_recovery() {
         *attempts = 0;
@@ -110,11 +121,22 @@ fn recover_if_needed(
 
     match output.recover() {
         Ok(()) => {
+            if *attempts > 0 {
+                if let Some(status) = status {
+                    let _ = status.send(("Audio output recovered.".to_string(), true));
+                }
+            }
             *attempts = 0;
             *retry_at = None;
         }
         Err(error) => {
             *attempts += 1;
+            if let Some(status) = status {
+                let _ = status.send((
+                    format!("Recovering audio output (attempt {}/{MAX_RECOVERY_ATTEMPTS})...", *attempts),
+                    true,
+                ));
+            }
             if *attempts >= MAX_RECOVERY_ATTEMPTS {
                 bail!(
                     "audio output recovery failed after {MAX_RECOVERY_ATTEMPTS} attempts: {error:#}"
@@ -131,15 +153,16 @@ fn trigger_or_recover(
     action: KeyAction,
     attempts: &mut u8,
     retry_at: &mut Option<Instant>,
+    status: Option<&Sender<(String, bool)>>,
 ) -> Result<()> {
-    recover_if_needed(output, attempts, retry_at)?;
+    recover_if_needed(output, attempts, retry_at, status)?;
     if output.needs_recovery() {
         return Ok(());
     }
     match output.trigger(action) {
         Ok(()) => Ok(()),
         Err(_) if output.needs_recovery() => {
-            recover_if_needed(output, attempts, retry_at)?;
+            recover_if_needed(output, attempts, retry_at, status)?;
             Ok(())
         }
         Err(error) => Err(error).context("failed to play keyboard action"),
@@ -153,9 +176,9 @@ fn consume_events_with_recovery(
     let mut attempts = 0;
     let mut retry_at = None;
     loop {
-        recover_if_needed(&mut output, &mut attempts, &mut retry_at)?;
+        recover_if_needed(&mut output, &mut attempts, &mut retry_at, None)?;
         match receiver.recv_timeout(Duration::from_millis(25)) {
-            Ok(action) => trigger_or_recover(&mut output, action, &mut attempts, &mut retry_at)?,
+            Ok(action) => trigger_or_recover(&mut output, action, &mut attempts, &mut retry_at, None)?,
             Err(error)
                 if error
                     .downcast_ref::<RecvTimeoutError>()
@@ -184,9 +207,9 @@ fn consume_events_until_with_recovery(
             Ok(()) | Err(TryRecvError::Disconnected) => return Ok(()),
             Err(TryRecvError::Empty) => {}
         }
-        recover_if_needed(&mut output, &mut attempts, &mut retry_at)?;
+        recover_if_needed(&mut output, &mut attempts, &mut retry_at, None)?;
         match receiver.recv_timeout(Duration::from_millis(25)) {
-            Ok(action) => trigger_or_recover(&mut output, action, &mut attempts, &mut retry_at)?,
+            Ok(action) => trigger_or_recover(&mut output, action, &mut attempts, &mut retry_at, None)?,
             Err(error)
                 if error
                     .downcast_ref::<RecvTimeoutError>()
@@ -207,6 +230,7 @@ fn consume_audio_events_with_commands(
     receiver: InputEventReceiver,
     commands: Receiver<RuntimeCommand>,
     mut output: AudioOutput,
+    status: Option<Sender<(String, bool)>>,
 ) -> Result<()> {
     let mut attempts = 0;
     let mut retry_at = None;
@@ -217,13 +241,25 @@ fn consume_audio_events_with_commands(
             Ok(RuntimeCommand::SetMuted(muted)) => output.set_muted(muted),
             Ok(RuntimeCommand::SetProfile(profile)) => output.set_profile(profile),
             Ok(RuntimeCommand::TestSound) => {
-                trigger_or_recover(&mut output, KeyAction::Press, &mut attempts, &mut retry_at)?
+                trigger_or_recover(
+                    &mut output,
+                    KeyAction::Press,
+                    &mut attempts,
+                    &mut retry_at,
+                    status.as_ref(),
+                )?
             }
             Err(TryRecvError::Empty) => {}
         }
-        recover_if_needed(&mut output, &mut attempts, &mut retry_at)?;
+        recover_if_needed(&mut output, &mut attempts, &mut retry_at, status.as_ref())?;
         match receiver.recv_timeout(Duration::from_millis(25)) {
-            Ok(action) => trigger_or_recover(&mut output, action, &mut attempts, &mut retry_at)?,
+            Ok(action) => trigger_or_recover(
+                &mut output,
+                action,
+                &mut attempts,
+                &mut retry_at,
+                status.as_ref(),
+            )?,
             Err(error)
                 if error
                     .downcast_ref::<RecvTimeoutError>()
