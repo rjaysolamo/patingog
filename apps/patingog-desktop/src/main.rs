@@ -474,6 +474,9 @@ fn App() -> Element {
                             }
                         }
                     }
+                    if favorites_only() && current.favorites.is_empty() {
+                        div { class: "empty-favorites", "No favorite profiles yet. Use the star on a sound card to save one here." }
+                    }
                     div { class: "profiles",
                         if !favorites_only() || current.favorites.contains(&SwitchProfile::Linear) {
                             SoundCard { title: "Linear", description: "Smooth and soft", selected: current.profile == SwitchProfile::Linear, favorited: current.favorites.contains(&SwitchProfile::Linear), motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::Linear, settings, command_sender, status, selection_transition, selection_motion), onfavorite: move |_| toggle_favorite(SwitchProfile::Linear, settings, status) }
@@ -816,7 +819,21 @@ mod favorite_tests {
     fn favorites_are_sorted_and_duplicates_are_removed() {
         let mut favorites = vec![SwitchProfile::Thock, SwitchProfile::Linear, SwitchProfile::Thock];
         toggle_profile_favorite(&mut favorites, SwitchProfile::Creamy);
-        assert_eq!(favorites, vec![SwitchProfile::Linear, SwitchProfile::Creamy, SwitchProfile::Thock]);
+        assert_eq!(
+            favorites,
+            vec![SwitchProfile::Linear, SwitchProfile::Creamy, SwitchProfile::Thock]
+        );
+    }
+
+    #[test]
+    fn older_settings_without_favorites_remain_compatible() {
+        let parsed = serde_json::from_str::<super::Settings>(
+            r#"{"profile":"Clicky","volume":20,"muted":false}"#,
+        );
+        assert!(parsed.is_ok());
+        if let Ok(settings) = parsed {
+            assert!(settings.favorites.is_empty());
+        }
     }
 }
 
@@ -859,6 +876,7 @@ h2 { font-size: 16px; margin: 0 0 6px; }
 .panel:hover { border-color: color-mix(in srgb, var(--theme-accent) 24%, var(--theme-border)); box-shadow: 0 20px 52px rgba(0,0,0,.22), 0 0 28px color-mix(in srgb, var(--theme-accent) 5%, transparent); }
  .profiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 22px; }
 .profile-card-wrap { position: relative; min-width: 0; }
+.empty-favorites { margin-top: 18px; padding: 16px; color: #929cab; background: #1d2430; border: 1px dashed #3a4555; border-radius: 9px; font-size: 12px; }
 .favorite-button { position: absolute; top: 10px; right: 10px; z-index: 1; width: 30px; height: 30px; display: grid; place-items: center; padding: 0; color: #929cab; background: #252d39; border: 1px solid #3a4555; border-radius: 7px; font-size: 17px; cursor: pointer; }
 .favorite-button.active { color: var(--theme-accent); border-color: var(--theme-accent); }
  .profile-card { width: 100%; text-align: left; position: relative; display: flex; flex-direction: column; gap: 9px; padding: 17px 48px 17px 17px; min-height: 118px; color: #e9edf4; background: #1d2430; border: 1px solid #303a49; border-radius: 9px; cursor: pointer; }
