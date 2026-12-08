@@ -35,6 +35,8 @@ Linux users need the GTK/WebKit runtime dependencies used by Dioxus Desktop. Tes
 
 - Sound-card previews play through the currently selected output device, without starting keyboard monitoring.
 - The Audio output panel can refresh the available device list after headphones, Bluetooth devices, or USB audio interfaces are connected or disconnected.
+- The Audio diagnostics panel shows engine state, selected output device availability, and the latest audio recovery or failure event; diagnostics remain local.
+- When automatic recovery exhausts its retry budget, the failure is shown with a retry action rather than silently switching output devices.
 - A saved output device that is no longer present remains visible as unavailable instead of silently changing the user's selection.
 - Monitoring starts only after an explicit Start action.
 - macOS Input Monitoring permission is requested only after the user chooses Start.
