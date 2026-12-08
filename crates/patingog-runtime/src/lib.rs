@@ -179,7 +179,7 @@ fn consume_events_until_with_recovery(
         }
         recover_if_needed(&mut output, &mut attempts, &mut retry_at)?;
         match receiver.recv_timeout(Duration::from_millis(25)) {
-            Ok(action) => output.trigger(action).context("failed to play keyboard action")?,
+            Ok(action) => trigger_or_recover(&mut output, action, &mut attempts, &mut retry_at)?,
             Err(error)
                 if error
                     .downcast_ref::<RecvTimeoutError>()
