@@ -46,6 +46,23 @@ enum SwitchProfile {
     Silent,
 }
 
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+struct SoundDesignSettings {
+    #[serde(default = "default_pitch")]
+    pitch_percent: u16,
+    #[serde(default)]
+    attack_ms: u16,
+    #[serde(default)]
+    decay_ms: u16,
+    #[serde(default = "default_sustain")]
+    sustain_percent: u8,
+    #[serde(default)]
+    release_ms: u16,
+}
+
+const fn default_pitch() -> u16 { 100 }
+const fn default_sustain() -> u8 { 100 }
+
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 struct Settings {
     profile: SwitchProfile,
@@ -55,6 +72,8 @@ struct Settings {
     output_device: Option<String>,
     #[serde(default)]
     favorites: Vec<SwitchProfile>,
+    #[serde(default)]
+    sound_design: SoundDesignSettings,
 }
 
 impl SwitchProfile {
@@ -113,6 +132,7 @@ impl Default for Settings {
             muted: false,
             output_device: None,
             favorites: Vec::new(),
+            sound_design: SoundDesignSettings::default(),
         }
     }
 }
@@ -602,6 +622,73 @@ fn App() -> Element {
                         }
                     }
                 }
+                div { class: "panel sound-designer",
+                    div { class: "panel-heading",
+                        div {
+                            h2 { "Sound designer" }
+                            p { "Shape the pitch and amplitude envelope for your selected sound." }
+                        }
+                        span { class: "designer-chip", "LOCAL PRESET" }
+                    }
+                    div { class: "designer-grid",
+                        div { class: "designer-control",
+                            label { "Pitch" }
+                            strong { "{current.sound_design.pitch_percent}%" }
+                            input { r#type: "range", min: "50", max: "200", step: "1",
+                                value: "{current.sound_design.pitch_percent}",
+                                oninput: move |event| if let Ok(value) = event.value().parse::<u16>() {
+                                    settings.write().sound_design.pitch_percent = value.clamp(50, 200);
+                                }
+                            }
+                            small { "50% – 200% · lower is deeper" }
+                        }
+                        div { class: "designer-control",
+                            label { "Attack" }
+                            strong { "{current.sound_design.attack_ms} ms" }
+                            input { r#type: "range", min: "0", max: "100", step: "1",
+                                value: "{current.sound_design.attack_ms}",
+                                oninput: move |event| if let Ok(value) = event.value().parse::<u16>() {
+                                    settings.write().sound_design.attack_ms = value.min(100);
+                                }
+                            }
+                            small { "0 – 100 ms · time to reach peak" }
+                        }
+                        div { class: "designer-control",
+                            label { "Decay" }
+                            strong { "{current.sound_design.decay_ms} ms" }
+                            input { r#type: "range", min: "0", max: "100", step: "1",
+                                value: "{current.sound_design.decay_ms}",
+                                oninput: move |event| if let Ok(value) = event.value().parse::<u16>() {
+                                    settings.write().sound_design.decay_ms = value.min(100);
+                                }
+                            }
+                            small { "0 – 100 ms · fall to sustain level" }
+                        }
+                        div { class: "designer-control",
+                            label { "Sustain" }
+                            strong { "{current.sound_design.sustain_percent}%" }
+                            input { r#type: "range", min: "0", max: "100", step: "1",
+                                value: "{current.sound_design.sustain_percent}",
+                                oninput: move |event| if let Ok(value) = event.value().parse::<u8>() {
+                                    settings.write().sound_design.sustain_percent = value.min(100);
+                                }
+                            }
+                            small { "0 – 100% · held amplitude" }
+                        }
+                        div { class: "designer-control",
+                            label { "Release" }
+                            strong { "{current.sound_design.release_ms} ms" }
+                            input { r#type: "range", min: "0", max: "100", step: "1",
+                                value: "{current.sound_design.release_ms}",
+                                oninput: move |event| if let Ok(value) = event.value().parse::<u16>() {
+                                    settings.write().sound_design.release_ms = value.min(100);
+                                }
+                            }
+                            small { "0 – 100 ms · fade-out duration" }
+                        }
+                    }
+                    p { class: "designer-note", "Changes are stored with local preferences when you select Save preferences. Designed playback integration is the next step." }
+                }
                 div { class: "panel",
                     div { class: "panel-heading",
                         div {
@@ -1083,6 +1170,15 @@ mod favorite_tests {
 
 const STYLE: &str = r#"
 * { box-sizing: border-box; }
+.designer-chip { color: var(--theme-accent); font-size: 9px; font-weight: 800; letter-spacing: 1px; border: 1px solid #596438; padding: 7px 9px; border-radius: 6px; white-space: nowrap; }
+.designer-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; margin-top: 22px; }
+.designer-control { display: grid; grid-template-columns: 1fr auto; gap: 8px 14px; align-items: center; padding: 15px; background: #1a212c; border: 1px solid #303a49; border-radius: 10px; }
+.designer-control label { color: #e7edf6; font-size: 12px; font-weight: 750; }
+.designer-control strong { color: var(--theme-accent); font-size: 13px; font-variant-numeric: tabular-nums; }
+.designer-control input { grid-column: 1 / -1; width: 100%; margin: 4px 0; accent-color: var(--theme-accent); }
+.designer-control small { grid-column: 1 / -1; color: #8993a3; font-size: 10px; }
+.designer-note { margin: 16px 0 0; color: #929cab; font-size: 11px; line-height: 1.5; }
+@media (max-width: 680px) { .designer-grid { grid-template-columns: 1fr; } }
 .diagnostic-state { color: var(--theme-accent); border: 1px solid color-mix(in srgb, var(--theme-accent) 40%, transparent); padding: 7px 10px; border-radius: 7px; font-size: 10px; font-weight: 800; letter-spacing: .8px; }
 .diagnostic-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 22px; }
 .diagnostic-item { min-width: 0; padding: 15px; background: #1a212c; border: 1px solid #303a49; border-radius: 9px; }
@@ -1312,6 +1408,7 @@ mod tests {
             muted: true,
             output_device: Some("Headphones".to_string()),
             favorites: Vec::new(),
+            sound_design: SoundDesignSettings::default(),
         };
         let encoded = serde_json::to_string(&settings)?;
         let decoded: Settings = serde_json::from_str(&encoded)?;
