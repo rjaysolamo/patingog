@@ -486,7 +486,10 @@ dependencies = [
 name = "patingog-sounds"
 version = "0.1.0"
 dependencies = [
+ "anyhow",
  "patingog-core",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
