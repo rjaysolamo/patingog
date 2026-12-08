@@ -194,7 +194,10 @@ fn consume_events_until_with_recovery(
             Err(error)
                 if error
                     .downcast_ref::<RecvTimeoutError>()
-                    .is_some_and(|kind| *kind == RecvTimeoutError::Disconnected) => return Ok(()),
+                    .is_some_and(|kind| *kind == RecvTimeoutError::Disconnected) =>
+            {
+                return Ok(());
+            }
             Err(error) => return Err(error).context("failed to receive keyboard action"),
         }
     }
@@ -228,7 +231,10 @@ fn consume_audio_events_with_commands(
             Err(error)
                 if error
                     .downcast_ref::<RecvTimeoutError>()
-                    .is_some_and(|kind| *kind == RecvTimeoutError::Disconnected) => return Ok(()),
+                    .is_some_and(|kind| *kind == RecvTimeoutError::Disconnected) =>
+            {
+                return Ok(());
+            }
             Err(error) => return Err(error).context("failed to receive keyboard action"),
         }
     }
