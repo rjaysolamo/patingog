@@ -1,6 +1,8 @@
 //! Connects privacy-safe keyboard actions to the audio output engine.
 
-use std::sync::mpsc::{Receiver, RecvError, RecvTimeoutError, TryRecvError};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, TryRecvError};
+#[cfg(test)]
+use std::sync::mpsc::RecvError;
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -234,6 +236,7 @@ fn consume_audio_events_with_commands(
     }
 }
 
+#[cfg(test)]
 fn consume_events(
     receiver: InputEventReceiver,
     mut trigger: impl FnMut(KeyAction) -> Result<()>,
@@ -247,6 +250,7 @@ fn consume_events(
     }
 }
 
+#[cfg(test)]
 fn consume_events_with_commands(
     receiver: InputEventReceiver,
     commands: Receiver<RuntimeCommand>,
@@ -278,6 +282,7 @@ fn consume_events_with_commands(
     }
 }
 
+#[cfg(test)]
 fn consume_events_until(
     receiver: InputEventReceiver,
     shutdown: Receiver<()>,
