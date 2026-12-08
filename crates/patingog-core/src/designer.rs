@@ -100,7 +100,7 @@ pub fn render_key_sound_with_design(
             sustain
         };
         let release = if release_samples > 0 && index >= release_start {
-            (output_len - index) as f32 / release_samples as f32
+            (output_len - 1 - index) as f32 / release_samples as f32
         } else {
             1.0
         };
