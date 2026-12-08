@@ -112,8 +112,7 @@ pub fn render_key_sound_with_design(
 }
 
 fn milliseconds_to_samples(milliseconds: u16, sample_rate: u32) -> usize {
-    usize::try_from(u64::from(milliseconds) * u64::from(sample_rate) / 1_000)
-        .unwrap_or(usize::MAX)
+    (u64::from(milliseconds) * u64::from(sample_rate) / 1_000) as usize
 }
 
 #[cfg(test)]
