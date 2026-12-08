@@ -73,8 +73,8 @@ impl CustomSoundPack {
             "sound-pack manifest exceeds the 16 KiB limit"
         );
 
-        let mut file = fs::File::open(path)
-            .with_context(|| format!("could not open {}", path.display()))?;
+        let mut file =
+            fs::File::open(path).with_context(|| format!("could not open {}", path.display()))?;
         let mut bytes = Vec::with_capacity(metadata.len() as usize);
         (&mut file)
             .take((MAX_MANIFEST_BYTES + 1) as u64)
@@ -91,8 +91,8 @@ impl CustomSoundPack {
     /// Writes a manifest to a new file and refuses to overwrite an existing path.
     pub fn write_new(&self, path: &Path) -> Result<()> {
         self.validate()?;
-        let json = serde_json::to_vec_pretty(self)
-            .context("could not serialize sound-pack manifest")?;
+        let json =
+            serde_json::to_vec_pretty(self).context("could not serialize sound-pack manifest")?;
         ensure!(
             json.len() <= MAX_MANIFEST_BYTES,
             "serialized sound-pack manifest exceeds the 16 KiB limit"
@@ -166,7 +166,9 @@ impl CustomSoundPack {
             "pack description must contain 1-160 bytes"
         );
         ensure!(
-            self.description.chars().all(|character| !character.is_control()),
+            self.description
+                .chars()
+                .all(|character| !character.is_control()),
             "pack description must not contain control characters"
         );
         self.audio_profile()?;
