@@ -183,7 +183,7 @@ fn consume_events_with_recovery(
         match receiver.recv_timeout(Duration::from_millis(25)) {
             Ok(action) => {
                 trigger_or_recover(&mut output, action, &mut attempts, &mut retry_at, None)?
-            },
+            }
             Err(error)
                 if error
                     .downcast_ref::<RecvTimeoutError>()
@@ -214,7 +214,9 @@ fn consume_events_until_with_recovery(
         }
         recover_if_needed(&mut output, &mut attempts, &mut retry_at, None)?;
         match receiver.recv_timeout(Duration::from_millis(25)) {
-            Ok(action) => trigger_or_recover(&mut output, action, &mut attempts, &mut retry_at, None)?,
+            Ok(action) => {
+                trigger_or_recover(&mut output, action, &mut attempts, &mut retry_at, None)?
+            }
             Err(error)
                 if error
                     .downcast_ref::<RecvTimeoutError>()
