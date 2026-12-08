@@ -66,10 +66,7 @@ pub fn render_key_sound_with_design(
     ensure!(!source_samples.is_empty(), "source audio buffer is empty");
 
     let pitch = usize::from(design.pitch_percent);
-    let output_len = source_samples
-        .len()
-        .saturating_mul(100)
-        .div_ceil(pitch);
+    let output_len = source_samples.len().saturating_mul(100).div_ceil(pitch);
     let attack_samples = milliseconds_to_samples(design.attack_ms, sample_rate);
     let decay_samples = milliseconds_to_samples(design.decay_ms, sample_rate);
     let release_samples = milliseconds_to_samples(design.release_ms, sample_rate);
