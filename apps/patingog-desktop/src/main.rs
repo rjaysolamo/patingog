@@ -812,8 +812,9 @@ fn import_custom_pack(
 ) {
     let result = (|| -> Result<CustomSoundPack> {
         ensure!(!source.trim().is_empty(), "choose a manifest file path first");
-        CustomSoundPackStore::open(custom_packs_directory()?)?
-            .import_from(Path::new(&source))
+        let source_path = Path::new(&source);
+        ensure!(source_path.is_absolute(), "manifest source path must be absolute");
+        CustomSoundPackStore::open(custom_packs_directory()?)?.import_from(source_path)
     })();
 
     match result {
@@ -834,8 +835,13 @@ fn export_custom_pack(id: String, destination: String, mut status: Signal<String
             !destination.trim().is_empty(),
             "choose an export destination path first"
         );
+        let destination_path = Path::new(&destination);
+        ensure!(
+            destination_path.is_absolute(),
+            "export destination path must be absolute"
+        );
         CustomSoundPackStore::open(custom_packs_directory()?)?
-            .export_to(&id, Path::new(&destination))
+            .export_to(&id, destination_path)
     })();
 
     match result {
