@@ -30,7 +30,7 @@ impl CustomSoundPackStore {
     /// Imports a validated manifest without replacing an existing pack ID.
     pub fn import_from(&self, source: &Path) -> Result<CustomSoundPack> {
         let pack = CustomSoundPack::read(source)?;
-        pack.write_new(&self.pack_path(pack.id()))?;
+        pack.write_new(&self.pack_path(pack.id())?)?;
         Ok(pack)
     }
 
