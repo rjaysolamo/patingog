@@ -10,7 +10,7 @@ PATINGOG is a free, open-source, Rust-powered mechanical keyboard sound engine f
 
 ## Current implementation
 
-- Pure Rust sound synthesis in patingog-core.
+- Pure Rust sound synthesis in patingog-core, with an opt-in sound-design API for bounded pitch and ADSR envelope controls.
 - Eighteen selectable synthesized sound packs: Linear, Brown Switch, Blue Switch, Creamy, Thock, Typewriter, Tak-Ta-Tak, Marble, Rain, Pop, Foam, Ceramic, Resonant, Crisp, Bubble, Arcade, Spacebar, and Silent.
 - A reusable `patingog-sounds` catalog crate shared by application frontends.
 - Sound previews that do not require keyboard monitoring; selected profiles can be changed live during an active session.
@@ -97,6 +97,7 @@ PATINGOG must never capture or reconstruct typed text. Input adapters emit only 
 
 - [Architecture](docs/architecture.md)
 - [Custom sound-pack manifests](docs/sound-packs.md)
+- [Sound designer](docs/sound-designer.md)
 - [Development setup](docs/development.md)
 - [Input manager usage](platforms/input-manager/README.md)
 - [CI/CD and releases](docs/ci-cd.md)
