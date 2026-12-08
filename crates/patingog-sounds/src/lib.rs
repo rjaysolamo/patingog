@@ -1,8 +1,10 @@
 //! Reusable catalog of built-in and user-defined PATINGOG sound packs.
 
 mod custom;
+mod store;
 
 pub use custom::{CustomSoundPack, MANIFEST_VERSION, MAX_MANIFEST_BYTES};
+pub use store::CustomSoundPackStore;
 
 use patingog_core::SwitchProfile;
 

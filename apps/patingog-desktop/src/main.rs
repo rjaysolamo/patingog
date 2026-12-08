@@ -1,5 +1,5 @@
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread;
@@ -16,7 +16,7 @@ use patingog_audio::{DEFAULT_VOLUME, MAX_VOLUME, output_devices};
 use patingog_core::SwitchProfile as AudioProfile;
 use patingog_input_manager::PlatformInput;
 use patingog_runtime::{AudioEventLoop, RuntimeCommand};
-use patingog_sounds::SoundPack;
+use patingog_sounds::{CustomSoundPack, CustomSoundPackStore, SoundPack};
 use serde::{Deserialize, Serialize};
 
 fn main() {
@@ -299,6 +299,9 @@ fn App() -> Element {
     let mut is_running = use_signal(|| false);
     let mut selection_motion = use_signal(|| 1.0_f64);
     let mut favorites_only = use_signal(|| false);
+    let mut custom_packs = use_signal(Vec::<CustomSoundPack>::new);
+    let mut import_manifest_path = use_signal(String::new);
+    let mut export_manifest_path = use_signal(String::new);
     let mut selection_transition = use_signal(|| None::<(StyleTransition<f64>, Instant)>);
     let tray = use_hook(|| {
         create_tray_menu()
@@ -349,6 +352,11 @@ fn App() -> Element {
         Err(error) => status.set(format!("Settings could not be loaded: {error:#}")),
     });
 
+    use_effect(move || match load_custom_packs() {
+        Ok(packs) => custom_packs.set(packs),
+        Err(error) => status.set(format!("Custom sound packs could not be loaded: {error:#}")),
+    });
+
     use_future(move || async move {
         loop {
             let frame_delay = if selection_transition.read().is_some() {
@@ -393,6 +401,7 @@ fn App() -> Element {
     });
 
     let current = settings.read().clone();
+    let packs = custom_packs.read().clone();
     let devices = available_devices.read().clone();
     let selected_device_missing = current
         .output_device
@@ -588,6 +597,59 @@ fn App() -> Element {
                 div { class: "panel",
                     div { class: "panel-heading",
                         div {
+                            h2 { "Custom sound packs" }
+                            p { "Import, preview, export, and remove local synthesis presets." }
+                        }
+                        span { class: "diagnostic-state", "{packs.len()} INSTALLED" }
+                    }
+                    div { class: "pack-import-row",
+                        input {
+                            r#type: "text",
+                            class: "pack-path-input",
+                            placeholder: "Absolute path to a .json manifest",
+                            value: "{import_manifest_path}",
+                            oninput: move |event| import_manifest_path.set(event.value()),
+                        }
+                        button {
+                            class: "device-refresh-button",
+                            onclick: move |_| import_custom_pack(import_manifest_path.read().clone(), custom_packs, status),
+                            "Import manifest"
+                        }
+                    }
+                    p { class: "pack-help", "Manifests are validated before import. Existing pack IDs are never overwritten. Use an absolute file path." }
+                    if packs.is_empty() {
+                        div { class: "empty-favorites", "No custom packs installed. Import a version 1 JSON manifest to get started." }
+                    } else {
+                        div { class: "custom-pack-list",
+                            for pack in packs {
+                                CustomPackCard {
+                                    pack: pack,
+                                    onselect: move |profile| {
+                                        select_profile(profile, settings, command_sender, status, selection_transition, selection_motion);
+                                    },
+                                    onexport: move |id| {
+                                        export_custom_pack(id, export_manifest_path.read().clone(), status);
+                                    },
+                                    onremove: move |id| {
+                                        remove_custom_pack(id, custom_packs, status);
+                                    },
+                                }
+                            }
+                        }
+                    }
+                    div { class: "pack-export-row",
+                        input {
+                            r#type: "text",
+                            class: "pack-path-input",
+                            placeholder: "Absolute destination path for export",
+                            value: "{export_manifest_path}",
+                            oninput: move |event| export_manifest_path.set(event.value()),
+                        }
+                    }
+                }
+                div { class: "panel",
+                    div { class: "panel-heading",
+                        div {
                             h2 { "Audio output" }
                             p { "Choose where PATINGOG plays keyboard sounds." }
                         }
@@ -727,6 +789,166 @@ fn App() -> Element {
                         "Save preferences"
                     }
                     span { class: "creator-credit", "Created by: Rjay Solamo" }
+                }
+            }
+        }
+    }
+}
+
+fn custom_packs_directory() -> Result<PathBuf> {
+    let directories = ProjectDirs::from("org", "Patingog", "Patingog")
+        .context("could not determine the PATINGOG configuration directory")?;
+    Ok(directories.config_dir().join("sound-packs"))
+}
+
+fn load_custom_packs() -> Result<Vec<CustomSoundPack>> {
+    CustomSoundPackStore::open(custom_packs_directory()?)?.list()
+}
+
+fn import_custom_pack(
+    source: String,
+    mut packs: Signal<Vec<CustomSoundPack>>,
+    mut status: Signal<String>,
+) {
+    let result = (|| -> Result<CustomSoundPack> {
+        ensure!(
+            !source.trim().is_empty(),
+            "choose a manifest file path first"
+        );
+        let source_path = Path::new(&source);
+        ensure!(
+            source_path.is_absolute(),
+            "manifest source path must be absolute"
+        );
+        CustomSoundPackStore::open(custom_packs_directory()?)?.import_from(source_path)
+    })();
+
+    match result {
+        Ok(pack) => match load_custom_packs() {
+            Ok(updated) => {
+                packs.set(updated);
+                status.set(format!("Imported custom sound pack: {}.", pack.name()));
+            }
+            Err(error) => status.set(format!(
+                "Pack imported but the library could not refresh: {error:#}"
+            )),
+        },
+        Err(error) => status.set(format!("Could not import custom sound pack: {error:#}")),
+    }
+}
+
+fn export_custom_pack(id: String, destination: String, mut status: Signal<String>) {
+    let result = (|| -> Result<()> {
+        ensure!(
+            !destination.trim().is_empty(),
+            "choose an export destination path first"
+        );
+        let destination_path = Path::new(&destination);
+        ensure!(
+            destination_path.is_absolute(),
+            "export destination path must be absolute"
+        );
+        CustomSoundPackStore::open(custom_packs_directory()?)?.export_to(&id, destination_path)
+    })();
+
+    match result {
+        Ok(()) => status.set(format!("Exported custom sound pack: {id}.")),
+        Err(error) => status.set(format!("Could not export custom sound pack: {error:#}")),
+    }
+}
+
+fn remove_custom_pack(
+    id: String,
+    mut packs: Signal<Vec<CustomSoundPack>>,
+    mut status: Signal<String>,
+) {
+    let result = custom_packs_directory()
+        .and_then(CustomSoundPackStore::open)
+        .and_then(|store| store.remove(&id));
+
+    match result {
+        Ok(()) => match load_custom_packs() {
+            Ok(updated) => {
+                packs.set(updated);
+                status.set(format!("Removed custom sound pack: {id}."));
+            }
+            Err(error) => status.set(format!(
+                "Pack removed but the library could not refresh: {error:#}"
+            )),
+        },
+        Err(error) => status.set(format!("Could not remove custom sound pack: {error:#}")),
+    }
+}
+
+fn switch_profile_from_audio(profile: AudioProfile) -> SwitchProfile {
+    match profile {
+        AudioProfile::Linear => SwitchProfile::Linear,
+        AudioProfile::Tactile => SwitchProfile::Tactile,
+        AudioProfile::Clicky => SwitchProfile::Clicky,
+        AudioProfile::Creamy => SwitchProfile::Creamy,
+        AudioProfile::Thock => SwitchProfile::Thock,
+        AudioProfile::Typewriter => SwitchProfile::Typewriter,
+        AudioProfile::TakTaTak => SwitchProfile::TakTaTak,
+        AudioProfile::Marble => SwitchProfile::Marble,
+        AudioProfile::Rain => SwitchProfile::Rain,
+        AudioProfile::Pop => SwitchProfile::Pop,
+        AudioProfile::Foam => SwitchProfile::Foam,
+        AudioProfile::Ceramic => SwitchProfile::Ceramic,
+        AudioProfile::Resonant => SwitchProfile::Resonant,
+        AudioProfile::Crisp => SwitchProfile::Crisp,
+        AudioProfile::Bubble => SwitchProfile::Bubble,
+        AudioProfile::Arcade => SwitchProfile::Arcade,
+        AudioProfile::Spacebar => SwitchProfile::Spacebar,
+        AudioProfile::Silent => SwitchProfile::Silent,
+    }
+}
+
+#[component]
+fn CustomPackCard(
+    pack: CustomSoundPack,
+    onselect: EventHandler<SwitchProfile>,
+    onexport: EventHandler<String>,
+    onremove: EventHandler<String>,
+) -> Element {
+    let id = pack.id().to_string();
+    let profile = pack.audio_profile().ok().map(switch_profile_from_audio);
+    let profile_label = pack
+        .audio_profile()
+        .map(|profile| profile.as_str())
+        .unwrap_or("unsupported");
+    rsx! {
+        div { class: "custom-pack-item",
+            div { class: "custom-pack-copy",
+                strong { "{pack.name()}" }
+                small { "{pack.description()}" }
+                span { class: "pack-profile-label", "PROFILE · {profile_label}" }
+            }
+            div { class: "custom-pack-actions",
+                button {
+                    class: "pack-action-button",
+                    disabled: profile.is_none(),
+                    onclick: move |_| {
+                        if let Some(profile) = profile {
+                            onselect.call(profile);
+                        }
+                    },
+                    "Use & preview"
+                }
+                button {
+                    class: "pack-action-button",
+                    onclick: {
+                        let id = id.clone();
+                        move |_| onexport.call(id.clone())
+                    },
+                    "Export"
+                }
+                button {
+                    class: "pack-action-button danger",
+                    onclick: {
+                        let id = id.clone();
+                        move |_| onremove.call(id.clone())
+                    },
+                    "Remove"
                 }
             }
         }
@@ -904,6 +1126,22 @@ input[type=range] { width: 100%; margin-top: 28px; accent-color: var(--theme-acc
 .range-labels { display: flex; justify-content: space-between; color: #8993a3; font-size: 10px; }
 .device-refresh-button { padding: 8px 11px; color: var(--theme-accent); background: transparent; border: 1px solid #596438; border-radius: 7px; font: inherit; font-size: 10px; font-weight: 750; cursor: pointer; white-space: nowrap; transition: background 180ms ease, border-color 180ms ease; } .device-refresh-button:hover { background: color-mix(in srgb, var(--theme-accent) 10%, transparent); border-color: var(--theme-accent); }
 .device-select { width: 100%; margin-top: 18px; padding: 12px 14px; color: #edf0f5; background: #1d2430; border: 1px solid #303a49; border-radius: 9px; font: inherit; font-size: 12px; }
+.pack-import-row, .pack-export-row { display: flex; gap: 10px; margin-top: 18px; }
+.pack-path-input { flex: 1; min-width: 0; padding: 11px 13px; color: #edf0f5; background: #1d2430; border: 1px solid #303a49; border-radius: 8px; font: inherit; font-size: 11px; }
+.pack-help { margin: 10px 0 0; color: #929cab; font-size: 10px; line-height: 1.5; }
+.custom-pack-list { display: grid; gap: 10px; margin-top: 18px; }
+.custom-pack-item { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 15px; background: #1a212c; border: 1px solid #303a49; border-radius: 10px; }
+.custom-pack-copy { display: flex; min-width: 0; flex-direction: column; gap: 5px; }
+.custom-pack-copy strong { font-size: 12px; }
+.custom-pack-copy small { color: #929cab; font-size: 10px; line-height: 1.4; }
+.pack-profile-label { color: var(--theme-accent); font-size: 9px; letter-spacing: .8px; }
+.custom-pack-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 7px; }
+.pack-action-button { padding: 8px 10px; color: #dce4ef; background: #252d39; border: 1px solid #3a4555; border-radius: 7px; font: inherit; font-size: 10px; cursor: pointer; }
+.pack-action-button:hover:not(:disabled) { border-color: var(--theme-accent); }
+.pack-action-button:disabled { opacity: .45; cursor: not-allowed; }
+.pack-action-button.danger { color: #e7aaaa; }
+@media (max-width: 680px) { .pack-import-row, .custom-pack-item { align-items: stretch; flex-direction: column; } .custom-pack-actions { justify-content: flex-start; } }
+
 .toggle-row { display: flex; align-items: center; gap: 12px; margin-top: 25px; padding-top: 20px; border-top: 1px solid #2b323e; cursor: pointer; }
 .toggle-row input { accent-color: var(--theme-accent); width: 16px; height: 16px; }
 .toggle-copy { display: flex; flex-direction: column; gap: 4px; }
