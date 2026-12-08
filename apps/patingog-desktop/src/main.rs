@@ -800,7 +800,7 @@ fn SoundCard(
             }
             button {
                 class: if favorited { "favorite-button active" } else { "favorite-button" },
-                aria-label: if favorited { "Remove from favorites" } else { "Add to favorites" },
+                title: if favorited { "Remove from favorites" } else { "Add to favorites" },
                 onclick: move |event| onfavorite.call(event),
                 if favorited { "★" } else { "☆" }
             }
