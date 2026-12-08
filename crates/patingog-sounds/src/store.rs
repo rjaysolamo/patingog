@@ -46,7 +46,10 @@ impl CustomSoundPackStore {
                 .file_type()
                 .with_context(|| format!("could not inspect {}", entry.path().display()))?;
             if !file_type.is_file()
-                || entry.path().extension().and_then(|extension| extension.to_str())
+                || entry
+                    .path()
+                    .extension()
+                    .and_then(|extension| extension.to_str())
                     != Some("json")
             {
                 continue;
@@ -79,15 +82,20 @@ impl CustomSoundPackStore {
             "custom sound-pack entry must be a regular file"
         );
         let pack = CustomSoundPack::read(&path)?;
-        ensure!(pack.id() == id, "custom sound-pack ID does not match its filename");
-        fs::remove_file(&path)
-            .with_context(|| format!("could not remove {}", path.display()))
+        ensure!(
+            pack.id() == id,
+            "custom sound-pack ID does not match its filename"
+        );
+        fs::remove_file(&path).with_context(|| format!("could not remove {}", path.display()))
     }
 
     fn read_pack(&self, id: &str) -> Result<CustomSoundPack> {
         let path = self.pack_path(id)?;
         let pack = CustomSoundPack::read(&path)?;
-        ensure!(pack.id() == id, "custom sound-pack ID does not match its filename");
+        ensure!(
+            pack.id() == id,
+            "custom sound-pack ID does not match its filename"
+        );
         Ok(pack)
     }
 
@@ -177,7 +185,11 @@ mod tests {
     fn invalid_ids_cannot_escape_the_storage_directory() -> anyhow::Result<()> {
         let root = temporary_directory();
         let store = CustomSoundPackStore::open(&root)?;
-        assert!(store.export_to("../outside", &root.join("export.json")).is_err());
+        assert!(
+            store
+                .export_to("../outside", &root.join("export.json"))
+                .is_err()
+        );
         assert!(store.remove("../outside").is_err());
         fs::remove_dir(root)?;
         Ok(())
