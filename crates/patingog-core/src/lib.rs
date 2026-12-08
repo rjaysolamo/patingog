@@ -1,5 +1,9 @@
 //! Platform-independent mechanical keyboard sound synthesis.
 
+mod designer;
+
+pub use designer::{SoundDesign, render_key_sound_with_design};
+
 use std::str::FromStr;
 
 use anyhow::{Result, bail, ensure};
