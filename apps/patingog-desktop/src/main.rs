@@ -342,6 +342,12 @@ fn App() -> Element {
     });
 
     let current = settings.read().clone();
+    let devices = available_devices.read().clone();
+    let selected_device_missing = current
+        .output_device
+        .as_ref()
+        .is_some_and(|selected| !devices.contains(selected));
+    let selected_output_device = current.output_device.clone();
     let theme = Theme::dark();
     let theme_css = format!(
         ":root {{ --theme-bg: rgba({:.0}, {:.0}, {:.0}, {:.2}); --theme-surface: rgba({:.0}, {:.0}, {:.0}, {:.2}); --theme-text: rgba({:.0}, {:.0}, {:.0}, {:.2}); --theme-muted: rgba({:.0}, {:.0}, {:.0}, {:.2}); --theme-border: rgba({:.0}, {:.0}, {:.0}, {:.2}); --theme-accent: rgba({:.0}, {:.0}, {:.0}, {:.2}); }}",
@@ -486,6 +492,24 @@ fn App() -> Element {
                             h2 { "Audio output" }
                             p { "Choose where PATINGOG plays keyboard sounds." }
                         }
+                        button {
+                            class: "device-refresh-button",
+                            onclick: move |_| match output_devices() {
+                                Ok(devices) => {
+                                    let missing = selected_output_device
+                                        .as_ref()
+                                        .is_some_and(|selected| !devices.contains(selected));
+                                    available_devices.set(devices);
+                                    status.set(if missing {
+                                        "Selected audio device is unavailable. Reconnect it or choose System default, then save preferences and restart sounds.".to_string()
+                                    } else {
+                                        "Audio devices refreshed.".to_string()
+                                    });
+                                }
+                                Err(error) => status.set(format!("Audio devices could not be refreshed: {error:#}")),
+                            },
+                            "Refresh devices"
+                        }
                     }
                     select {
                         class: "device-select",
@@ -496,7 +520,12 @@ fn App() -> Element {
                             status.set("Audio output selection updated. Save preferences and restart sounds to apply it.".to_string());
                         },
                         option { value: "", "System default" }
-                        for device in available_devices.read().clone() {
+                        if selected_device_missing {
+                            if let Some(device) = current.output_device.as_ref() {
+                                option { value: "{device}", disabled: true, "Unavailable: {device}" }
+                            }
+                        }
+                        for device in devices {
                             option { value: "{device}", "{device}" }
                         }
                     }
@@ -654,6 +683,7 @@ h2 { font-size: 16px; margin: 0 0 6px; }
 .volume-value { color: var(--theme-accent); font-size: 20px; }
 input[type=range] { width: 100%; margin-top: 28px; accent-color: var(--theme-accent); }
 .range-labels { display: flex; justify-content: space-between; color: #8993a3; font-size: 10px; }
+.device-refresh-button { padding: 8px 11px; color: var(--theme-accent); background: transparent; border: 1px solid #596438; border-radius: 7px; font: inherit; font-size: 10px; font-weight: 750; cursor: pointer; white-space: nowrap; transition: background 180ms ease, border-color 180ms ease; } .device-refresh-button:hover { background: color-mix(in srgb, var(--theme-accent) 10%, transparent); border-color: var(--theme-accent); }
 .device-select { width: 100%; margin-top: 18px; padding: 12px 14px; color: #edf0f5; background: #1d2430; border: 1px solid #303a49; border-radius: 9px; font: inherit; font-size: 12px; }
 .toggle-row { display: flex; align-items: center; gap: 12px; margin-top: 25px; padding-top: 20px; border-top: 1px solid #2b323e; cursor: pointer; }
 .toggle-row input { accent-color: var(--theme-accent); width: 16px; height: 16px; }
