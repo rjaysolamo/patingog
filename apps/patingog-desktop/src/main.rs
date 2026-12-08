@@ -811,9 +811,15 @@ fn import_custom_pack(
     mut status: Signal<String>,
 ) {
     let result = (|| -> Result<CustomSoundPack> {
-        ensure!(!source.trim().is_empty(), "choose a manifest file path first");
+        ensure!(
+            !source.trim().is_empty(),
+            "choose a manifest file path first"
+        );
         let source_path = Path::new(&source);
-        ensure!(source_path.is_absolute(), "manifest source path must be absolute");
+        ensure!(
+            source_path.is_absolute(),
+            "manifest source path must be absolute"
+        );
         CustomSoundPackStore::open(custom_packs_directory()?)?.import_from(source_path)
     })();
 
@@ -823,7 +829,9 @@ fn import_custom_pack(
                 packs.set(updated);
                 status.set(format!("Imported custom sound pack: {}.", pack.name()));
             }
-            Err(error) => status.set(format!("Pack imported but the library could not refresh: {error:#}")),
+            Err(error) => status.set(format!(
+                "Pack imported but the library could not refresh: {error:#}"
+            )),
         },
         Err(error) => status.set(format!("Could not import custom sound pack: {error:#}")),
     }
@@ -840,8 +848,7 @@ fn export_custom_pack(id: String, destination: String, mut status: Signal<String
             destination_path.is_absolute(),
             "export destination path must be absolute"
         );
-        CustomSoundPackStore::open(custom_packs_directory()?)?
-            .export_to(&id, destination_path)
+        CustomSoundPackStore::open(custom_packs_directory()?)?.export_to(&id, destination_path)
     })();
 
     match result {
@@ -855,8 +862,8 @@ fn remove_custom_pack(
     mut packs: Signal<Vec<CustomSoundPack>>,
     mut status: Signal<String>,
 ) {
-    let result = CustomSoundPackStore::open(custom_packs_directory()?)
-        .and_then(|store| store.remove(&id));
+    let result =
+        CustomSoundPackStore::open(custom_packs_directory()?).and_then(|store| store.remove(&id));
 
     match result {
         Ok(()) => match load_custom_packs() {
@@ -864,7 +871,9 @@ fn remove_custom_pack(
                 packs.set(updated);
                 status.set(format!("Removed custom sound pack: {id}."));
             }
-            Err(error) => status.set(format!("Pack removed but the library could not refresh: {error:#}")),
+            Err(error) => status.set(format!(
+                "Pack removed but the library could not refresh: {error:#}"
+            )),
         },
         Err(error) => status.set(format!("Could not remove custom sound pack: {error:#}")),
     }
