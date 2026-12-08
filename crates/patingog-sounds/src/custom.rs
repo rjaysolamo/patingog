@@ -58,7 +58,7 @@ impl CustomSoundPack {
         let mut file = fs::File::open(path)
             .with_context(|| format!("could not open {}", path.display()))?;
         let mut bytes = Vec::with_capacity(metadata.len() as usize);
-        file.by_ref()
+        (&mut file)
             .take((MAX_MANIFEST_BYTES + 1) as u64)
             .read_to_end(&mut bytes)
             .with_context(|| format!("could not read {}", path.display()))?;
