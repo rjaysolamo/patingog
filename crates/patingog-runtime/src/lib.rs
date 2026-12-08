@@ -122,6 +122,26 @@ fn recover_if_needed(
     Ok(())
 }
 
+fn trigger_or_recover(
+    output: &mut AudioOutput,
+    action: KeyAction,
+    attempts: &mut u8,
+    retry_at: &mut Option<Instant>,
+) -> Result<()> {
+    recover_if_needed(output, attempts, retry_at)?;
+    if output.needs_recovery() {
+        return Ok(());
+    }
+    match output.trigger(action) {
+        Ok(()) => Ok(()),
+        Err(error) if output.needs_recovery() => {
+            recover_if_needed(output, attempts, retry_at)?;
+            Ok(())
+        }
+        Err(error) => Err(error).context("failed to play keyboard action"),
+    }
+}
+
 fn consume_events_with_recovery(
     receiver: InputEventReceiver,
     mut output: AudioOutput,
@@ -131,7 +151,7 @@ fn consume_events_with_recovery(
     loop {
         recover_if_needed(&mut output, &mut attempts, &mut retry_at)?;
         match receiver.recv_timeout(Duration::from_millis(25)) {
-            Ok(action) => output.trigger(action).context("failed to play keyboard action")?,
+            Ok(action) => trigger_or_recover(&mut output, action, &mut attempts, &mut retry_at)?,
             Err(error)
                 if error
                     .downcast_ref::<RecvTimeoutError>()
@@ -186,7 +206,7 @@ fn consume_audio_events_with_commands(
             Ok(RuntimeCommand::SetVolume(volume)) => output.set_volume(volume)?,
             Ok(RuntimeCommand::SetMuted(muted)) => output.set_muted(muted),
             Ok(RuntimeCommand::SetProfile(profile)) => output.set_profile(profile),
-            Ok(RuntimeCommand::TestSound) => output.trigger(KeyAction::Press)?,
+            Ok(RuntimeCommand::TestSound) => trigger_or_recover(&mut output, KeyAction::Press, &mut attempts, &mut retry_at)?,
             Err(TryRecvError::Empty) => {}
         }
         recover_if_needed(&mut output, &mut attempts, &mut retry_at)?;
@@ -281,13 +301,24 @@ fn consume_events_until(
 #[cfg(test)]
 mod tests {
     use super::{
-        RuntimeCommand, consume_events, consume_events_until, consume_events_with_commands,
+        MAX_RECOVERY_ATTEMPTS, RuntimeCommand, consume_events, consume_events_until,
+        consume_events_with_commands, recovery_delay,
     };
     use anyhow::{Context, Result, bail};
     use patingog_core::KeyAction;
     use patingog_input::event_channel;
     use std::sync::mpsc;
     use std::time::Duration;
+
+    #[test]
+    fn recovery_backoff_is_bounded_and_attempt_count_is_limited() {
+        assert_eq!(recovery_delay(1), Duration::from_millis(100));
+        assert_eq!(recovery_delay(2), Duration::from_millis(200));
+        assert_eq!(recovery_delay(3), Duration::from_millis(400));
+        assert_eq!(recovery_delay(4), Duration::from_millis(800));
+        assert_eq!(recovery_delay(MAX_RECOVERY_ATTEMPTS), Duration::from_millis(800));
+        assert_eq!(MAX_RECOVERY_ATTEMPTS, 5);
+    }
 
     #[test]
     fn forwards_press_and_release_until_channel_closes() -> Result<()> {
