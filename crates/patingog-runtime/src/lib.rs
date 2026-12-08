@@ -133,7 +133,10 @@ fn recover_if_needed(
             *attempts += 1;
             if let Some(status) = status {
                 let _ = status.send((
-                    format!("Recovering audio output (attempt {}/{MAX_RECOVERY_ATTEMPTS})...", *attempts),
+                    format!(
+                        "Recovering audio output (attempt {}/{MAX_RECOVERY_ATTEMPTS})...",
+                        *attempts
+                    ),
                     true,
                 ));
             }
@@ -178,7 +181,9 @@ fn consume_events_with_recovery(
     loop {
         recover_if_needed(&mut output, &mut attempts, &mut retry_at, None)?;
         match receiver.recv_timeout(Duration::from_millis(25)) {
-            Ok(action) => trigger_or_recover(&mut output, action, &mut attempts, &mut retry_at, None)?,
+            Ok(action) => {
+                trigger_or_recover(&mut output, action, &mut attempts, &mut retry_at, None)?
+            },
             Err(error)
                 if error
                     .downcast_ref::<RecvTimeoutError>()
@@ -240,15 +245,13 @@ fn consume_audio_events_with_commands(
             Ok(RuntimeCommand::SetVolume(volume)) => output.set_volume(volume)?,
             Ok(RuntimeCommand::SetMuted(muted)) => output.set_muted(muted),
             Ok(RuntimeCommand::SetProfile(profile)) => output.set_profile(profile),
-            Ok(RuntimeCommand::TestSound) => {
-                trigger_or_recover(
-                    &mut output,
-                    KeyAction::Press,
-                    &mut attempts,
-                    &mut retry_at,
-                    status.as_ref(),
-                )?
-            }
+            Ok(RuntimeCommand::TestSound) => trigger_or_recover(
+                &mut output,
+                KeyAction::Press,
+                &mut attempts,
+                &mut retry_at,
+                status.as_ref(),
+            )?,
             Err(TryRecvError::Empty) => {}
         }
         recover_if_needed(&mut output, &mut attempts, &mut retry_at, status.as_ref())?;
