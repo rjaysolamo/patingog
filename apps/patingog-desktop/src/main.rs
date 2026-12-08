@@ -445,9 +445,17 @@ fn App() -> Element {
         style { "{theme_css}{STYLE}" }
         div { class: "app-shell",
             section { class: "sidebar",
-                div { class: "brand-mark", "P" }
-                div { class: "brand-name", "PATINGOG" }
-                p { class: "sidebar-caption", "MECHANICAL SOUND ENGINE" }
+                div { class: "brand-lockup",
+                    img {
+                        class: "brand-logo",
+                        src: "https://github.com/user-attachments/assets/43ef332a-b771-4d7d-aa89-74a991b9f763",
+                        alt: "PATINGOG logo",
+                    }
+                    div { class: "brand-copy",
+                        div { class: "brand-name", "PATINGOG" }
+                        p { class: "sidebar-caption", "MECHANICAL SOUND ENGINE" }
+                    }
+                }
                 div { class: "sidebar-footer",
                     span { class: "status-dot" }
                     "Local preferences"
@@ -1097,9 +1105,12 @@ button { -webkit-tap-highlight-color: transparent; }
 button:focus-visible, input:focus-visible { outline: 2px solid var(--theme-accent); outline-offset: 3px; }
 .app-shell { min-height: 100vh; display: grid; grid-template-columns: 220px 1fr; }
 .sidebar { background: #151a22; border-right: 1px solid #282f3a; padding: 30px 22px; display: flex; flex-direction: column; }
-.brand-mark { width: 42px; height: 42px; display: grid; place-items: center; background: var(--theme-accent); color: #151a22; border-radius: 12px; font-size: 23px; font-weight: 900; }
-.brand-name { margin-top: 15px; font-weight: 800; letter-spacing: 2px; }
+.brand-lockup { display: flex; align-items: center; gap: 12px; min-width: 0; margin-bottom: 28px; }
+.brand-logo { display: block; width: 48px; height: 48px; flex: 0 0 48px; object-fit: contain; }
+.brand-copy { min-width: 0; }
+.brand-name { font-weight: 800; letter-spacing: 2px; line-height: 1.2; }
 .sidebar-caption, .eyebrow { color: #8993a3; font-size: 10px; letter-spacing: 1.7px; font-weight: 700; }
+.sidebar-caption { margin: 5px 0 0; line-height: 1.4; }
 .sidebar-footer { margin-top: auto; color: #aab3c0; font-size: 12px; display: flex; align-items: center; gap: 9px; }
 .status-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--theme-accent); }
 .content { max-width: 900px; width: 100%; padding: 46px 48px; margin: 0 auto; }
