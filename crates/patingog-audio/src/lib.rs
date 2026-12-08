@@ -85,6 +85,7 @@ pub struct AudioOutput {
     _stream: Stream,
     voices: Arc<VoiceBank>,
     stream_error: Arc<AtomicBool>,
+    selected_device: Option<String>,
 }
 
 impl AudioOutput {
@@ -152,6 +153,7 @@ impl AudioOutput {
             _stream: stream,
             voices,
             stream_error,
+            selected_device: device_name.map(str::to_owned),
         })
     }
 
@@ -177,6 +179,29 @@ impl AudioOutput {
     /// Enables or disables audio output without stopping keyboard monitoring.
     pub fn set_muted(&self, muted: bool) {
         self.voices.muted.store(muted, Ordering::Release);
+    }
+
+    /// Returns whether CPAL has reported a failure for the active stream.
+    pub fn needs_recovery(&self) -> bool {
+        self.stream_error.load(Ordering::Acquire)
+    }
+
+    /// Recreates the stream for the same selected device without changing controls.
+    ///
+    /// A named device is never replaced with the system default when unavailable.
+    pub fn recover(&mut self) -> Result<()> {
+        let profile_index = self.voices.active_profile.load(Ordering::Acquire);
+        let profile = *SwitchProfile::ALL
+            .get(profile_index)
+            .context("active audio profile is invalid")?;
+        let volume = self.voices.volume.load(Ordering::Acquire) as u8;
+        let muted = self.voices.muted.load(Ordering::Acquire);
+        let replacement = Self::new_for_device(profile, self.selected_device.as_deref())
+            .context("could not recreate the selected audio output")?;
+        replacement.set_volume(volume)?;
+        replacement.set_muted(muted);
+        *self = replacement;
+        Ok(())
     }
 
     /// Schedules a press or release sound without waiting for playback.
