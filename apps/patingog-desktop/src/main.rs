@@ -46,7 +46,7 @@ enum SwitchProfile {
     Silent,
 }
 
-#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 struct SoundDesignSettings {
     #[serde(default = "default_pitch")]
     pitch_percent: u16,
@@ -62,6 +62,18 @@ struct SoundDesignSettings {
 
 const fn default_pitch() -> u16 { 100 }
 const fn default_sustain() -> u8 { 100 }
+
+impl Default for SoundDesignSettings {
+    fn default() -> Self {
+        Self {
+            pitch_percent: default_pitch(),
+            attack_ms: 0,
+            decay_ms: 0,
+            sustain_percent: default_sustain(),
+            release_ms: 0,
+        }
+    }
+}
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 struct Settings {
