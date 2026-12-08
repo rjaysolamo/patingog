@@ -263,9 +263,15 @@ fn toggle_favorite(
         Ok(()) => status.set(format!(
             "{} {} favorites.",
             profile.sound_pack().name(),
-            if settings.read().favorites.contains(&profile) { "added to" } else { "removed from" }
+            if settings.read().favorites.contains(&profile) {
+                "added to"
+            } else {
+                "removed from"
+            }
         )),
-        Err(error) => status.set(format!("Favorite changed but could not be saved: {error:#}")),
+        Err(error) => status.set(format!(
+            "Favorite changed but could not be saved: {error:#}"
+        )),
     }
 }
 
@@ -817,11 +823,19 @@ mod favorite_tests {
 
     #[test]
     fn favorites_are_sorted_and_duplicates_are_removed() {
-        let mut favorites = vec![SwitchProfile::Thock, SwitchProfile::Linear, SwitchProfile::Thock];
+        let mut favorites = vec![
+            SwitchProfile::Thock,
+            SwitchProfile::Linear,
+            SwitchProfile::Thock,
+        ];
         toggle_profile_favorite(&mut favorites, SwitchProfile::Creamy);
         assert_eq!(
             favorites,
-            vec![SwitchProfile::Linear, SwitchProfile::Creamy, SwitchProfile::Thock]
+            vec![
+                SwitchProfile::Linear,
+                SwitchProfile::Creamy,
+                SwitchProfile::Thock
+            ]
         );
     }
 
