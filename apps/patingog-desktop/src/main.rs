@@ -1042,6 +1042,7 @@ mod tests {
                 volume: DEFAULT_VOLUME,
                 muted: false,
                 output_device: None,
+                favorites: Vec::new(),
             }
         );
     }
@@ -1061,6 +1062,7 @@ mod tests {
             volume: 35,
             muted: true,
             output_device: Some("Headphones".to_string()),
+            favorites: Vec::new(),
         };
         let encoded = serde_json::to_string(&settings)?;
         let decoded: Settings = serde_json::from_str(&encoded)?;
