@@ -180,7 +180,8 @@ fn start_runtime(
             )
             .context("could not initialize keyboard sound playback")?;
             let _ = status_tx.send(("Keyboard sounds are active.".to_string(), true));
-            let runtime_result = runtime.run_with_commands(command_rx);
+            let runtime_result =
+                runtime.run_with_commands_and_status(command_rx, status_tx.clone());
             let stop_result = input.stop().context("failed to stop keyboard input");
             runtime_result?;
             stop_result?;
@@ -250,6 +251,7 @@ fn save_settings(settings: Settings) -> Result<()> {
 fn App() -> Element {
     let mut settings = use_signal(Settings::default);
     let mut status = use_signal(|| "Keyboard sounds are stopped.".to_string());
+    let mut audio_diagnostic = use_signal(|| "No audio errors reported.".to_string());
     let mut available_devices = use_signal(Vec::<String>::new);
     let mut command_sender = use_signal(|| None::<Sender<RuntimeCommand>>);
     let mut status_receiver = use_signal(|| None::<Receiver<(String, bool)>>);
@@ -331,6 +333,13 @@ fn App() -> Element {
                     .unwrap_or_default()
             };
             for (message, running) in updates {
+                if message.starts_with("Recovering audio output")
+                    || message == "Audio output recovered."
+                    || message == "Keyboard sounds are active."
+                    || message.starts_with("Could not run keyboard sounds:")
+                {
+                    audio_diagnostic.set(message.clone());
+                }
                 status.set(message);
                 is_running.set(running);
                 if !running {
@@ -348,6 +357,10 @@ fn App() -> Element {
         .as_ref()
         .is_some_and(|selected| !devices.contains(selected));
     let selected_output_device = current.output_device.clone();
+    let diagnostic = audio_diagnostic.read().clone();
+    let engine_state =
+        audio_engine_state(is_running(), command_sender.read().is_some(), &diagnostic);
+    let device_state = output_device_state(current.output_device.as_deref(), &devices);
     let theme = Theme::dark();
     let theme_css = format!(
         ":root {{ --theme-bg: rgba({:.0}, {:.0}, {:.0}, {:.2}); --theme-surface: rgba({:.0}, {:.0}, {:.0}, {:.2}); --theme-text: rgba({:.0}, {:.0}, {:.0}, {:.2}); --theme-muted: rgba({:.0}, {:.0}, {:.0}, {:.2}); --theme-border: rgba({:.0}, {:.0}, {:.0}, {:.2}); --theme-accent: rgba({:.0}, {:.0}, {:.0}, {:.2}); }}",
@@ -530,6 +543,60 @@ fn App() -> Element {
                         }
                     }
                 }
+                div { class: "panel",
+                    div { class: "panel-heading",
+                        div {
+                            h2 { "Audio diagnostics" }
+                            p { "Check the output engine and selected device." }
+                        }
+                        span { class: "diagnostic-state", "{engine_state}" }
+                    }
+                    div { class: "diagnostic-grid",
+                        div { class: "diagnostic-item",
+                            span { "ENGINE STATE" }
+                            strong { "{engine_state}" }
+                        }
+                        div { class: "diagnostic-item",
+                            span { "SELECTED OUTPUT" }
+                            strong { "{current.output_device.as_deref().unwrap_or(\"System default\")}" }
+                        }
+                        div { class: "diagnostic-item",
+                            span { "DEVICE STATUS" }
+                            strong { "{device_state}" }
+                        }
+                        div { class: "diagnostic-item diagnostic-detail",
+                            span { "LATEST AUDIO EVENT" }
+                            p { "{diagnostic}" }
+                        }
+                    }
+                    div { class: "diagnostic-actions",
+                        button {
+                            class: "device-refresh-button",
+                            onclick: move |_| match output_devices() {
+                                Ok(devices) => {
+                                    available_devices.set(devices);
+                                    status.set("Audio diagnostics refreshed.".to_string());
+                                }
+                                Err(error) => {
+                                    let message = format!("Audio diagnostics could not refresh devices: {error:#}");
+                                    audio_diagnostic.set(message.clone());
+                                    status.set(message);
+                                }
+                            },
+                            "Refresh device status"
+                        }
+                        if engine_state == "Failed" {
+                            button {
+                                class: "control-button",
+                                onclick: move |_| {
+                                    audio_diagnostic.set("Starting audio output...".to_string());
+                                    start_runtime(settings.read().clone(), command_sender, status_receiver, status);
+                                },
+                                "Retry session"
+                            }
+                        }
+                    }
+                }
                 div { class: "notice",
                     strong { "Privacy-first keyboard monitoring" }
                     p { "Monitoring starts only after you press Start. PATINGOG receives only key press and release actions; it never reads typed characters, key identities, or text. Sound profile changes apply immediately while the engine is active. Volume and mute changes apply immediately. Closing this window hides PATINGOG in the system tray; use the tray menu to reopen it or quit." }
@@ -647,6 +714,15 @@ fn SoundCard(
 
 const STYLE: &str = r#"
 * { box-sizing: border-box; }
+.diagnostic-state { color: var(--theme-accent); border: 1px solid color-mix(in srgb, var(--theme-accent) 40%, transparent); padding: 7px 10px; border-radius: 7px; font-size: 10px; font-weight: 800; letter-spacing: .8px; }
+.diagnostic-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 22px; }
+.diagnostic-item { min-width: 0; padding: 15px; background: #1a212c; border: 1px solid #303a49; border-radius: 9px; }
+.diagnostic-item > span { display: block; color: #8993a3; font-size: 9px; font-weight: 800; letter-spacing: 1px; }
+.diagnostic-item strong { display: block; margin-top: 9px; overflow-wrap: anywhere; font-size: 12px; color: #edf0f5; }
+.diagnostic-detail { grid-column: 1 / -1; }
+.diagnostic-detail p { margin: 8px 0 0; color: #aab3c0; font-size: 11px; line-height: 1.6; overflow-wrap: anywhere; }
+.diagnostic-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 16px; }
+@media (max-width: 680px) { .diagnostic-grid { grid-template-columns: 1fr; } .diagnostic-detail { grid-column: auto; } .diagnostic-actions { align-items: stretch; flex-direction: column; } }
 body { margin: 0; background: #101319; color: #edf0f5; font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
 .app-shell { animation: app-enter 560ms cubic-bezier(.2,.8,.2,1) both; background: radial-gradient(ellipse at 82% 4%, rgba(170,198,119,.075), transparent 34%), #101319; }
 @keyframes app-enter { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
@@ -744,9 +820,75 @@ footer { margin-top: 24px; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; transition-duration: .01ms !important; } }
 "#;
 
+fn audio_engine_state(is_running: bool, is_starting: bool, diagnostic: &str) -> &'static str {
+    if diagnostic.starts_with("Recovering audio output") {
+        "Recovering"
+    } else if diagnostic.starts_with("Starting audio output") || is_starting && !is_running {
+        "Starting"
+    } else if diagnostic.starts_with("Could not run keyboard sounds:") {
+        "Failed"
+    } else if is_running {
+        "Running"
+    } else {
+        "Stopped"
+    }
+}
+
+fn output_device_state(selected: Option<&str>, devices: &[String]) -> &'static str {
+    match selected {
+        Some(name) if devices.iter().any(|device| device == name) => "Connected",
+        Some(_) => "Unavailable",
+        None if devices.is_empty() => "No output devices found",
+        None => "System default",
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{DEFAULT_VOLUME, Settings, SwitchProfile};
+    use super::{DEFAULT_VOLUME, Settings, SwitchProfile, audio_engine_state, output_device_state};
+
+    #[test]
+    fn audio_engine_state_reports_runtime_transitions() {
+        assert_eq!(
+            audio_engine_state(false, false, "No audio errors reported."),
+            "Stopped"
+        );
+        assert_eq!(
+            audio_engine_state(false, true, "Starting audio output..."),
+            "Starting"
+        );
+        assert_eq!(
+            audio_engine_state(true, false, "Keyboard sounds are active."),
+            "Running"
+        );
+        assert_eq!(
+            audio_engine_state(true, false, "Recovering audio output (attempt 2/5)..."),
+            "Recovering"
+        );
+        assert_eq!(
+            audio_engine_state(
+                false,
+                false,
+                "Could not run keyboard sounds: device unavailable"
+            ),
+            "Failed"
+        );
+    }
+
+    #[test]
+    fn output_device_state_distinguishes_selected_device_availability() {
+        let devices = vec!["Headphones".to_string(), "Speakers".to_string()];
+        assert_eq!(output_device_state(None, &devices), "System default");
+        assert_eq!(
+            output_device_state(Some("Headphones"), &devices),
+            "Connected"
+        );
+        assert_eq!(
+            output_device_state(Some("USB DAC"), &devices),
+            "Unavailable"
+        );
+        assert_eq!(output_device_state(None, &[]), "No output devices found");
+    }
 
     #[test]
     fn defaults_to_clicky_with_a_conservative_volume() {
