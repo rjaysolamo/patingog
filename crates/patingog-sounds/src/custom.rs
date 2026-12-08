@@ -42,7 +42,7 @@ impl CustomSoundPack {
         Ok(pack)
     }
 
-    /// Reads a regular manifest file without following symbolic links.
+    /// Reads a regular manifest file with a bounded size.
     pub fn read(path: &Path) -> Result<Self> {
         let metadata = fs::symlink_metadata(path)
             .with_context(|| format!("could not inspect {}", path.display()))?;
@@ -87,7 +87,8 @@ impl CustomSoundPack {
             .with_context(|| format!("could not create {}", path.display()))?;
         if let Err(error) = file.write_all(&json).and_then(|()| file.sync_all()) {
             drop(file);
-            let _ = fs::remove_file(path);
+            fs::remove_file(path)
+                .with_context(|| format!("could not remove incomplete {}", path.display()))?;
             return Err(error).with_context(|| format!("could not write {}", path.display()));
         }
         Ok(())
@@ -128,7 +129,8 @@ impl CustomSoundPack {
                 && self.id.len() <= 48
                 && self.id.bytes().all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
                 && self.id.as_bytes()[0].is_ascii_lowercase()
-                && self.id.as_bytes()[self.id.len() - 1].is_ascii_lowercase_or_digit(),
+                && (self.id.as_bytes()[self.id.len() - 1].is_ascii_lowercase()
+                    || self.id.as_bytes()[self.id.len() - 1].is_ascii_digit()),
             "pack id must be 1-48 lowercase ASCII letters or digits, with internal hyphens"
         );
         ensure!(
@@ -152,15 +154,6 @@ impl CustomSoundPack {
     }
 }
 
-trait AsciiByteExt {
-    fn is_ascii_lowercase_or_digit(self) -> bool;
-}
-
-impl AsciiByteExt for u8 {
-    fn is_ascii_lowercase_or_digit(self) -> bool {
-        self.is_ascii_lowercase() || self.is_ascii_digit()
-    }
-}
 
 #[cfg(test)]
 mod tests {
