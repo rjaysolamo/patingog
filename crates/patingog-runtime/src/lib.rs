@@ -1,8 +1,8 @@
 //! Connects privacy-safe keyboard actions to the audio output engine.
 
-use std::sync::mpsc::{Receiver, RecvTimeoutError, TryRecvError};
 #[cfg(test)]
 use std::sync::mpsc::RecvError;
+use std::sync::mpsc::{Receiver, RecvTimeoutError, TryRecvError};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -163,7 +163,10 @@ fn consume_events_with_recovery(
             Err(error)
                 if error
                     .downcast_ref::<RecvTimeoutError>()
-                    .is_some_and(|kind| *kind == RecvTimeoutError::Disconnected) => return Ok(()),
+                    .is_some_and(|kind| *kind == RecvTimeoutError::Disconnected) =>
+            {
+                return Ok(());
+            }
             Err(error) => return Err(error).context("failed to receive keyboard action"),
         }
     }
@@ -211,12 +214,7 @@ fn consume_audio_events_with_commands(
             Ok(RuntimeCommand::SetMuted(muted)) => output.set_muted(muted),
             Ok(RuntimeCommand::SetProfile(profile)) => output.set_profile(profile),
             Ok(RuntimeCommand::TestSound) => {
-                trigger_or_recover(
-                    &mut output,
-                    KeyAction::Press,
-                    &mut attempts,
-                    &mut retry_at,
-                )?
+                trigger_or_recover(&mut output, KeyAction::Press, &mut attempts, &mut retry_at)?
             }
             Err(TryRecvError::Empty) => {}
         }
