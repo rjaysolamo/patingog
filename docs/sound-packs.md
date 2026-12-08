@@ -35,7 +35,19 @@ The `patingog-sounds` crate exposes `CustomSoundPack`:
 - `CustomSoundPack::write_new` writes a validated manifest and refuses to overwrite an existing destination.
 - `audio_profile` resolves the referenced built-in synthesis profile.
 
-The caller is responsible for choosing an application-owned storage directory and for handling duplicate pack IDs. Importers should validate a manifest completely before making it visible to users.
+The `CustomSoundPackStore` API manages an application-owned directory:
+
+- `open` creates the directory and rejects a non-directory or symlink at the storage root.
+- `import_from` validates a bounded regular manifest and stores it as `<id>.json` using create-new semantics. Duplicate IDs never replace an installed pack.
+- `list` returns valid regular JSON manifests in deterministic ID order and rejects files whose names do not match their manifest IDs.
+- `export_to` writes an installed pack to a new destination and refuses to overwrite an existing file.
+- `remove` accepts only a validated pack ID and removes only its matching regular manifest file.
+
+The desktop app stores packs under the PATINGOG configuration directory in `sound-packs/`. Import and export currently use absolute file paths entered in the Custom sound packs panel. The app validates the entire manifest before adding it to the library. Selecting a custom pack previews and applies its referenced built-in synthesis profile; it does not introduce a second audio engine.
+
+## Desktop management
+
+Open the desktop app and use **Custom sound packs** to import, list, preview/select, export, or remove manifests. Enter an absolute source path to import and an absolute destination path to export. Export refuses to overwrite an existing file. Removing a pack deletes only its local manifest; it does not alter built-in profiles.
 
 ## Privacy and security
 
