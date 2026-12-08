@@ -16,7 +16,7 @@ PATINGOG is a free, open-source, Rust-powered mechanical keyboard sound engine f
 - Sound previews that do not require keyboard monitoring; selected profiles can be changed live during an active session.
 - Press and release sound generation.
 - CLI for exporting 16-bit PCM WAV previews.
-- Persistent low-latency audio output through CPAL.
+- Persistent low-latency audio output through CPAL, with bounded stream recovery for the same selected device after CPAL reports an error.
 - Eight overlapping playback voices for quick repeated triggers.
 - patingog-input bounded event queue carrying press/release actions only.
 - patingog-runtime event loop connecting input actions to matching audio playback, with clean channel-disconnect shutdown.
