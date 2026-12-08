@@ -134,7 +134,7 @@ fn trigger_or_recover(
     }
     match output.trigger(action) {
         Ok(()) => Ok(()),
-        Err(error) if output.needs_recovery() => {
+        Err(_) if output.needs_recovery() => {
             recover_if_needed(output, attempts, retry_at)?;
             Ok(())
         }
