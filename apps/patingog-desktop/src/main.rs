@@ -357,11 +357,8 @@ fn App() -> Element {
         .is_some_and(|selected| !devices.contains(selected));
     let selected_output_device = current.output_device.clone();
     let diagnostic = audio_diagnostic.read().clone();
-    let engine_state = audio_engine_state(
-        is_running(),
-        command_sender.read().is_some(),
-        &diagnostic,
-    );
+    let engine_state =
+        audio_engine_state(is_running(), command_sender.read().is_some(), &diagnostic);
     let device_state = output_device_state(current.output_device.as_deref(), &devices);
     let theme = Theme::dark();
     let theme_css = format!(
@@ -847,25 +844,48 @@ fn output_device_state(selected: Option<&str>, devices: &[String]) -> &'static s
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        DEFAULT_VOLUME, Settings, SwitchProfile, audio_engine_state, output_device_state,
-    };
+    use super::{DEFAULT_VOLUME, Settings, SwitchProfile, audio_engine_state, output_device_state};
 
     #[test]
     fn audio_engine_state_reports_runtime_transitions() {
-        assert_eq!(audio_engine_state(false, false, "No audio errors reported."), "Stopped");
-        assert_eq!(audio_engine_state(false, true, "Starting audio output..."), "Starting");
-        assert_eq!(audio_engine_state(true, false, "Keyboard sounds are active."), "Running");
-        assert_eq!(audio_engine_state(true, false, "Recovering audio output (attempt 2/5)..."), "Recovering");
-        assert_eq!(audio_engine_state(false, false, "Could not run keyboard sounds: device unavailable"), "Failed");
+        assert_eq!(
+            audio_engine_state(false, false, "No audio errors reported."),
+            "Stopped"
+        );
+        assert_eq!(
+            audio_engine_state(false, true, "Starting audio output..."),
+            "Starting"
+        );
+        assert_eq!(
+            audio_engine_state(true, false, "Keyboard sounds are active."),
+            "Running"
+        );
+        assert_eq!(
+            audio_engine_state(true, false, "Recovering audio output (attempt 2/5)..."),
+            "Recovering"
+        );
+        assert_eq!(
+            audio_engine_state(
+                false,
+                false,
+                "Could not run keyboard sounds: device unavailable"
+            ),
+            "Failed"
+        );
     }
 
     #[test]
     fn output_device_state_distinguishes_selected_device_availability() {
         let devices = vec!["Headphones".to_string(), "Speakers".to_string()];
         assert_eq!(output_device_state(None, &devices), "System default");
-        assert_eq!(output_device_state(Some("Headphones"), &devices), "Connected");
-        assert_eq!(output_device_state(Some("USB DAC"), &devices), "Unavailable");
+        assert_eq!(
+            output_device_state(Some("Headphones"), &devices),
+            "Connected"
+        );
+        assert_eq!(
+            output_device_state(Some("USB DAC"), &devices),
+            "Unavailable"
+        );
         assert_eq!(output_device_state(None, &[]), "No output devices found");
     }
 
