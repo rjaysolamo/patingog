@@ -23,7 +23,7 @@ fn main() {
     dioxus::launch(App);
 }
 
-#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
 enum SwitchProfile {
     Linear,
     Tactile,
@@ -53,6 +53,8 @@ struct Settings {
     muted: bool,
     #[serde(default)]
     output_device: Option<String>,
+    #[serde(default)]
+    favorites: Vec<SwitchProfile>,
 }
 
 impl SwitchProfile {
@@ -110,6 +112,7 @@ impl Default for Settings {
             volume: DEFAULT_VOLUME,
             muted: false,
             output_device: None,
+            favorites: Vec::new(),
         }
     }
 }
@@ -231,7 +234,39 @@ fn load_settings() -> Result<Settings> {
         "saved volume must be between 0 and 100"
     );
     settings.volume = settings.volume.min(MAX_VOLUME);
+    settings.favorites.sort_unstable();
+    settings.favorites.dedup();
     Ok(settings)
+}
+
+fn toggle_profile_favorite(favorites: &mut Vec<SwitchProfile>, profile: SwitchProfile) {
+    if let Some(index) = favorites.iter().position(|favorite| *favorite == profile) {
+        favorites.remove(index);
+    } else {
+        favorites.push(profile);
+    }
+    favorites.sort_unstable();
+    favorites.dedup();
+}
+
+fn toggle_favorite(
+    profile: SwitchProfile,
+    mut settings: Signal<Settings>,
+    mut status: Signal<String>,
+) {
+    let updated = {
+        let mut current = settings.write();
+        toggle_profile_favorite(&mut current.favorites, profile);
+        current.clone()
+    };
+    match save_settings(updated) {
+        Ok(()) => status.set(format!(
+            "{} {} favorites.",
+            profile.sound_pack().name(),
+            if settings.read().favorites.contains(&profile) { "added to" } else { "removed from" }
+        )),
+        Err(error) => status.set(format!("Favorite changed but could not be saved: {error:#}")),
+    }
 }
 
 fn save_settings(settings: Settings) -> Result<()> {
@@ -257,6 +292,7 @@ fn App() -> Element {
     let mut status_receiver = use_signal(|| None::<Receiver<(String, bool)>>);
     let mut is_running = use_signal(|| false);
     let mut selection_motion = use_signal(|| 1.0_f64);
+    let mut favorites_only = use_signal(|| false);
     let mut selection_transition = use_signal(|| None::<(StyleTransition<f64>, Instant)>);
     let tray = use_hook(|| {
         create_tray_menu()
@@ -417,6 +453,11 @@ fn App() -> Element {
                             h2 { "Switch profile" }
                             p { "Explore 18 synthesized sound profiles. Preview one, then make it yours." }
                         }
+                        button {
+                            class: "device-refresh-button",
+                            onclick: move |_| favorites_only.set(!favorites_only()),
+                            if favorites_only() { "Show all profiles" } else { "Favorites only" }
+                        }
                     }
                     div { class: "selected-preview",
                         div { class: "selected-preview-copy",
@@ -434,24 +475,60 @@ fn App() -> Element {
                         }
                     }
                     div { class: "profiles",
-                        SoundCard { title: "Linear", description: "Smooth and soft", selected: current.profile == SwitchProfile::Linear, motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::Linear, settings, command_sender, status, selection_transition, selection_motion) }
-                        SoundCard { title: "Brown Switch", description: "Gentle tactile bump", selected: current.profile == SwitchProfile::Tactile, motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::Tactile, settings, command_sender, status, selection_transition, selection_motion) }
-                        SoundCard { title: "Blue Switch", description: "Sharp mechanical click", selected: current.profile == SwitchProfile::Clicky, motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::Clicky, settings, command_sender, status, selection_transition, selection_motion) }
-                        SoundCard { title: "Creamy", description: "Rounded, smooth keystrokes", selected: current.profile == SwitchProfile::Creamy, motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::Creamy, settings, command_sender, status, selection_transition, selection_motion) }
-                        SoundCard { title: "Thock", description: "Deep, bass-heavy sound", selected: current.profile == SwitchProfile::Thock, motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::Thock, settings, command_sender, status, selection_transition, selection_motion) }
-                        SoundCard { title: "Typewriter", description: "Retro, crisp typing", selected: current.profile == SwitchProfile::Typewriter, motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::Typewriter, settings, command_sender, status, selection_transition, selection_motion) }
-                        SoundCard { title: "Tak-Ta-Tak", description: "Three rapid, crisp mechanical taps", selected: current.profile == SwitchProfile::TakTaTak, motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::TakTaTak, settings, command_sender, status, selection_transition, selection_motion) }
-                        SoundCard { title: "Marble", description: "Rounded, resonant marble-like taps", selected: current.profile == SwitchProfile::Marble, motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::Marble, settings, command_sender, status, selection_transition, selection_motion) }
-                        SoundCard { title: "Rain", description: "Soft, fine-grained pattering", selected: current.profile == SwitchProfile::Rain, motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::Rain, settings, command_sender, status, selection_transition, selection_motion) }
-                        SoundCard { title: "Pop", description: "Short, punchy pop with a warm body", selected: current.profile == SwitchProfile::Pop, motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::Pop, settings, command_sender, status, selection_transition, selection_motion) }
-                        SoundCard { title: "Foam", description: "Quiet, heavily damped keystrokes", selected: current.profile == SwitchProfile::Foam, motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::Foam, settings, command_sender, status, selection_transition, selection_motion) }
-                        SoundCard { title: "Ceramic", description: "Bright, delicate ceramic chime", selected: current.profile == SwitchProfile::Ceramic, motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::Ceramic, settings, command_sender, status, selection_transition, selection_motion) }
-                        SoundCard { title: "Resonant", description: "Layered harmonics with a warm ring", selected: current.profile == SwitchProfile::Resonant, motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::Resonant, settings, command_sender, status, selection_transition, selection_motion) }
-                        SoundCard { title: "Crisp", description: "Fast, bright and sharply defined", selected: current.profile == SwitchProfile::Crisp, motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::Crisp, settings, command_sender, status, selection_transition, selection_motion) }
-                        SoundCard { title: "Bubble", description: "A playful, rising bubbly tone", selected: current.profile == SwitchProfile::Bubble, motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::Bubble, settings, command_sender, status, selection_transition, selection_motion) }
-                        SoundCard { title: "Arcade", description: "Retro square-wave inspired clicks", selected: current.profile == SwitchProfile::Arcade, motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::Arcade, settings, command_sender, status, selection_transition, selection_motion) }
-                        SoundCard { title: "Spacebar", description: "Deep, weighty spacebar thump", selected: current.profile == SwitchProfile::Spacebar, motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::Spacebar, settings, command_sender, status, selection_transition, selection_motion) }
-                        SoundCard { title: "Silent", description: "No keyboard sound", selected: current.profile == SwitchProfile::Silent, motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::Silent, settings, command_sender, status, selection_transition, selection_motion) }
+                        if !favorites_only() || current.favorites.contains(&SwitchProfile::Linear) {
+                            SoundCard { title: "Linear", description: "Smooth and soft", selected: current.profile == SwitchProfile::Linear, favorited: current.favorites.contains(&SwitchProfile::Linear), motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::Linear, settings, command_sender, status, selection_transition, selection_motion), onfavorite: move |_| toggle_favorite(SwitchProfile::Linear, settings, status) }
+                        }
+                        if !favorites_only() || current.favorites.contains(&SwitchProfile::Tactile) {
+                            SoundCard { title: "Brown Switch", description: "Gentle tactile bump", selected: current.profile == SwitchProfile::Tactile, favorited: current.favorites.contains(&SwitchProfile::Tactile), motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::Tactile, settings, command_sender, status, selection_transition, selection_motion), onfavorite: move |_| toggle_favorite(SwitchProfile::Tactile, settings, status) }
+                        }
+                        if !favorites_only() || current.favorites.contains(&SwitchProfile::Clicky) {
+                            SoundCard { title: "Blue Switch", description: "Sharp mechanical click", selected: current.profile == SwitchProfile::Clicky, favorited: current.favorites.contains(&SwitchProfile::Clicky), motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::Clicky, settings, command_sender, status, selection_transition, selection_motion), onfavorite: move |_| toggle_favorite(SwitchProfile::Clicky, settings, status) }
+                        }
+                        if !favorites_only() || current.favorites.contains(&SwitchProfile::Creamy) {
+                            SoundCard { title: "Creamy", description: "Rounded, smooth keystrokes", selected: current.profile == SwitchProfile::Creamy, favorited: current.favorites.contains(&SwitchProfile::Creamy), motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::Creamy, settings, command_sender, status, selection_transition, selection_motion), onfavorite: move |_| toggle_favorite(SwitchProfile::Creamy, settings, status) }
+                        }
+                        if !favorites_only() || current.favorites.contains(&SwitchProfile::Thock) {
+                            SoundCard { title: "Thock", description: "Deep, bass-heavy sound", selected: current.profile == SwitchProfile::Thock, favorited: current.favorites.contains(&SwitchProfile::Thock), motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::Thock, settings, command_sender, status, selection_transition, selection_motion), onfavorite: move |_| toggle_favorite(SwitchProfile::Thock, settings, status) }
+                        }
+                        if !favorites_only() || current.favorites.contains(&SwitchProfile::Typewriter) {
+                            SoundCard { title: "Typewriter", description: "Retro, crisp typing", selected: current.profile == SwitchProfile::Typewriter, favorited: current.favorites.contains(&SwitchProfile::Typewriter), motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::Typewriter, settings, command_sender, status, selection_transition, selection_motion), onfavorite: move |_| toggle_favorite(SwitchProfile::Typewriter, settings, status) }
+                        }
+                        if !favorites_only() || current.favorites.contains(&SwitchProfile::TakTaTak) {
+                            SoundCard { title: "Tak-Ta-Tak", description: "Three rapid, crisp mechanical taps", selected: current.profile == SwitchProfile::TakTaTak, favorited: current.favorites.contains(&SwitchProfile::TakTaTak), motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::TakTaTak, settings, command_sender, status, selection_transition, selection_motion), onfavorite: move |_| toggle_favorite(SwitchProfile::TakTaTak, settings, status) }
+                        }
+                        if !favorites_only() || current.favorites.contains(&SwitchProfile::Marble) {
+                            SoundCard { title: "Marble", description: "Rounded, resonant marble-like taps", selected: current.profile == SwitchProfile::Marble, favorited: current.favorites.contains(&SwitchProfile::Marble), motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::Marble, settings, command_sender, status, selection_transition, selection_motion), onfavorite: move |_| toggle_favorite(SwitchProfile::Marble, settings, status) }
+                        }
+                        if !favorites_only() || current.favorites.contains(&SwitchProfile::Rain) {
+                            SoundCard { title: "Rain", description: "Soft, fine-grained pattering", selected: current.profile == SwitchProfile::Rain, favorited: current.favorites.contains(&SwitchProfile::Rain), motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::Rain, settings, command_sender, status, selection_transition, selection_motion), onfavorite: move |_| toggle_favorite(SwitchProfile::Rain, settings, status) }
+                        }
+                        if !favorites_only() || current.favorites.contains(&SwitchProfile::Pop) {
+                            SoundCard { title: "Pop", description: "Short, punchy pop with a warm body", selected: current.profile == SwitchProfile::Pop, favorited: current.favorites.contains(&SwitchProfile::Pop), motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::Pop, settings, command_sender, status, selection_transition, selection_motion), onfavorite: move |_| toggle_favorite(SwitchProfile::Pop, settings, status) }
+                        }
+                        if !favorites_only() || current.favorites.contains(&SwitchProfile::Foam) {
+                            SoundCard { title: "Foam", description: "Quiet, heavily damped keystrokes", selected: current.profile == SwitchProfile::Foam, favorited: current.favorites.contains(&SwitchProfile::Foam), motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::Foam, settings, command_sender, status, selection_transition, selection_motion), onfavorite: move |_| toggle_favorite(SwitchProfile::Foam, settings, status) }
+                        }
+                        if !favorites_only() || current.favorites.contains(&SwitchProfile::Ceramic) {
+                            SoundCard { title: "Ceramic", description: "Bright, delicate ceramic chime", selected: current.profile == SwitchProfile::Ceramic, favorited: current.favorites.contains(&SwitchProfile::Ceramic), motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::Ceramic, settings, command_sender, status, selection_transition, selection_motion), onfavorite: move |_| toggle_favorite(SwitchProfile::Ceramic, settings, status) }
+                        }
+                        if !favorites_only() || current.favorites.contains(&SwitchProfile::Resonant) {
+                            SoundCard { title: "Resonant", description: "Layered harmonics with a warm ring", selected: current.profile == SwitchProfile::Resonant, favorited: current.favorites.contains(&SwitchProfile::Resonant), motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::Resonant, settings, command_sender, status, selection_transition, selection_motion), onfavorite: move |_| toggle_favorite(SwitchProfile::Resonant, settings, status) }
+                        }
+                        if !favorites_only() || current.favorites.contains(&SwitchProfile::Crisp) {
+                            SoundCard { title: "Crisp", description: "Fast, bright and sharply defined", selected: current.profile == SwitchProfile::Crisp, favorited: current.favorites.contains(&SwitchProfile::Crisp), motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::Crisp, settings, command_sender, status, selection_transition, selection_motion), onfavorite: move |_| toggle_favorite(SwitchProfile::Crisp, settings, status) }
+                        }
+                        if !favorites_only() || current.favorites.contains(&SwitchProfile::Bubble) {
+                            SoundCard { title: "Bubble", description: "A playful, rising bubbly tone", selected: current.profile == SwitchProfile::Bubble, favorited: current.favorites.contains(&SwitchProfile::Bubble), motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::Bubble, settings, command_sender, status, selection_transition, selection_motion), onfavorite: move |_| toggle_favorite(SwitchProfile::Bubble, settings, status) }
+                        }
+                        if !favorites_only() || current.favorites.contains(&SwitchProfile::Arcade) {
+                            SoundCard { title: "Arcade", description: "Retro square-wave inspired clicks", selected: current.profile == SwitchProfile::Arcade, favorited: current.favorites.contains(&SwitchProfile::Arcade), motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::Arcade, settings, command_sender, status, selection_transition, selection_motion), onfavorite: move |_| toggle_favorite(SwitchProfile::Arcade, settings, status) }
+                        }
+                        if !favorites_only() || current.favorites.contains(&SwitchProfile::Spacebar) {
+                            SoundCard { title: "Spacebar", description: "Deep, weighty spacebar thump", selected: current.profile == SwitchProfile::Spacebar, favorited: current.favorites.contains(&SwitchProfile::Spacebar), motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::Spacebar, settings, command_sender, status, selection_transition, selection_motion), onfavorite: move |_| toggle_favorite(SwitchProfile::Spacebar, settings, status) }
+                        }
+                        if !favorites_only() || current.favorites.contains(&SwitchProfile::Silent) {
+                            SoundCard { title: "Silent", description: "No keyboard sound", selected: current.profile == SwitchProfile::Silent, favorited: current.favorites.contains(&SwitchProfile::Silent), motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::Silent, settings, command_sender, status, selection_transition, selection_motion), onfavorite: move |_| toggle_favorite(SwitchProfile::Silent, settings, status) }
+                        }
                     }
                 }
                 div { class: "panel",
@@ -680,8 +757,10 @@ fn SoundCard(
     title: &'static str,
     description: &'static str,
     selected: bool,
+    favorited: bool,
     motion: f64,
     onclick: EventHandler<MouseEvent>,
+    onfavorite: EventHandler<MouseEvent>,
 ) -> Element {
     let style = if selected {
         format!(
@@ -694,21 +773,50 @@ fn SoundCard(
         String::new()
     };
     rsx! {
-        button {
-            class: if selected { "profile-card selected" } else { "profile-card" },
-            style: "{style}",
-            onclick: move |event| onclick.call(event),
-            span { class: "profile-visual",
-                span {}
-                span {}
-                span {}
-                span {}
-                span {}
+        div { class: "profile-card-wrap",
+            button {
+                class: if selected { "profile-card selected" } else { "profile-card" },
+                style: "{style}",
+                onclick: move |event| onclick.call(event),
+                span { class: "profile-visual",
+                    span {}
+                    span {}
+                    span {}
+                    span {}
+                    span {}
+                }
+                strong { "{title}" }
+                small { "{description}" }
+                span { class: "selected-label", if selected { "SELECTED · PREVIEW" } else { "CLICK TO PREVIEW" } }
             }
-            strong { "{title}" }
-            small { "{description}" }
-            span { class: "selected-label", if selected { "SELECTED · PREVIEW" } else { "CLICK TO PREVIEW" } }
+            button {
+                class: if favorited { "favorite-button active" } else { "favorite-button" },
+                aria-label: if favorited { "Remove from favorites" } else { "Add to favorites" },
+                onclick: move |event| onfavorite.call(event),
+                if favorited { "★" } else { "☆" }
+            }
         }
+    }
+}
+
+#[cfg(test)]
+mod favorite_tests {
+    use super::{SwitchProfile, toggle_profile_favorite};
+
+    #[test]
+    fn adding_and_removing_a_favorite_is_idempotent() {
+        let mut favorites = Vec::new();
+        toggle_profile_favorite(&mut favorites, SwitchProfile::Thock);
+        assert_eq!(favorites, vec![SwitchProfile::Thock]);
+        toggle_profile_favorite(&mut favorites, SwitchProfile::Thock);
+        assert!(favorites.is_empty());
+    }
+
+    #[test]
+    fn favorites_are_sorted_and_duplicates_are_removed() {
+        let mut favorites = vec![SwitchProfile::Thock, SwitchProfile::Linear, SwitchProfile::Thock];
+        toggle_profile_favorite(&mut favorites, SwitchProfile::Creamy);
+        assert_eq!(favorites, vec![SwitchProfile::Linear, SwitchProfile::Creamy, SwitchProfile::Thock]);
     }
 }
 
@@ -749,8 +857,11 @@ h2 { font-size: 16px; margin: 0 0 6px; }
 .version { color: var(--theme-accent); border: 1px solid #596438; padding: 7px 10px; border-radius: 6px; font-size: 9px; letter-spacing: 1px; }
 .panel { margin-top: 28px; padding: 24px; border: 1px solid #2b323e; border-radius: 16px; background: linear-gradient(145deg, rgba(31,39,50,.96), rgba(21,26,35,.98)); box-shadow: 0 16px 44px rgba(0,0,0,.16), inset 0 1px 0 rgba(255,255,255,.025); transition: border-color 260ms ease, box-shadow 260ms ease, transform 260ms ease; }
 .panel:hover { border-color: color-mix(in srgb, var(--theme-accent) 24%, var(--theme-border)); box-shadow: 0 20px 52px rgba(0,0,0,.22), 0 0 28px color-mix(in srgb, var(--theme-accent) 5%, transparent); }
-.profiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 22px; }
-.profile-card { text-align: left; position: relative; display: flex; flex-direction: column; gap: 9px; padding: 17px; min-height: 118px; color: #e9edf4; background: #1d2430; border: 1px solid #303a49; border-radius: 9px; cursor: pointer; }
+ .profiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 22px; }
+.profile-card-wrap { position: relative; min-width: 0; }
+.favorite-button { position: absolute; top: 10px; right: 10px; z-index: 1; width: 30px; height: 30px; display: grid; place-items: center; padding: 0; color: #929cab; background: #252d39; border: 1px solid #3a4555; border-radius: 7px; font-size: 17px; cursor: pointer; }
+.favorite-button.active { color: var(--theme-accent); border-color: var(--theme-accent); }
+ .profile-card { width: 100%; text-align: left; position: relative; display: flex; flex-direction: column; gap: 9px; padding: 17px 48px 17px 17px; min-height: 118px; color: #e9edf4; background: #1d2430; border: 1px solid #303a49; border-radius: 9px; cursor: pointer; }
 .profile-card.selected { border-color: var(--theme-accent); background: #242c27; }
 .profile-card small { color: #929cab; font-size: 11px; }
 .profile-indicator { width: 8px; height: 8px; border-radius: 50%; background: #596273; }
