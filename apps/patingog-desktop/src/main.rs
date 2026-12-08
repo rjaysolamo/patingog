@@ -347,6 +347,7 @@ fn App() -> Element {
         .output_device
         .as_ref()
         .is_some_and(|selected| !devices.contains(selected));
+    let selected_output_device = current.output_device.clone();
     let theme = Theme::dark();
     let theme_css = format!(
         ":root {{ --theme-bg: rgba({:.0}, {:.0}, {:.0}, {:.2}); --theme-surface: rgba({:.0}, {:.0}, {:.0}, {:.2}); --theme-text: rgba({:.0}, {:.0}, {:.0}, {:.2}); --theme-muted: rgba({:.0}, {:.0}, {:.0}, {:.2}); --theme-border: rgba({:.0}, {:.0}, {:.0}, {:.2}); --theme-accent: rgba({:.0}, {:.0}, {:.0}, {:.2}); }}",
@@ -495,8 +496,7 @@ fn App() -> Element {
                             class: "device-refresh-button",
                             onclick: move |_| match output_devices() {
                                 Ok(devices) => {
-                                    let missing = current
-                                        .output_device
+                                    let missing = selected_output_device
                                         .as_ref()
                                         .is_some_and(|selected| !devices.contains(selected));
                                     available_devices.set(devices);
