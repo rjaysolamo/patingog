@@ -30,6 +30,24 @@ pub struct CustomSoundPack {
 }
 
 impl CustomSoundPack {
+    /// Creates a validated user-named preset from a built-in synthesis profile.
+    pub fn new(
+        id: impl Into<String>,
+        name: impl Into<String>,
+        description: impl Into<String>,
+        profile: SwitchProfile,
+    ) -> Result<Self> {
+        let pack = Self {
+            version: MANIFEST_VERSION,
+            id: id.into(),
+            name: name.into(),
+            description: description.into(),
+            profile: profile.as_str().to_string(),
+        };
+        pack.validate()?;
+        Ok(pack)
+    }
+
     /// Parses and validates a JSON sound-pack manifest.
     pub fn parse(json: &str) -> Result<Self> {
         ensure!(
@@ -127,7 +145,9 @@ impl CustomSoundPack {
         ensure!(
             !self.id.is_empty()
                 && self.id.len() <= 48
-                && self.id.bytes().all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
+                && self.id.bytes().all(|byte| {
+                    byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-'
+                })
                 && self.id.as_bytes()[0].is_ascii_lowercase()
                 && (self.id.as_bytes()[self.id.len() - 1].is_ascii_lowercase()
                     || self.id.as_bytes()[self.id.len() - 1].is_ascii_digit()),
@@ -153,7 +173,6 @@ impl CustomSoundPack {
         Ok(())
     }
 }
-
 
 #[cfg(test)]
 mod tests {
@@ -183,6 +202,18 @@ mod tests {
         assert_eq!(pack.id(), "warm-thock");
         assert_eq!(pack.name(), "Warm Thock");
         assert_eq!(pack.audio_profile()?.as_str(), "thock");
+        Ok(())
+    }
+
+    #[test]
+    fn creates_a_named_preset_from_a_builtin_profile() -> anyhow::Result<()> {
+        let pack = CustomSoundPack::new(
+            "soft-linear",
+            "Soft Linear",
+            "A user-named linear preset",
+            patingog_core::SwitchProfile::Linear,
+        )?;
+        assert_eq!(pack.audio_profile()?.as_str(), "linear");
         Ok(())
     }
 
