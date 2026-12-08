@@ -2,8 +2,6 @@ mod custom;
 
 pub use custom::{CustomSoundPack, MANIFEST_VERSION, MAX_MANIFEST_BYTES};
 
-//! Reusable catalog of built-in PATINGOG sound packs.
-
 use patingog_core::SwitchProfile;
 
 /// A selectable built-in sound pack.
