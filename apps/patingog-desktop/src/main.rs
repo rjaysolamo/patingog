@@ -591,7 +591,7 @@ fn App() -> Element {
                                     audio_diagnostic.set("Starting audio output...".to_string());
                                     start_runtime(settings.read().clone(), command_sender, status_receiver, status);
                                 },
-                                "Retry audio"
+                                "Retry session"
                             }
                         }
                     }
