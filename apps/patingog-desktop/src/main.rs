@@ -862,8 +862,9 @@ fn remove_custom_pack(
     mut packs: Signal<Vec<CustomSoundPack>>,
     mut status: Signal<String>,
 ) {
-    let result =
-        CustomSoundPackStore::open(custom_packs_directory()?).and_then(|store| store.remove(&id));
+    let result = custom_packs_directory()
+        .and_then(CustomSoundPackStore::open)
+        .and_then(|store| store.remove(&id));
 
     match result {
         Ok(()) => match load_custom_packs() {
@@ -911,12 +912,16 @@ fn CustomPackCard(
 ) -> Element {
     let id = pack.id().to_string();
     let profile = pack.audio_profile().ok().map(switch_profile_from_audio);
+    let profile_label = pack
+        .audio_profile()
+        .map(|profile| profile.as_str())
+        .unwrap_or("unsupported");
     rsx! {
         div { class: "custom-pack-item",
             div { class: "custom-pack-copy",
                 strong { "{pack.name()}" }
                 small { "{pack.description()}" }
-                span { class: "pack-profile-label", "PROFILE · {pack.audio_profile().map(|profile| profile.as_str()).unwrap_or("unsupported")}" }
+                span { class: "pack-profile-label", "PROFILE · {profile_label}" }
             }
             div { class: "custom-pack-actions",
                 button {
