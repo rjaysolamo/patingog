@@ -24,6 +24,7 @@ Linux users need the GTK/WebKit runtime dependencies used by Dioxus Desktop. Tes
 
 ## Interface and motion
 
+- Sound profiles can be marked as favorites; the Favorites-only filter and selections persist in the local settings file across restarts. Existing settings files without a favorites field remain compatible.
 - `katang-style` supplies the semantic dark theme and typed style-transition API.
 - `katang-easing` supplies the InOutCubic curve for a 3D flip when selecting a sound; Katang owns deterministic transition sampling while Dioxus renders each frame.
 - The desktop window title is explicitly set to `PATINGOG`, including when launched without the Dioxus CLI.
