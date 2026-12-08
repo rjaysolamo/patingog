@@ -64,7 +64,6 @@ Input backends expose only KeyAction::Press and KeyAction::Release. The macOS ad
 
 Platform-specific code must be isolated and tested independently. Unsupported platforms or permission states must fail clearly rather than silently claiming global input monitoring is active.
 
-
 ## Custom sound packs
 
 The `patingog-sounds` crate defines a versioned, bounded JSON manifest for user-named synthesis presets. Version 1 references only an existing built-in `SwitchProfile`; it does not load arbitrary audio files, scripts, remote URLs, or filesystem asset paths. Manifest IDs and metadata are validated, unknown fields are rejected, and file writes refuse to overwrite existing destinations. Custom presets continue to use the same generic press/release input contract and cannot define per-key mappings.
