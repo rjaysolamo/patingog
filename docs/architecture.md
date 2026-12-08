@@ -50,7 +50,7 @@ OS-specific dependencies and any required unsafe code remain isolated from the p
 
 ## Audio callback rules
 
-The CPAL callback must not allocate, lock, block, or perform file/network I/O. Sound buffers are rendered before stream startup. A fixed-size voice pool uses atomic state to trigger and mix short press/release sounds. The stream is kept alive by AudioOutput and playback errors are surfaced to the caller.
+The CPAL callback must not allocate, lock, block, or perform file/network I/O. Sound buffers are rendered before stream startup. A fixed-size voice pool uses atomic state to trigger and mix short press/release sounds. The stream is kept alive by AudioOutput and playback errors are surfaced to the caller. When CPAL reports a stream error, the runtime recreates the stream for the same selected device, preserving the active profile, volume, and mute state. Recovery uses five bounded attempts with a capped delay; if the selected device remains unavailable, the runtime stops with an actionable error and does not silently switch devices.
 
 ## Input queue rules
 

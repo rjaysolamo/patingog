@@ -1,10 +1,12 @@
 //! Connects privacy-safe keyboard actions to the audio output engine.
 
-use std::sync::mpsc::{Receiver, RecvError, RecvTimeoutError, TryRecvError};
+#[cfg(test)]
+use std::sync::mpsc::RecvError;
+use std::sync::mpsc::{Receiver, RecvTimeoutError, TryRecvError};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, bail};
 use patingog_audio::AudioOutput;
 use patingog_core::{KeyAction, SwitchProfile};
 use patingog_input::InputEventReceiver;
@@ -65,30 +67,13 @@ impl AudioEventLoop {
 
     /// Plays input actions until the input channel is disconnected.
     pub fn run(self) -> Result<()> {
-        consume_events(self.receiver, |action| self.output.trigger(action))
+        consume_events_with_recovery(self.receiver, self.output)
     }
 
     /// Applies live controls and plays input actions until shutdown is requested.
     pub fn run_with_commands(self, commands: Receiver<RuntimeCommand>) -> Result<()> {
         let Self { receiver, output } = self;
-        consume_events_with_commands(
-            receiver,
-            commands,
-            |action| output.trigger(action),
-            |command| match command {
-                RuntimeCommand::SetVolume(volume) => output.set_volume(volume),
-                RuntimeCommand::SetMuted(muted) => {
-                    output.set_muted(muted);
-                    Ok(())
-                }
-                RuntimeCommand::SetProfile(profile) => {
-                    output.set_profile(profile);
-                    Ok(())
-                }
-                RuntimeCommand::TestSound => output.trigger(KeyAction::Press),
-                RuntimeCommand::Shutdown => Ok(()),
-            },
-        )
+        consume_audio_events_with_commands(receiver, commands, output)
     }
 
     /// Plays input actions on the calling thread until shutdown is requested.
@@ -96,12 +81,166 @@ impl AudioEventLoop {
     /// Keeping this loop on the thread that creates the audio stream is
     /// required by CoreAudio, whose CPAL stream is not Send on macOS.
     pub fn run_until_shutdown(self, shutdown: Receiver<()>) -> Result<()> {
-        consume_events_until(self.receiver, shutdown, |action| {
-            self.output.trigger(action)
-        })
+        consume_events_until_with_recovery(self.receiver, shutdown, self.output)
     }
 }
 
+const MAX_RECOVERY_ATTEMPTS: u8 = 5;
+
+fn recovery_delay(attempt: u8) -> Duration {
+    let multiplier = 1_u64 << u32::from(attempt.saturating_sub(1).min(3));
+    Duration::from_millis(100 * multiplier)
+}
+
+fn recover_if_needed(
+    output: &mut AudioOutput,
+    attempts: &mut u8,
+    retry_at: &mut Option<Instant>,
+) -> Result<()> {
+    if !output.needs_recovery() {
+        *attempts = 0;
+        *retry_at = None;
+        return Ok(());
+    }
+
+    let now = Instant::now();
+    if retry_at.is_some_and(|deadline| now < deadline) {
+        return Ok(());
+    }
+
+    match output.recover() {
+        Ok(()) => {
+            *attempts = 0;
+            *retry_at = None;
+        }
+        Err(error) => {
+            *attempts += 1;
+            if *attempts >= MAX_RECOVERY_ATTEMPTS {
+                bail!(
+                    "audio output recovery failed after {MAX_RECOVERY_ATTEMPTS} attempts: {error:#}"
+                );
+            }
+            *retry_at = Some(Instant::now() + recovery_delay(*attempts));
+        }
+    }
+    Ok(())
+}
+
+fn trigger_or_recover(
+    output: &mut AudioOutput,
+    action: KeyAction,
+    attempts: &mut u8,
+    retry_at: &mut Option<Instant>,
+) -> Result<()> {
+    recover_if_needed(output, attempts, retry_at)?;
+    if output.needs_recovery() {
+        return Ok(());
+    }
+    match output.trigger(action) {
+        Ok(()) => Ok(()),
+        Err(_) if output.needs_recovery() => {
+            recover_if_needed(output, attempts, retry_at)?;
+            Ok(())
+        }
+        Err(error) => Err(error).context("failed to play keyboard action"),
+    }
+}
+
+fn consume_events_with_recovery(
+    receiver: InputEventReceiver,
+    mut output: AudioOutput,
+) -> Result<()> {
+    let mut attempts = 0;
+    let mut retry_at = None;
+    loop {
+        recover_if_needed(&mut output, &mut attempts, &mut retry_at)?;
+        match receiver.recv_timeout(Duration::from_millis(25)) {
+            Ok(action) => trigger_or_recover(&mut output, action, &mut attempts, &mut retry_at)?,
+            Err(error)
+                if error
+                    .downcast_ref::<RecvTimeoutError>()
+                    .is_some_and(|kind| *kind == RecvTimeoutError::Timeout) => {}
+            Err(error)
+                if error
+                    .downcast_ref::<RecvTimeoutError>()
+                    .is_some_and(|kind| *kind == RecvTimeoutError::Disconnected) =>
+            {
+                return Ok(());
+            }
+            Err(error) => return Err(error).context("failed to receive keyboard action"),
+        }
+    }
+}
+
+fn consume_events_until_with_recovery(
+    receiver: InputEventReceiver,
+    shutdown: Receiver<()>,
+    mut output: AudioOutput,
+) -> Result<()> {
+    let mut attempts = 0;
+    let mut retry_at = None;
+    loop {
+        match shutdown.try_recv() {
+            Ok(()) | Err(TryRecvError::Disconnected) => return Ok(()),
+            Err(TryRecvError::Empty) => {}
+        }
+        recover_if_needed(&mut output, &mut attempts, &mut retry_at)?;
+        match receiver.recv_timeout(Duration::from_millis(25)) {
+            Ok(action) => trigger_or_recover(&mut output, action, &mut attempts, &mut retry_at)?,
+            Err(error)
+                if error
+                    .downcast_ref::<RecvTimeoutError>()
+                    .is_some_and(|kind| *kind == RecvTimeoutError::Timeout) => {}
+            Err(error)
+                if error
+                    .downcast_ref::<RecvTimeoutError>()
+                    .is_some_and(|kind| *kind == RecvTimeoutError::Disconnected) =>
+            {
+                return Ok(());
+            }
+            Err(error) => return Err(error).context("failed to receive keyboard action"),
+        }
+    }
+}
+
+fn consume_audio_events_with_commands(
+    receiver: InputEventReceiver,
+    commands: Receiver<RuntimeCommand>,
+    mut output: AudioOutput,
+) -> Result<()> {
+    let mut attempts = 0;
+    let mut retry_at = None;
+    loop {
+        match commands.try_recv() {
+            Ok(RuntimeCommand::Shutdown) | Err(TryRecvError::Disconnected) => return Ok(()),
+            Ok(RuntimeCommand::SetVolume(volume)) => output.set_volume(volume)?,
+            Ok(RuntimeCommand::SetMuted(muted)) => output.set_muted(muted),
+            Ok(RuntimeCommand::SetProfile(profile)) => output.set_profile(profile),
+            Ok(RuntimeCommand::TestSound) => {
+                trigger_or_recover(&mut output, KeyAction::Press, &mut attempts, &mut retry_at)?
+            }
+            Err(TryRecvError::Empty) => {}
+        }
+        recover_if_needed(&mut output, &mut attempts, &mut retry_at)?;
+        match receiver.recv_timeout(Duration::from_millis(25)) {
+            Ok(action) => trigger_or_recover(&mut output, action, &mut attempts, &mut retry_at)?,
+            Err(error)
+                if error
+                    .downcast_ref::<RecvTimeoutError>()
+                    .is_some_and(|kind| *kind == RecvTimeoutError::Timeout) => {}
+            Err(error)
+                if error
+                    .downcast_ref::<RecvTimeoutError>()
+                    .is_some_and(|kind| *kind == RecvTimeoutError::Disconnected) =>
+            {
+                return Ok(());
+            }
+            Err(error) => return Err(error).context("failed to receive keyboard action"),
+        }
+    }
+}
+
+#[cfg(test)]
 fn consume_events(
     receiver: InputEventReceiver,
     mut trigger: impl FnMut(KeyAction) -> Result<()>,
@@ -115,6 +254,7 @@ fn consume_events(
     }
 }
 
+#[cfg(test)]
 fn consume_events_with_commands(
     receiver: InputEventReceiver,
     commands: Receiver<RuntimeCommand>,
@@ -146,6 +286,7 @@ fn consume_events_with_commands(
     }
 }
 
+#[cfg(test)]
 fn consume_events_until(
     receiver: InputEventReceiver,
     shutdown: Receiver<()>,
@@ -178,13 +319,27 @@ fn consume_events_until(
 #[cfg(test)]
 mod tests {
     use super::{
-        RuntimeCommand, consume_events, consume_events_until, consume_events_with_commands,
+        MAX_RECOVERY_ATTEMPTS, RuntimeCommand, consume_events, consume_events_until,
+        consume_events_with_commands, recovery_delay,
     };
     use anyhow::{Context, Result, bail};
     use patingog_core::KeyAction;
     use patingog_input::event_channel;
     use std::sync::mpsc;
     use std::time::Duration;
+
+    #[test]
+    fn recovery_backoff_is_bounded_and_attempt_count_is_limited() {
+        assert_eq!(recovery_delay(1), Duration::from_millis(100));
+        assert_eq!(recovery_delay(2), Duration::from_millis(200));
+        assert_eq!(recovery_delay(3), Duration::from_millis(400));
+        assert_eq!(recovery_delay(4), Duration::from_millis(800));
+        assert_eq!(
+            recovery_delay(MAX_RECOVERY_ATTEMPTS),
+            Duration::from_millis(800)
+        );
+        assert_eq!(MAX_RECOVERY_ATTEMPTS, 5);
+    }
 
     #[test]
     fn forwards_press_and_release_until_channel_closes() -> Result<()> {
