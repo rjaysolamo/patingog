@@ -60,8 +60,13 @@ struct SoundDesignSettings {
     release_ms: u16,
 }
 
-const fn default_pitch() -> u16 { 100 }
-const fn default_sustain() -> u8 { 100 }
+const fn default_pitch() -> u16 {
+    100
+}
+
+const fn default_sustain() -> u8 {
+    100
+}
 
 impl Default for SoundDesignSettings {
     fn default() -> Self {
