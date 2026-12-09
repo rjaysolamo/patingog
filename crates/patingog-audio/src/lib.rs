@@ -79,6 +79,31 @@ pub fn output_devices() -> Result<Vec<String>> {
     Ok(names)
 }
 
+fn render_profiles(
+    sample_rate: u32,
+    sound_design: SoundDesign,
+) -> Result<Vec<(AudioBuffer, AudioBuffer)>> {
+    let mut profiles = Vec::with_capacity(SwitchProfile::ALL.len());
+    for profile in SwitchProfile::ALL {
+        let press = render_key_sound_with_design(
+            profile,
+            KeyAction::Press,
+            sample_rate,
+            sound_design,
+        )
+        .with_context(|| format!("failed to render {profile:?} designed key press sound"))?;
+        let release = render_key_sound_with_design(
+            profile,
+            KeyAction::Release,
+            sample_rate,
+            sound_design,
+        )
+        .with_context(|| format!("failed to render {profile:?} designed key release sound"))?;
+        profiles.push((press, release));
+    }
+    Ok(profiles)
+}
+
 /// Persistent system audio output with a small lock-free sound voice pool.
 ///
 /// Construct this once and call trigger for key press/release events. The audio
@@ -125,24 +150,7 @@ impl AudioOutput {
             .context("cannot read audio device configuration")?;
         let config: StreamConfig = supported.into();
         let sample_rate = config.sample_rate;
-        let mut profiles = Vec::with_capacity(SwitchProfile::ALL.len());
-        for selected in SwitchProfile::ALL {
-            let press = render_key_sound_with_design(
-                selected,
-                KeyAction::Press,
-                sample_rate,
-                sound_design,
-            )
-            .with_context(|| format!("failed to render {selected:?} designed key press sound"))?;
-            let release = render_key_sound_with_design(
-                selected,
-                KeyAction::Release,
-                sample_rate,
-                sound_design,
-            )
-            .with_context(|| format!("failed to render {selected:?} designed key release sound"))?;
-            profiles.push((press, release));
-        }
+        let profiles = render_profiles(sample_rate, sound_design)?;
         let voices = Arc::new(VoiceBank::new(&profiles, profile));
         let stream_error = Arc::new(AtomicBool::new(false));
         let channels = usize::from(config.channels).max(1);
@@ -323,9 +331,40 @@ where
 
 #[cfg(test)]
 mod tests {
-    use super::{DEFAULT_VOLUME, MAX_VOLUME, OUTPUT_CEILING, VOICE_COUNT, VoiceBank};
-    use patingog_core::{KeyAction, SwitchProfile, render_key_sound};
+    use super::{
+        DEFAULT_VOLUME, MAX_VOLUME, OUTPUT_CEILING, VOICE_COUNT, VoiceBank, render_profiles,
+    };
+    use patingog_core::{KeyAction, SoundDesign, SwitchProfile, render_key_sound};
     use std::sync::atomic::Ordering;
+
+    #[test]
+    fn pre_renders_all_profiles_with_a_valid_sound_design() -> anyhow::Result<()> {
+        let design = SoundDesign {
+            pitch_percent: 125,
+            attack_ms: 1,
+            decay_ms: 1,
+            sustain_percent: 70,
+            release_ms: 1,
+        };
+        let profiles = render_profiles(44_100, design)?;
+        assert_eq!(profiles.len(), SwitchProfile::ALL.len());
+        assert!(profiles.iter().all(|(press, release)| {
+            press.sample_rate() == 44_100
+                && release.sample_rate() == 44_100
+                && !press.is_empty()
+                && !release.is_empty()
+        }));
+        Ok(())
+    }
+
+    #[test]
+    fn rejects_a_sound_design_that_cannot_fit_every_profile() {
+        let design = SoundDesign {
+            attack_ms: 100,
+            ..SoundDesign::default()
+        };
+        assert!(render_profiles(44_100, design).is_err());
+    }
 
     #[test]
     fn limiter_keeps_extreme_mixed_samples_inside_the_output_ceiling() {
