@@ -48,7 +48,7 @@ pub fn preview_sound_on_device_with_design(
     output
         .trigger(KeyAction::Press)
         .context("failed to play sound preview")?;
-    thread::sleep(Duration::from_millis(110));
+    thread::sleep(Duration::from_millis(200));
     Ok(())
 }
 
