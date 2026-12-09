@@ -25,7 +25,7 @@ macOS / Windows / Linux native adapters
 ```
 
 - `crates/patingog-core`: platform-independent key-action model, switch profiles, and procedural sound synthesis.
-- `crates/patingog-audio`: output-device enumeration and selection, persistent audio stream, and fixed-size overlapping voice pool. Desktop sound previews use the same selected output device as live sessions.
+- `crates/patingog-audio`: output-device enumeration and selection, persistent audio stream, fixed-size overlapping voice pool, and pre-rendering of all built-in profiles with a validated `SoundDesign`. The selected design is retained across bounded stream recovery. Desktop previews use the same selected output device and design as live sessions.
 - `crates/patingog-input`: bounded, non-blocking press/release event transport and the backend lifecycle contract.
 - `crates/patingog-runtime`: consumes input actions, triggers matching audio playback, exits cleanly when the input sender disconnects, and can report bounded audio recovery updates to the desktop diagnostics view.
 - `platforms/input-manager`: standalone cross-platform facade that selects and controls the native adapter for the current OS.
@@ -50,7 +50,7 @@ OS-specific dependencies and any required unsafe code remain isolated from the p
 
 ## Audio callback rules
 
-The CPAL callback must not allocate, lock, block, or perform file/network I/O. Sound buffers are rendered before stream startup. A fixed-size voice pool uses atomic state to trigger and mix short press/release sounds. The stream is kept alive by AudioOutput and playback errors are surfaced to the caller. When CPAL reports a stream error, the runtime recreates the stream for the same selected device, preserving the active profile, volume, and mute state. Recovery uses five bounded attempts with a capped delay; if the selected device remains unavailable, the runtime stops with an actionable error and does not silently switch devices.
+The CPAL callback must not allocate, lock, block, or perform file/network I/O. Sound buffers, including selected pitch and ADSR settings, are rendered before stream startup. A fixed-size voice pool uses atomic state to trigger and mix short press/release sounds. The stream is kept alive by AudioOutput and playback errors are surfaced to the caller. When CPAL reports a stream error, the runtime recreates the stream for the same selected device, preserving the active profile, volume, and mute state. Recovery uses five bounded attempts with a capped delay; if the selected device remains unavailable, the runtime stops with an actionable error and does not silently switch devices.
 
 ## Input queue rules
 
