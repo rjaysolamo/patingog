@@ -85,20 +85,16 @@ fn render_profiles(
 ) -> Result<Vec<(AudioBuffer, AudioBuffer)>> {
     let mut profiles = Vec::with_capacity(SwitchProfile::ALL.len());
     for profile in SwitchProfile::ALL {
-        let press = render_key_sound_with_design(
-            profile,
-            KeyAction::Press,
-            sample_rate,
-            sound_design,
-        )
-        .with_context(|| format!("failed to render {profile:?} designed key press sound"))?;
-        let release = render_key_sound_with_design(
-            profile,
-            KeyAction::Release,
-            sample_rate,
-            sound_design,
-        )
-        .with_context(|| format!("failed to render {profile:?} designed key release sound"))?;
+        let press =
+            render_key_sound_with_design(profile, KeyAction::Press, sample_rate, sound_design)
+                .with_context(|| {
+                    format!("failed to render {profile:?} designed key press sound")
+                })?;
+        let release =
+            render_key_sound_with_design(profile, KeyAction::Release, sample_rate, sound_design)
+                .with_context(|| {
+                    format!("failed to render {profile:?} designed key release sound")
+                })?;
         profiles.push((press, release));
     }
     Ok(profiles)
