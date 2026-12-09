@@ -225,16 +225,17 @@ fn start_runtime(
                 .request_permission()
                 .context("keyboard input permission was not granted")?;
             let receiver = input.start(256).context("could not start keyboard input")?;
-            let runtime = AudioEventLoop::new_with_output_device_and_design(
+            let runtime_result = AudioEventLoop::new_with_output_device_and_design(
                 receiver,
                 selected.profile.audio_profile(),
                 selected.output_device.as_deref(),
                 selected.sound_design.into(),
             )
-            .context("could not initialize keyboard sound playback")?;
-            let _ = status_tx.send(("Keyboard sounds are active.".to_string(), true));
-            let runtime_result =
-                runtime.run_with_commands_and_status(command_rx, status_tx.clone());
+            .context("could not initialize keyboard sound playback")
+            .and_then(|runtime| {
+                let _ = status_tx.send(("Keyboard sounds are active.".to_string(), true));
+                runtime.run_with_commands_and_status(command_rx, status_tx.clone())
+            });
             let stop_result = input.stop().context("failed to stop keyboard input");
             runtime_result?;
             stop_result?;
