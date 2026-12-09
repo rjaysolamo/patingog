@@ -6,7 +6,9 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use anyhow::{Context, Result, bail, ensure};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{FromSample, Sample, SampleFormat, SizedSample, Stream, StreamConfig};
-use patingog_core::{AudioBuffer, KeyAction, SwitchProfile, render_key_sound};
+use patingog_core::{
+    AudioBuffer, KeyAction, SoundDesign, SwitchProfile, render_key_sound_with_design,
+};
 
 const VOICE_COUNT: usize = 8;
 const OUTPUT_CEILING: f32 = 0.5;
@@ -86,6 +88,7 @@ pub struct AudioOutput {
     voices: Arc<VoiceBank>,
     stream_error: Arc<AtomicBool>,
     selected_device: Option<String>,
+    sound_design: SoundDesign,
 }
 
 impl AudioOutput {
@@ -96,6 +99,16 @@ impl AudioOutput {
 
     /// Opens a named output device, or the system default when no name is selected.
     pub fn new_for_device(profile: SwitchProfile, device_name: Option<&str>) -> Result<Self> {
+        Self::new_for_device_with_design(profile, device_name, SoundDesign::default())
+    }
+
+    /// Opens an output device and pre-renders every profile with bounded sound design.
+    pub fn new_for_device_with_design(
+        profile: SwitchProfile,
+        device_name: Option<&str>,
+        sound_design: SoundDesign,
+    ) -> Result<Self> {
+        sound_design.validate()?;
         let host = cpal::default_host();
         let device = match device_name {
             Some(name) => host
@@ -114,10 +127,20 @@ impl AudioOutput {
         let sample_rate = config.sample_rate;
         let mut profiles = Vec::with_capacity(SwitchProfile::ALL.len());
         for selected in SwitchProfile::ALL {
-            let press = render_key_sound(selected, KeyAction::Press, sample_rate)
-                .with_context(|| format!("failed to render {selected:?} key press sound"))?;
-            let release = render_key_sound(selected, KeyAction::Release, sample_rate)
-                .with_context(|| format!("failed to render {selected:?} key release sound"))?;
+            let press = render_key_sound_with_design(
+                selected,
+                KeyAction::Press,
+                sample_rate,
+                sound_design,
+            )
+            .with_context(|| format!("failed to render {selected:?} designed key press sound"))?;
+            let release = render_key_sound_with_design(
+                selected,
+                KeyAction::Release,
+                sample_rate,
+                sound_design,
+            )
+            .with_context(|| format!("failed to render {selected:?} designed key release sound"))?;
             profiles.push((press, release));
         }
         let voices = Arc::new(VoiceBank::new(&profiles, profile));
@@ -154,6 +177,7 @@ impl AudioOutput {
             voices,
             stream_error,
             selected_device: device_name.map(str::to_owned),
+            sound_design,
         })
     }
 
@@ -196,8 +220,12 @@ impl AudioOutput {
             .context("active audio profile is invalid")?;
         let volume = self.voices.volume.load(Ordering::Acquire) as u8;
         let muted = self.voices.muted.load(Ordering::Acquire);
-        let replacement = Self::new_for_device(profile, self.selected_device.as_deref())
-            .context("could not recreate the selected audio output")?;
+        let replacement = Self::new_for_device_with_design(
+            profile,
+            self.selected_device.as_deref(),
+            self.sound_design,
+        )
+        .context("could not recreate the selected audio output")?;
         replacement.set_volume(volume)?;
         replacement.set_muted(muted);
         *self = replacement;
