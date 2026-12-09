@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, bail};
 use patingog_audio::AudioOutput;
-use patingog_core::{KeyAction, SwitchProfile};
+use patingog_core::{KeyAction, SoundDesign, SwitchProfile};
 use patingog_input::InputEventReceiver;
 
 /// Commands that control an active keyboard sound session.
@@ -32,7 +32,17 @@ pub fn preview_sound_on_device(
     volume: u8,
     device_name: Option<&str>,
 ) -> Result<()> {
-    let output = AudioOutput::new_for_device(profile, device_name)
+    preview_sound_on_device_with_design(profile, volume, device_name, SoundDesign::default())
+}
+
+/// Pre-renders and plays a profile preview using the selected sound design.
+pub fn preview_sound_on_device_with_design(
+    profile: SwitchProfile,
+    volume: u8,
+    device_name: Option<&str>,
+    sound_design: SoundDesign,
+) -> Result<()> {
+    let output = AudioOutput::new_for_device_with_design(profile, device_name, sound_design)
         .context("failed to initialize sound preview")?;
     output.set_volume(volume)?;
     output
@@ -60,7 +70,22 @@ impl AudioEventLoop {
         profile: SwitchProfile,
         device_name: Option<&str>,
     ) -> Result<Self> {
-        let output = AudioOutput::new_for_device(profile, device_name)
+        Self::new_with_output_device_and_design(
+            receiver,
+            profile,
+            device_name,
+            SoundDesign::default(),
+        )
+    }
+
+    /// Initializes audio playback with a pre-rendered sound design.
+    pub fn new_with_output_device_and_design(
+        receiver: InputEventReceiver,
+        profile: SwitchProfile,
+        device_name: Option<&str>,
+        sound_design: SoundDesign,
+    ) -> Result<Self> {
+        let output = AudioOutput::new_for_device_with_design(profile, device_name, sound_design)
             .context("failed to initialize PATINGOG audio")?;
         Ok(Self { receiver, output })
     }
