@@ -25,6 +25,9 @@ Linux users need the GTK/WebKit runtime dependencies used by Dioxus Desktop. Tes
 ## Interface and motion
 
 - Sound profiles can be marked as favorites; the Favorites-only filter and selections persist in the local settings file across restarts. Existing settings files without a favorites field remain compatible.
+- Sound designer pitch and ADSR values are converted to the shared `patingog-core::SoundDesign` type. The Preview design action renders and plays the current selection without keyboard monitoring; profile-card previews use the same settings.
+- Starting keyboard monitoring pre-renders all built-in profiles with the selected sound design before the CPAL callback starts. The callback still only reads prepared sample buffers; it does not synthesize, allocate, lock, or perform I/O. Edits made during an active session take effect after stopping and starting the session again.
+- A sound design must fit every built-in press and release buffer because profiles can be switched while monitoring is active. Invalid envelope combinations return an actionable rendering error rather than being silently truncated.
 - The Custom sound packs panel imports validated JSON manifests into the app-owned `sound-packs/` directory, lists installed packs, previews/selects their referenced synthesis profile, exports to a new path, and removes local manifests. Duplicate IDs and export overwrites are rejected. Import/export paths are entered as absolute paths.
 - `katang-style` supplies the semantic dark theme and typed style-transition API.
 - `katang-easing` supplies the InOutCubic curve for a 3D flip when selecting a sound; Katang owns deterministic transition sampling while Dioxus renders each frame.
@@ -35,7 +38,7 @@ Linux users need the GTK/WebKit runtime dependencies used by Dioxus Desktop. Tes
 
 ## Runtime and privacy
 
-- Sound-card previews play through the currently selected output device, without starting keyboard monitoring.
+- Sound-card and Sound Designer previews play through the currently selected output device, without starting keyboard monitoring. Both use the current bounded pitch and ADSR settings.
 - The Audio output panel can refresh the available device list after headphones, Bluetooth devices, or USB audio interfaces are connected or disconnected.
 - The Audio diagnostics panel shows engine state, selected output device availability, and the latest audio recovery or failure event; diagnostics remain local.
 - When automatic recovery exhausts its retry budget, the failure is shown with a retry action rather than silently switching output devices.
