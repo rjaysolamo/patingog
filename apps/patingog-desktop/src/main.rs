@@ -1350,7 +1350,10 @@ fn output_device_state(selected: Option<&str>, devices: &[String]) -> &'static s
 
 #[cfg(test)]
 mod tests {
-    use super::{DEFAULT_VOLUME, Settings, SwitchProfile, audio_engine_state, output_device_state};
+    use super::{
+        DEFAULT_VOLUME, Settings, SoundDesignSettings, SwitchProfile, audio_engine_state,
+        output_device_state,
+    };
 
     #[test]
     fn audio_engine_state_reports_runtime_transitions() {
@@ -1405,6 +1408,7 @@ mod tests {
                 muted: false,
                 output_device: None,
                 favorites: Vec::new(),
+                sound_design: SoundDesignSettings::default(),
             }
         );
     }
