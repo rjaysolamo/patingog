@@ -13,7 +13,7 @@ use directories::ProjectDirs;
 use katang_easing::Ease;
 use katang_style::{StyleTransition, Theme, TransitionSpec};
 use patingog_audio::{DEFAULT_VOLUME, MAX_VOLUME, output_devices};
-use patingog_core::SwitchProfile as AudioProfile;
+use patingog_core::{SoundDesign, SwitchProfile as AudioProfile};
 use patingog_input_manager::PlatformInput;
 use patingog_runtime::{AudioEventLoop, RuntimeCommand};
 use patingog_sounds::{CustomSoundPack, CustomSoundPackStore, SoundPack};
@@ -66,6 +66,18 @@ const fn default_pitch() -> u16 {
 
 const fn default_sustain() -> u8 {
     100
+}
+
+impl From<SoundDesignSettings> for SoundDesign {
+    fn from(settings: SoundDesignSettings) -> Self {
+        Self {
+            pitch_percent: settings.pitch_percent,
+            attack_ms: settings.attack_ms,
+            decay_ms: settings.decay_ms,
+            sustain_percent: settings.sustain_percent,
+            release_ms: settings.release_ms,
+        }
+    }
 }
 
 impl Default for SoundDesignSettings {
@@ -213,15 +225,17 @@ fn start_runtime(
                 .request_permission()
                 .context("keyboard input permission was not granted")?;
             let receiver = input.start(256).context("could not start keyboard input")?;
-            let runtime = AudioEventLoop::new_with_output_device(
+            let runtime_result = AudioEventLoop::new_with_output_device_and_design(
                 receiver,
                 selected.profile.audio_profile(),
                 selected.output_device.as_deref(),
+                selected.sound_design.into(),
             )
-            .context("could not initialize keyboard sound playback")?;
-            let _ = status_tx.send(("Keyboard sounds are active.".to_string(), true));
-            let runtime_result =
-                runtime.run_with_commands_and_status(command_rx, status_tx.clone());
+            .context("could not initialize keyboard sound playback")
+            .and_then(|runtime| {
+                let _ = status_tx.send(("Keyboard sounds are active.".to_string(), true));
+                runtime.run_with_commands_and_status(command_rx, status_tx.clone())
+            });
             let stop_result = input.stop().context("failed to stop keyboard input");
             runtime_result?;
             stop_result?;
@@ -704,7 +718,25 @@ fn App() -> Element {
                             small { "0 – 100 ms · fade-out duration" }
                         }
                     }
-                    p { class: "designer-note", "Changes are stored with local preferences when you select Save preferences. Designed playback integration is the next step." }
+                    div { class: "designer-actions",
+                        button {
+                            class: "control-button",
+                            onclick: move |_| {
+                                let selected = settings.read().clone();
+                                match patingog_runtime::preview_sound_on_device_with_design(
+                                    selected.profile.audio_profile(),
+                                    selected.volume,
+                                    selected.output_device.as_deref(),
+                                    selected.sound_design.into(),
+                                ) {
+                                    Ok(()) => status.set("Designed sound preview played.".to_string()),
+                                    Err(error) => status.set(format!("Could not preview sound design: {error:#}")),
+                                }
+                            },
+                            "Preview design"
+                        }
+                        p { class: "designer-note", "Designed settings apply to previews and the next keyboard session. Stop and restart monitoring to apply edits made during an active session; synthesis is pre-rendered before audio playback." }
+                    }
                 }
                 div { class: "panel",
                     div { class: "panel-heading",
@@ -1085,10 +1117,11 @@ fn select_profile(
     selection_motion.set(0.0);
     selection_transition.set(Some((transition, Instant::now())));
     let selected = settings.read().clone();
-    match patingog_runtime::preview_sound_on_device(
+    match patingog_runtime::preview_sound_on_device_with_design(
         profile.audio_profile(),
         selected.volume,
         selected.output_device.as_deref(),
+        selected.sound_design.into(),
     ) {
         Ok(()) => status.set(format!("Previewing {} sound.", profile.sound_pack().name())),
         Err(error) => status.set(format!("Could not preview sound: {error:#}")),
