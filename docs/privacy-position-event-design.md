@@ -1,6 +1,6 @@
 # Privacy design proposal: position-aware input events
 
-**Status: proposal for maintainer review. No position-aware input code is implemented.**
+**Status: storage-boundary decision approved; remaining design decisions are still pending. No position-aware input code is implemented.**
 
 PATINGOG currently forwards only `KeyAction::Press` and
 `KeyAction::Release`. Platform adapters intentionally discard key identity.
@@ -105,8 +105,9 @@ identifiers are prohibited. Do not quietly reinterpret the acceptance criteria.
 
 ## Maintainer decisions required
 
-- [ ] Resolve the conflict between transient runtime positions and local
-  per-position configuration in issue #58.
+- [x] Resolve the conflict between transient runtime positions and local
+  per-position configuration: static user-authored mappings may be stored
+  locally; runtime event occurrences may not.
 - [ ] Approve the exact finite physical-position table and its versioning.
 - [ ] Approve whether optional position-aware events are disabled by default
   and how users explicitly enable them.
