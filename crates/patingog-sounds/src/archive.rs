@@ -178,11 +178,6 @@ pub fn import_archive(bytes: &[u8]) -> Result<ImportedSoundPackArchive> {
             entry.is_file() && !entry.is_dir() && !entry.is_symlink(),
             "sound-pack ZIP entries must be regular files"
         );
-        ensure!(
-            entry.version_needed() < 45,
-            "ZIP64 sound-pack entries are not supported"
-        );
-
         let name = entry.name().to_owned();
         ensure!(
             names.insert(name.clone()),
