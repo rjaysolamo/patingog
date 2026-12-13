@@ -136,6 +136,16 @@ jobs:
         run: |
           find . -maxdepth 1 -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS
           test -s SHA256SUMS
+      - name: Verify release checksums and artifact count
+        working-directory: release-assets
+        shell: bash
+        run: |
+          expected_files=5
+          actual_files="$(find . -maxdepth 1 -type f ! -name SHA256SUMS | wc -l)"
+          checksum_entries="$(wc -l < SHA256SUMS)"
+          test "$actual_files" -eq "$expected_files"
+          test "$checksum_entries" -eq "$expected_files"
+          sha256sum --check SHA256SUMS
       - name: Generate signed artifact provenance
         uses: actions/attest@v4
         with:
