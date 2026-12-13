@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender, TryRecvError};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -15,6 +15,7 @@ use katang_easing::Ease;
 use katang_style::{StyleTransition, Theme, TransitionSpec};
 use patingog_audio::{DEFAULT_VOLUME, MAX_VOLUME, output_devices};
 use patingog_core::{SoundDesign, SwitchProfile as AudioProfile};
+use patingog_input_manager::mouse::PlatformMouseInput;
 use patingog_input_manager::PlatformInput;
 use patingog_runtime::{AudioEventLoop, RuntimeCommand};
 use patingog_sounds::{CustomSoundPack, CustomSoundPackStore, SoundPack};
@@ -320,73 +321,309 @@ fn create_tray_menu() -> Result<TrayMenu> {
     })
 }
 
-fn start_runtime(
+fn ensure_audio_runtime(
     selected: Settings,
-    acknowledged: bool,
     mut command_sender: Signal<Option<Sender<RuntimeCommand>>>,
     mut status_receiver: Signal<Option<Receiver<(String, bool)>>>,
+    mut status_sender: Signal<Option<Sender<(String, bool)>>>,
     mut status: Signal<String>,
-) {
-    if !acknowledged {
-        status.set(
-            "Review the keyboard-monitoring privacy notice and confirm before starting."
-                .to_string(),
-        );
-        return;
-    }
-    if command_sender.read().is_some() {
-        return;
+) -> Result<(Sender<RuntimeCommand>, Sender<(String, bool)>)> {
+    if let Some(sender) = command_sender.read().as_ref().cloned() {
+        let status = status_sender
+            .read()
+            .as_ref()
+            .cloned()
+            .context("audio runtime status channel is unavailable")?;
+        return Ok((sender, status));
     }
 
     let (command_tx, command_rx) = mpsc::channel();
     let (status_tx, status_rx) = mpsc::channel();
-    let _ = command_tx.send(RuntimeCommand::SetVolume(selected.volume));
-    let _ = command_tx.send(RuntimeCommand::SetMuted(selected.muted));
-    command_sender.set(Some(command_tx));
+    command_sender.set(Some(command_tx.clone()));
     status_receiver.set(Some(status_rx));
-    status.set("Starting keyboard sounds...".to_string());
+    status_sender.set(Some(status_tx.clone()));
+    status.set("Starting audio engine...".to_string());
 
+    let worker_status = status_tx.clone();
+    thread::spawn(move || {
+        let result = AudioEventLoop::new_command_only_with_output_device_and_design(
+            selected.profile.audio_profile(),
+            selected.output_device.as_deref(),
+            sound_design_for(&selected, selected.profile).into(),
+        )
+        .context("could not initialize PATINGOG audio")
+        .and_then(|runtime| {
+            worker_status
+                .send(("Audio runtime active.".to_string(), true))
+                .context("audio runtime status receiver disconnected")?;
+            runtime.run_with_commands_and_status(command_rx, worker_status.clone())
+        });
+
+        match result {
+            Ok(()) => {
+                let _ = worker_status.send(("Audio runtime stopped.".to_string(), false));
+            }
+            Err(error) => {
+                let _ = worker_status.send((format!("Audio runtime failed: {error:#}"), false));
+            }
+        }
+    });
+
+    Ok((command_tx, status_tx))
+}
+
+fn start_keyboard_input(
+    selected: Settings,
+    acknowledged: bool,
+    command_sender: Signal<Option<Sender<RuntimeCommand>>>,
+    status_receiver: Signal<Option<Receiver<(String, bool)>>>,
+    status_sender: Signal<Option<Sender<(String, bool)>>>,
+    mut keyboard_stop_sender: Signal<Option<Sender<()>>>,
+    mouse_stop_sender: Signal<Option<Sender<()>>>,
+    mut status: Signal<String>,
+) {
+    if !acknowledged {
+        status.set("Review and confirm the keyboard privacy notice before starting.".to_string());
+        return;
+    }
+    if keyboard_stop_sender.read().is_some() {
+        return;
+    }
+
+    let (command_tx, worker_status) = match ensure_audio_runtime(
+        selected,
+        command_sender,
+        status_receiver,
+        status_sender,
+        status,
+    ) {
+        Ok(channels) => channels,
+        Err(error) => {
+            status.set(format!("Could not start audio runtime: {error:#}"));
+            return;
+        }
+    };
+
+    let (stop_tx, stop_rx) = mpsc::channel();
+    let (ready_tx, ready_rx) = mpsc::channel::<std::result::Result<(), String>>();
     thread::spawn(move || {
         let mut input = PlatformInput::new();
+        let mut ready = false;
         let result = (|| -> Result<()> {
             input
                 .request_permission()
                 .context("keyboard input permission was not granted")?;
             let receiver = input.start(256).context("could not start keyboard input")?;
-            let runtime_result = AudioEventLoop::new_with_output_device_and_design(
-                receiver,
-                selected.profile.audio_profile(),
-                selected.output_device.as_deref(),
-                sound_design_for(&selected, selected.profile).into(),
-            )
-            .context("could not initialize keyboard sound playback")
-            .and_then(|runtime| {
-                let _ = status_tx.send(("Keyboard sounds are active.".to_string(), true));
-                runtime.run_with_commands_and_status(command_rx, status_tx.clone())
-            });
-            let stop_result = input.stop().context("failed to stop keyboard input");
-            runtime_result?;
-            stop_result?;
-            Ok(())
+            ready_tx
+                .send(Ok(()))
+                .context("keyboard startup receiver disconnected")?;
+            ready = true;
+            let _ = worker_status.send(("Keyboard monitoring active.".to_string(), true));
+
+            loop {
+                match stop_rx.try_recv() {
+                    Ok(()) | Err(TryRecvError::Disconnected) => break,
+                    Err(TryRecvError::Empty) => {}
+                }
+
+                match receiver.recv_timeout(Duration::from_millis(5)) {
+                    Ok(action) => command_tx
+                        .send(RuntimeCommand::TriggerAction(action))
+                        .context("audio runtime stopped while keyboard monitoring was active")?,
+                    Err(error)
+                        if error
+                            .downcast_ref::<RecvTimeoutError>()
+                            .is_some_and(|kind| *kind == RecvTimeoutError::Timeout) => {}
+                    Err(error)
+                        if error
+                            .downcast_ref::<RecvTimeoutError>()
+                            .is_some_and(|kind| *kind == RecvTimeoutError::Disconnected) =>
+                    {
+                        break;
+                    }
+                    Err(error) => return Err(error).context("failed to receive keyboard action"),
+                }
+            }
+
+            input.stop().context("failed to stop keyboard input")
         })();
 
         match result {
             Ok(()) => {
-                let _ = status_tx.send(("Keyboard sounds stopped.".to_string(), false));
+                let _ = worker_status.send(("Keyboard monitoring stopped.".to_string(), true));
             }
             Err(error) => {
-                let detail = format!("Could not run keyboard sounds: {error:#}");
-                let message = if detail.contains("keyboard input permission")
-                    || detail.contains("could not start keyboard input")
-                {
-                    format!("{detail}. {}", permission_guidance())
-                } else {
-                    detail
-                };
-                let _ = status_tx.send((message, false));
+                if !ready {
+                    let _ = ready_tx.send(Err(format!("{error:#}")));
+                }
+                let _ = worker_status.send((format!("Keyboard input failed: {error:#}"), true));
             }
         }
     });
+
+    match ready_rx.recv() {
+        Ok(Ok(())) => {
+            keyboard_stop_sender.set(Some(stop_tx));
+            status.set("Keyboard monitoring is active.".to_string());
+        }
+        Ok(Err(error)) => {
+            status.set(format!("Could not start keyboard monitoring: {error}. {}", permission_guidance()));
+            if mouse_stop_sender.read().is_none() {
+                stop_runtime(command_sender, status);
+            }
+        }
+        Err(error) => {
+            status.set(format!("Keyboard input worker failed during startup: {error}"));
+            if mouse_stop_sender.read().is_none() {
+                stop_runtime(command_sender, status);
+            }
+        }
+    }
+}
+
+fn start_mouse_input(
+    selected: Settings,
+    acknowledged: bool,
+    command_sender: Signal<Option<Sender<RuntimeCommand>>>,
+    status_receiver: Signal<Option<Receiver<(String, bool)>>>,
+    status_sender: Signal<Option<Sender<(String, bool)>>>,
+    mut mouse_stop_sender: Signal<Option<Sender<()>>>,
+    keyboard_stop_sender: Signal<Option<Sender<()>>>,
+    mut status: Signal<String>,
+) {
+    if !acknowledged {
+        status.set("Review and confirm the mouse privacy notice before starting.".to_string());
+        return;
+    }
+    if mouse_stop_sender.read().is_some() {
+        return;
+    }
+
+    let (command_tx, worker_status) = match ensure_audio_runtime(
+        selected,
+        command_sender,
+        status_receiver,
+        status_sender,
+        status,
+    ) {
+        Ok(channels) => channels,
+        Err(error) => {
+            status.set(format!("Could not start audio runtime: {error:#}"));
+            return;
+        }
+    };
+
+    let (stop_tx, stop_rx) = mpsc::channel();
+    let (ready_tx, ready_rx) = mpsc::channel::<std::result::Result<(), String>>();
+    thread::spawn(move || {
+        let mut mouse = PlatformMouseInput::new();
+        let mut ready = false;
+        let result = (|| -> Result<()> {
+            mouse
+                .request_permission()
+                .context("mouse input permission was not granted")?;
+            let receiver = mouse.start(64).context("could not start mouse input")?;
+            ready_tx
+                .send(Ok(()))
+                .context("mouse startup receiver disconnected")?;
+            ready = true;
+            let _ = worker_status.send(("Mouse click monitoring active.".to_string(), true));
+
+            loop {
+                match stop_rx.try_recv() {
+                    Ok(()) | Err(TryRecvError::Disconnected) => break,
+                    Err(TryRecvError::Empty) => {}
+                }
+
+                match receiver.recv_timeout(Duration::from_millis(5)) {
+                    Ok(action) => command_tx
+                        .send(RuntimeCommand::TriggerAction(action.action))
+                        .context("audio runtime stopped while mouse monitoring was active")?,
+                    Err(error)
+                        if error
+                            .downcast_ref::<RecvTimeoutError>()
+                            .is_some_and(|kind| *kind == RecvTimeoutError::Timeout) => {}
+                    Err(error)
+                        if error
+                            .downcast_ref::<RecvTimeoutError>()
+                            .is_some_and(|kind| *kind == RecvTimeoutError::Disconnected) =>
+                    {
+                        break;
+                    }
+                    Err(error) => return Err(error).context("failed to receive mouse action"),
+                }
+            }
+
+            mouse.stop().context("failed to stop mouse input")
+        })();
+
+        match result {
+            Ok(()) => {
+                let _ = worker_status.send(("Mouse click monitoring stopped.".to_string(), true));
+            }
+            Err(error) => {
+                if !ready {
+                    let _ = ready_tx.send(Err(format!("{error:#}")));
+                }
+                let _ = worker_status.send((format!("Mouse input failed: {error:#}"), true));
+            }
+        }
+    });
+
+    match ready_rx.recv() {
+        Ok(Ok(())) => {
+            mouse_stop_sender.set(Some(stop_tx));
+            status.set("Mouse click sounds are active.".to_string());
+        }
+        Ok(Err(error)) => {
+            status.set(format!("Could not start mouse click sounds: {error}. {}", permission_guidance()));
+            if keyboard_stop_sender.read().is_none() {
+                stop_runtime(command_sender, status);
+            }
+        }
+        Err(error) => {
+            status.set(format!("Mouse input worker failed during startup: {error}"));
+            if keyboard_stop_sender.read().is_none() {
+                stop_runtime(command_sender, status);
+            }
+        }
+    }
+}
+
+fn stop_keyboard_input(
+    mut keyboard_stop_sender: Signal<Option<Sender<()>>>,
+    mouse_stop_sender: Signal<Option<Sender<()>>>,
+    command_sender: Signal<Option<Sender<RuntimeCommand>>>,
+    mut status: Signal<String>,
+) {
+    if let Some(sender) = keyboard_stop_sender.read().as_ref() {
+        let _ = sender.send(());
+    }
+    keyboard_stop_sender.set(None);
+
+    if mouse_stop_sender.read().is_none() {
+        stop_runtime(command_sender, status);
+    } else {
+        status.set("Keyboard monitoring stopped. Mouse click monitoring remains active.".to_string());
+    }
+}
+
+fn stop_mouse_input(
+    mut mouse_stop_sender: Signal<Option<Sender<()>>>,
+    keyboard_stop_sender: Signal<Option<Sender<()>>>,
+    command_sender: Signal<Option<Sender<RuntimeCommand>>>,
+    mut status: Signal<String>,
+) {
+    if let Some(sender) = mouse_stop_sender.read().as_ref() {
+        let _ = sender.send(());
+    }
+    mouse_stop_sender.set(None);
+
+    if keyboard_stop_sender.read().is_none() {
+        stop_runtime(command_sender, status);
+    } else {
+        status.set("Mouse click monitoring stopped. Keyboard monitoring remains active.".to_string());
+    }
 }
 
 fn permission_guidance() -> &'static str {
