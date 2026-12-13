@@ -71,7 +71,7 @@ A version 2 manifest declares each audio file and its provenance:
     {
       "path": "assets/thock-press.wav",
       "format": "wav_pcm16_mono",
-      "size_bytes": 4096,
+      "size_bytes": 12000,
       "duration_ms": 120,
       "sample_rate_hz": 48000,
       "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
