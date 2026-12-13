@@ -88,7 +88,6 @@ Before any position-aware event API or dependent per-key/spatial feature is merg
 - This proposal introduces no position-aware code and does not change runtime behavior.
 - Action-only input remains the sole supported mode until all gates are met.
 
-
 ## Proposed v1 physical-position vocabulary (not approved for runtime use)
 
 To resolve the finite-set question, propose a single **US ANSI 104-key geometry profile** for the first position-aware release. Identifiers describe physical slots, not the legends printed on keycaps and not characters produced by a layout.
