@@ -557,13 +557,7 @@ fn stop_keyboard_input(
     if let Some(sender) = keyboard_stop_sender.read().as_ref().cloned() {
         let _ = sender.send(());
     }
-    keyboard_stop_sender.set(None);
-
-    if mouse_stop_sender.read().is_none() {
-        stop_runtime(command_sender, status);
-    } else {
-        status.set("Keyboard monitoring stopped. Mouse click monitoring remains active.".to_string());
-    }
+    status.set("Stopping keyboard monitoring...".to_string());
 }
 
 fn stop_mouse_input(
@@ -575,13 +569,7 @@ fn stop_mouse_input(
     if let Some(sender) = mouse_stop_sender.read().as_ref().cloned() {
         let _ = sender.send(());
     }
-    mouse_stop_sender.set(None);
-
-    if keyboard_stop_sender.read().is_none() {
-        stop_runtime(command_sender, status);
-    } else {
-        status.set("Mouse click monitoring stopped. Keyboard monitoring remains active.".to_string());
-    }
+    status.set("Stopping mouse click monitoring...".to_string());
 }
 
 fn permission_guidance() -> &'static str {
