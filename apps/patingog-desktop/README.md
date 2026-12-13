@@ -54,3 +54,38 @@ Linux users need the GTK/WebKit runtime dependencies used by Dioxus Desktop. Tes
 - The desktop volume control is capped at 40%; previously saved values above the new cap are reduced when loaded.
 - The audio callback applies a smoothed gain ramp and a soft output ceiling of -6 dBFS after mixing overlapping voices.
 - This limits digital sample peaks; it cannot guarantee a particular acoustic loudness or protect speakers from every hardware, operating-system, or user-volume condition. Start with a low macOS system volume and raise it gradually.
+
+## First-run permissions and troubleshooting
+
+The desktop app displays a keyboard-monitoring privacy explanation before the
+user can enable monitoring. The user must acknowledge that explanation before
+the Start action or the tray Start action can begin a session. This
+acknowledgement is session-only and does not grant an operating-system
+permission. Monitoring remains stopped at launch.
+
+- **macOS:** choose Start only after reviewing the rationale. If Input
+  Monitoring is denied or later revoked, open System Settings > Privacy &
+  Security > Input Monitoring, enable PATINGOG, then quit and reopen the app.
+  macOS may require restarting the application before the permission change
+  takes effect.
+- **Windows:** there is no equivalent Input Monitoring permission prompt.
+  Run PATINGOG in a normal interactive desktop session. Secure desktop
+  surfaces are unsupported. If monitoring fails, check whether endpoint
+  security software is blocking the low-level keyboard hook.
+- **Linux:** the current user needs access to the relevant
+  `/dev/input/event*` devices. Configure access using the distribution's
+  documented input group or udev policy, then sign out and back in. Never make
+  input devices world-writable with broad `chmod` permissions.
+
+If no sound plays, open Audio output, choose the intended device or System
+default, refresh the device list, and verify the operating-system output
+volume. Use the Audio diagnostics panel to check device availability and
+runtime failures. Test sound checks the output path without enabling keyboard
+monitoring.
+
+The privacy explanation describes the implemented adapter contract: only
+press/release actions are forwarded to the sound runtime; characters, key
+identities, scan codes, and typed text are not read by these adapters. This is
+not a claim that operating-system permissions are limited to only one
+application or that other software on the device cannot observe keyboard
+input.
