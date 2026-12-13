@@ -3,6 +3,8 @@
 //! This crate starts only when the application explicitly calls start. Its
 //! event receiver carries only KeyAction::Press and KeyAction::Release.
 
+pub mod mouse;
+
 use anyhow::{Context, Result, ensure};
 use patingog_input::{InputBackend, InputEventReceiver, event_channel};
 
