@@ -29,3 +29,6 @@ Do not use the printed numbers as a hard CI gate. Shared CI runners and differen
 Physical input-to-audio latency requires an external loopback setup on each target platform. Record the keyboard, audio interface/device, sample rate, buffer configuration, OS version, CPU architecture, and measurement method. Report median and tail latency from repeated trials. Do not infer a keyboard-to-speaker latency target from this offline benchmark.
 
 No key identity, typed content, or telemetry is captured by this benchmark.
+
+
+The benchmark also prints local runtime counters: total trigger calls, voice-pool overwrites, callback invocations, and rendered frames. These counters help distinguish trigger pressure from voice-pool replacement. They do not measure callback duration, CPAL hardware underruns, or end-to-end device latency.
