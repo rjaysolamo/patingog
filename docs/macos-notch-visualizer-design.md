@@ -63,14 +63,12 @@ Reference:
 
 ## Compatibility matrix
 
-| macOS environment | Supported behavior for this milestone | Notes |
-|---|---|---|
-| macOS versions before 12 | Existing Dioxus window and tray only | No safe-area-dependent notch placement. |
-| macOS 12 and later | Existing window/tray; safe-area-aware compact panel may be evaluated | `NSScreen.safeAreaInsets` is documented for macOS 12+. |
-| Mac with camera housing | Optional panel in a documented unobscured region | Never overlap the housing or assume fixed dimensions. |
-| Mac without camera housing | Existing tray/window; compact panel remains optional | Do not infer support from marketing model names. |
-| External display / multiple displays | Use the screen associated with the app window and recalculate after display changes | Never cache one screen's geometry as a global constant. |
-| Non-macOS platforms | Existing Dioxus window and system tray | No macOS-specific dependency or behavior leaks into other targets. |
+- **macOS versions before 12:** Keep the existing Dioxus window and tray only. Do not use safe-area-dependent notch placement.
+- **macOS 12 and later:** Keep the existing window and tray; a safe-area-aware compact panel may be evaluated. `NSScreen.safeAreaInsets` is documented for macOS 12 and later.
+- **Mac with camera housing:** An optional panel may use a documented unobscured region. It must never overlap the housing or assume fixed dimensions.
+- **Mac without camera housing:** Keep the existing tray/window. The compact panel remains optional; do not infer support from marketing model names.
+- **External display / multiple displays:** Use the screen associated with the app window and recalculate after display changes. Never cache one screen's geometry as a global constant.
+- **Non-macOS platforms:** Keep the existing Dioxus window and system tray. No macOS-specific dependency or behavior should leak into other targets.
 
 This matrix is an API/design baseline, not a claim that hardware compatibility has been tested. The actual minimum macOS deployment target and the availability of required APIs through the current Rust/Dioxus stack must be confirmed in CI and on hardware before implementation.
 
