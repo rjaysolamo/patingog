@@ -539,9 +539,11 @@ mod tests {
                 KeyAction::Release
             });
             super::write_output(&mut output, 2, &bank, &mut gain);
-            assert!(output.iter().all(|sample| {
-                sample.is_finite() && sample.abs() <= OUTPUT_CEILING
-            }));
+            assert!(
+                output
+                    .iter()
+                    .all(|sample| { sample.is_finite() && sample.abs() <= OUTPUT_CEILING })
+            );
         }
         Ok(())
     }
