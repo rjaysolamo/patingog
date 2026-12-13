@@ -17,10 +17,10 @@ mod platform {
     use anyhow::{Context, Result, ensure};
     use evdev::{AttributeSetRef, Device, EventType, KeyCode, RelativeAxisCode, enumerate};
     use patingog_core::KeyAction;
-    use patingog_input::{InputBackend, InputEventSender};
     use patingog_input::mouse::{
         MouseAction, MouseButton, MouseInputBackend, MouseInputEventSender,
     };
+    use patingog_input::{InputBackend, InputEventSender};
 
     const POLL_INTERVAL: Duration = Duration::from_millis(5);
     const DISCOVERY_INTERVAL: Duration = Duration::from_millis(500);
@@ -258,11 +258,13 @@ mod platform {
         }
     }
 
-    fn discover_mouse_devices(mut devices: Vec<(PathBuf, Device)>) -> Result<Vec<(PathBuf, Device)>> {
+    fn discover_mouse_devices(
+        mut devices: Vec<(PathBuf, Device)>,
+    ) -> Result<Vec<(PathBuf, Device)>> {
         for (path, mut device) in enumerate() {
-            let has_mouse_buttons = device
-                .supported_keys()
-                .is_some_and(|keys| keys.contains(KeyCode::BTN_LEFT) || keys.contains(KeyCode::BTN_RIGHT));
+            let has_mouse_buttons = device.supported_keys().is_some_and(|keys| {
+                keys.contains(KeyCode::BTN_LEFT) || keys.contains(KeyCode::BTN_RIGHT)
+            });
             if devices.iter().any(|(known, _)| known == &path)
                 || !device.supported_events().contains(EventType::KEY)
                 || !has_mouse_buttons
@@ -279,11 +281,7 @@ mod platform {
         Ok(devices)
     }
 
-    fn mouse_action_for_event(
-        event_type: EventType,
-        code: u16,
-        value: i32,
-    ) -> Option<MouseAction> {
+    fn mouse_action_for_event(event_type: EventType, code: u16, value: i32) -> Option<MouseAction> {
         if event_type != EventType::KEY {
             return None;
         }
@@ -303,7 +301,7 @@ mod platform {
     }
 
     fn discover_devices(mut devices: Vec<(PathBuf, Device)>) -> Result<Vec<(PathBuf, Device)>> {
-        for (path, mut device) in enumerate() {
+        for (path, device) in enumerate() {
             let has_pointer_axes = device.supported_relative_axes().is_some_and(|axes| {
                 axes.contains(RelativeAxisCode::REL_X) || axes.contains(RelativeAxisCode::REL_Y)
             });
@@ -390,19 +388,31 @@ mod platform {
         fn maps_only_primary_secondary_button_press_and_release() {
             assert_eq!(
                 mouse_action_for_event(EventType::KEY, KeyCode::BTN_LEFT.code(), 1),
-                Some(MouseAction { button: MouseButton::Primary, action: KeyAction::Press })
+                Some(MouseAction {
+                    button: MouseButton::Primary,
+                    action: KeyAction::Press
+                })
             );
             assert_eq!(
                 mouse_action_for_event(EventType::KEY, KeyCode::BTN_LEFT.code(), 0),
-                Some(MouseAction { button: MouseButton::Primary, action: KeyAction::Release })
+                Some(MouseAction {
+                    button: MouseButton::Primary,
+                    action: KeyAction::Release
+                })
             );
             assert_eq!(
                 mouse_action_for_event(EventType::KEY, KeyCode::BTN_RIGHT.code(), 1),
-                Some(MouseAction { button: MouseButton::Secondary, action: KeyAction::Press })
+                Some(MouseAction {
+                    button: MouseButton::Secondary,
+                    action: KeyAction::Press
+                })
             );
             assert_eq!(
                 mouse_action_for_event(EventType::KEY, KeyCode::BTN_RIGHT.code(), 0),
-                Some(MouseAction { button: MouseButton::Secondary, action: KeyAction::Release })
+                Some(MouseAction {
+                    button: MouseButton::Secondary,
+                    action: KeyAction::Release
+                })
             );
         }
 
@@ -445,8 +455,8 @@ mod platform {
 #[cfg(not(target_os = "linux"))]
 mod platform {
     use anyhow::{Result, bail};
-    use patingog_input::{InputBackend, InputEventSender};
     use patingog_input::mouse::{MouseInputBackend, MouseInputEventSender};
+    use patingog_input::{InputBackend, InputEventSender};
 
     /// Linux-only keyboard input adapter.
     pub struct LinuxInputBackend;
