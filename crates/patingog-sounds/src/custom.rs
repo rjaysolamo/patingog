@@ -209,6 +209,34 @@ pub struct SoundPackAsset {
 }
 
 impl SoundPackAsset {
+    /// Creates a validated asset declaration.
+    #[allow(clippy::too_many_arguments)]
+    pub fn new(
+        path: impl Into<String>,
+        format: SoundPackAssetFormat,
+        size_bytes: u32,
+        duration_ms: u16,
+        sample_rate_hz: u32,
+        sha256: impl Into<String>,
+        license: impl Into<String>,
+        attribution: impl Into<String>,
+        source: impl Into<String>,
+    ) -> Result<Self> {
+        let asset = Self {
+            path: path.into(),
+            format,
+            size_bytes,
+            duration_ms,
+            sample_rate_hz,
+            sha256: sha256.into(),
+            license: license.into(),
+            attribution: attribution.into(),
+            source: source.into(),
+        };
+        asset.validate()?;
+        Ok(asset)
+    }
+
     /// Validates a declared audio asset without opening or decoding its bytes.
     pub fn validate(&self) -> Result<()> {
         let mut components = self.path.split('/');
@@ -471,6 +499,26 @@ pub struct SoundPackArchiveManifest {
 }
 
 impl SoundPackArchiveManifest {
+    /// Creates a validated version 2 manifest for licensed audio assets.
+    pub fn new(
+        id: impl Into<String>,
+        name: impl Into<String>,
+        description: impl Into<String>,
+        profile: SwitchProfile,
+        assets: Vec<SoundPackAsset>,
+    ) -> Result<Self> {
+        let manifest = Self {
+            version: 2,
+            id: id.into(),
+            name: name.into(),
+            description: description.into(),
+            profile: profile.as_str().to_string(),
+            assets,
+        };
+        manifest.validate()?;
+        Ok(manifest)
+    }
+
     /// Parses and validates a version 2 asset-bearing manifest.
     pub fn parse(json: &str) -> Result<Self> {
         ensure!(
@@ -768,6 +816,20 @@ mod tests {
             );
         let manifest = super::SoundPackArchiveManifest::parse(&json)?;
         manifest.assets()[0].validate_wav_bytes(&wav)?;
+        Ok(())
+    }
+
+    #[test]
+    fn rejects_actual_wav_bytes_with_a_mismatched_sha256() -> anyhow::Result<()> {
+        let wav = valid_pcm16_wav();
+        let json = VALID_ASSET_MANIFEST
+            .replace(
+                "\"size_bytes\": 12000",
+                &format!("\"size_bytes\": {}", wav.len()),
+            )
+            .replace("\"sample_rate_hz\": 48000", "\"sample_rate_hz\": 8000");
+        let manifest = super::SoundPackArchiveManifest::parse(&json)?;
+        assert!(manifest.assets()[0].validate_wav_bytes(&wav).is_err());
         Ok(())
     }
 
