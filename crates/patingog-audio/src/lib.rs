@@ -142,6 +142,7 @@ pub struct AudioOutput {
     selected_device: Option<String>,
     sound_design: SoundDesign,
     sample_rate: u32,
+    retired_profiles: Vec<Arc<ProfileSamples>>,
 }
 
 impl AudioOutput {
@@ -215,6 +216,7 @@ impl AudioOutput {
             selected_device: device_name.map(str::to_owned),
             sound_design,
             sample_rate,
+            retired_profiles: Vec::new(),
         })
     }
 
@@ -235,7 +237,9 @@ impl AudioOutput {
     pub fn set_sound_design(&mut self, sound_design: SoundDesign) -> Result<()> {
         sound_design.validate()?;
         let profiles = render_profiles(self.sample_rate, sound_design)?;
-        self.voices.profiles.store(Arc::new(ProfileSamples::new(&profiles)));
+        let previous = self.voices.profiles.swap(Arc::new(ProfileSamples::new(&profiles)));
+        self.retired_profiles.push(previous);
+        self.retired_profiles.retain(|snapshot| Arc::strong_count(snapshot) > 1);
         self.sound_design = sound_design;
         Ok(())
     }
@@ -326,7 +330,7 @@ fn write_output<T>(output: &mut [T], channels: usize, voices: &VoiceBank, curren
 where
     T: Sample + FromSample<f32>,
 {
-    let profiles = voices.profiles.load();
+    let profiles = voices.profiles.load_full();
     for frame in output.chunks_mut(channels) {
         let mut mixed = 0.0_f32;
         for voice in &voices.voices {
