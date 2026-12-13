@@ -286,19 +286,21 @@ fn consume_audio_events_with_commands(
     let mut retry_at = None;
     let mut rejected_design = None;
     loop {
-        match commands.try_recv() {
-            Ok(RuntimeCommand::Shutdown) | Err(TryRecvError::Disconnected) => return Ok(()),
-            Ok(RuntimeCommand::SetVolume(volume)) => output.set_volume(volume)?,
-            Ok(RuntimeCommand::SetMuted(muted)) => output.set_muted(muted),
-            Ok(RuntimeCommand::SetProfile(profile)) => output.set_profile(profile),
-            Ok(RuntimeCommand::TestSound) => trigger_or_recover(
-                &mut output,
-                KeyAction::Press,
-                &mut attempts,
-                &mut retry_at,
-                status.as_ref(),
-            )?,
-            Err(TryRecvError::Empty) => {}
+        loop {
+            match commands.try_recv() {
+                Ok(RuntimeCommand::Shutdown) | Err(TryRecvError::Disconnected) => return Ok(()),
+                Ok(RuntimeCommand::SetVolume(volume)) => output.set_volume(volume)?,
+                Ok(RuntimeCommand::SetMuted(muted)) => output.set_muted(muted),
+                Ok(RuntimeCommand::SetProfile(profile)) => output.set_profile(profile),
+                Ok(RuntimeCommand::TestSound) => trigger_or_recover(
+                    &mut output,
+                    KeyAction::Press,
+                    &mut attempts,
+                    &mut retry_at,
+                    status.as_ref(),
+                )?,
+                Err(TryRecvError::Empty) => break,
+            }
         }
         if let Some(updates) = &design_updates {
             let requested = updates.current();
