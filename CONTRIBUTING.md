@@ -44,6 +44,10 @@ For documentation-only changes, check Markdown formatting and verify links and c
 - Add tests for behavior, edge cases, and regressions.
 - Never capture, log, persist, or transmit the characters users type. PATINGOG should process only the minimum key-event data needed to trigger audio.
 
+## Licensing and third-party assets
+
+Do not assume that the source-code license covers recordings, images, fonts, or other media. Before proposing a bundled asset, include its creator, source, exact license, attribution requirements, and confirmation that redistribution is permitted. Do not submit assets with unclear provenance or rights. See the [open-source licensing and distribution policy](docs/open-source-distribution-policy.md); its proposed license choice still requires maintainer approval.
+
 ## Pull requests
 
 A pull request should include a concise problem statement, implementation summary, tests and commands run, documentation updates, and platform-specific behavior or permissions.
