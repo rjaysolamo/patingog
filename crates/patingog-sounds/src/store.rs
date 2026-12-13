@@ -120,7 +120,10 @@ mod tests {
     use super::CustomSoundPackStore;
     use std::fs;
     use std::path::PathBuf;
+    use std::sync::atomic::{AtomicU64, Ordering};
     use std::time::{SystemTime, UNIX_EPOCH};
+
+    static NEXT_TEMPORARY_DIRECTORY: AtomicU64 = AtomicU64::new(0);
 
     const VALID: &str = r#"{
         "version": 1,
@@ -134,7 +137,11 @@ mod tests {
         let nonce = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_or(0, |duration| duration.as_nanos());
-        std::env::temp_dir().join(format!("patingog-pack-store-{nonce}"))
+        let sequence = NEXT_TEMPORARY_DIRECTORY.fetch_add(1, Ordering::Relaxed);
+        std::env::temp_dir().join(format!(
+            "patingog-pack-store-{}-{nonce}-{sequence}",
+            std::process::id()
+        ))
     }
 
     #[test]
