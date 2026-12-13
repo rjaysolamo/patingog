@@ -44,6 +44,12 @@ For documentation-only changes, check Markdown formatting and verify links and c
 - Add tests for behavior, edge cases, and regressions.
 - Never capture, log, persist, or transmit the characters users type. PATINGOG should process only the minimum key-event data needed to trigger audio.
 
+## Accessibility review
+
+For desktop UI changes, verify keyboard-only navigation, visible focus, meaningful accessible names for controls, text-based status feedback, and reduced-motion behavior. Prefer native buttons, inputs, labels, and selects over clickable generic elements. Keep Stop and Mute controls clearly named and easy to reach. Do not rely on color or animation alone to communicate state.
+
+The desktop app respects the operating system's `prefers-reduced-motion` setting and suppresses nonessential CSS animation and transitions when reduced motion is requested.
+
 ## Licensing and third-party assets
 
 Do not assume that the source-code license covers recordings, images, fonts, or other media. Before proposing a bundled asset, include its creator, source, exact license, attribution requirements, and confirmation that redistribution is permitted. Do not submit assets with unclear provenance or rights. See the [open-source licensing and distribution policy](docs/open-source-distribution-policy.md); its proposed license choice still requires maintainer approval.
