@@ -797,10 +797,10 @@ mod tests {
     fn asset_for_wav(wav: &[u8]) -> anyhow::Result<super::SoundPackAsset> {
         let json = VALID_ASSET_MANIFEST
             .replace(
-                "\\"size_bytes\\": 12000",
-                &format!("\\"size_bytes\\": {}", wav.len()),
+                "\\\"size_bytes\\\": 12000",
+                &format!("\\\"size_bytes\\\": {}", wav.len()),
             )
-            .replace("\\"sample_rate_hz\\": 48000", "\\"sample_rate_hz\\": 8000");
+            .replace("\\\"sample_rate_hz\\\": 48000", "\\\"sample_rate_hz\\\": 8000");
         let manifest = super::SoundPackArchiveManifest::parse(&json)?;
         manifest
             .assets()
@@ -822,43 +822,71 @@ mod tests {
         let mut truncated_header = valid.clone();
         truncated_header.extend_from_slice(b"JUNK");
         update_riff_size(&mut truncated_header)?;
-        assert!(asset_for_wav(&truncated_header)?.validate_wav_bytes(&truncated_header).is_err());
+        assert!(
+            asset_for_wav(&truncated_header)?
+                .validate_wav_bytes(&truncated_header)
+                .is_err()
+        );
 
         let mut oversized_chunk = valid.clone();
         oversized_chunk.extend_from_slice(b"JUNK");
         oversized_chunk.extend_from_slice(&16_u32.to_le_bytes());
         oversized_chunk.push(0);
         update_riff_size(&mut oversized_chunk)?;
-        assert!(asset_for_wav(&oversized_chunk)?.validate_wav_bytes(&oversized_chunk).is_err());
+        assert!(
+            asset_for_wav(&oversized_chunk)?
+                .validate_wav_bytes(&oversized_chunk)
+                .is_err()
+        );
 
         let mut missing_padding = valid.clone();
         missing_padding.extend_from_slice(b"JUNK");
         missing_padding.extend_from_slice(&1_u32.to_le_bytes());
         missing_padding.push(0);
         update_riff_size(&mut missing_padding)?;
-        assert!(asset_for_wav(&missing_padding)?.validate_wav_bytes(&missing_padding).is_err());
+        assert!(
+            asset_for_wav(&missing_padding)?
+                .validate_wav_bytes(&missing_padding)
+                .is_err()
+        );
 
         let mut duplicate_format = valid.clone();
         duplicate_format.extend_from_slice(b"fmt ");
         duplicate_format.extend_from_slice(&16_u32.to_le_bytes());
         duplicate_format.extend_from_slice(&valid[20..36]);
         update_riff_size(&mut duplicate_format)?;
-        assert!(asset_for_wav(&duplicate_format)?.validate_wav_bytes(&duplicate_format).is_err());
+        assert!(
+            asset_for_wav(&duplicate_format)?
+                .validate_wav_bytes(&duplicate_format)
+                .is_err()
+        );
 
         let mut duplicate_data = valid.clone();
         duplicate_data.extend_from_slice(b"data");
         duplicate_data.extend_from_slice(&2_u32.to_le_bytes());
         duplicate_data.extend_from_slice(&[0, 0]);
         update_riff_size(&mut duplicate_data)?;
-        assert!(asset_for_wav(&duplicate_data)?.validate_wav_bytes(&duplicate_data).is_err());
+        assert!(
+            asset_for_wav(&duplicate_data)?
+                .validate_wav_bytes(&duplicate_data)
+                .is_err()
+        );
 
         let mut missing_format = valid.clone();
         missing_format[12..16].copy_from_slice(b"JUNK");
-        assert!(asset_for_wav(&missing_format)?.validate_wav_bytes(&missing_format).is_err());
+        assert!(
+            asset_for_wav(&missing_format)?
+                .validate_wav_bytes(&missing_format)
+                .is_err()
+        );
 
         let mut missing_data = valid;
         missing_data[36..40].copy_from_slice(b"JUNK");
-        assert!(asset_for_wav(&missing_data)?.validate_wav_bytes(&missing_data).is_err());
+        assert!(
+            asset_for_wav(&missing_data)?
+                .validate_wav_bytes(&missing_data)
+                .is_err()
+        );
 
         Ok(())
     }
@@ -869,19 +897,35 @@ mod tests {
 
         let mut wrong_riff_size = valid.clone();
         wrong_riff_size[4] ^= 1;
-        assert!(asset_for_wav(&wrong_riff_size)?.validate_wav_bytes(&wrong_riff_size).is_err());
+        assert!(
+            asset_for_wav(&wrong_riff_size)?
+                .validate_wav_bytes(&wrong_riff_size)
+                .is_err()
+        );
 
         let mut wrong_byte_rate = valid.clone();
         wrong_byte_rate[28] ^= 1;
-        assert!(asset_for_wav(&wrong_byte_rate)?.validate_wav_bytes(&wrong_byte_rate).is_err());
+        assert!(
+            asset_for_wav(&wrong_byte_rate)?
+                .validate_wav_bytes(&wrong_byte_rate)
+                .is_err()
+        );
 
         let mut wrong_channels = valid.clone();
         wrong_channels[22] = 2;
-        assert!(asset_for_wav(&wrong_channels)?.validate_wav_bytes(&wrong_channels).is_err());
+        assert!(
+            asset_for_wav(&wrong_channels)?
+                .validate_wav_bytes(&wrong_channels)
+                .is_err()
+        );
 
         let mut wrong_bit_depth = valid;
         wrong_bit_depth[34] = 8;
-        assert!(asset_for_wav(&wrong_bit_depth)?.validate_wav_bytes(&wrong_bit_depth).is_err());
+        assert!(
+            asset_for_wav(&wrong_bit_depth)?
+                .validate_wav_bytes(&wrong_bit_depth)
+                .is_err()
+        );
 
         Ok(())
     }
