@@ -23,6 +23,10 @@ Rust toolchain, build profile, and queue capacity match. A nonzero drop count
 is an overload observation, not automatically a failure: the producer is
 intentionally faster than a bounded consumer can always guarantee.
 
+## Offline event-to-audio benchmark
+
+For the single-trigger and eight-event burst software benchmarks, see the [offline audio benchmark guide](offline-audio-benchmark.md). These measure event-to-buffer processing only; they do not replace physical loopback measurements.
+
 ## What this benchmark does not measure
 
 - It does not measure physical keyboard-to-speaker latency.
