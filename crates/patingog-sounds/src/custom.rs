@@ -8,6 +8,7 @@ use std::str::FromStr;
 use anyhow::{Context, Result, ensure};
 use patingog_core::SwitchProfile;
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 
 /// Current custom sound-pack manifest format version.
 pub const MANIFEST_VERSION: u32 = 1;
@@ -290,7 +291,7 @@ impl SoundPackAsset {
     /// Validates actual WAV bytes against this asset's declared PCM metadata.
     ///
     /// This checks the RIFF structure, PCM16 mono format, sample rate, duration,
-    /// and exact byte length. It does not verify the declared SHA-256 digest.
+    /// and exact byte length, and verifies the declared SHA-256 digest.
     pub fn validate_wav_bytes(&self, bytes: &[u8]) -> Result<()> {
         self.validate()?;
         ensure!(
@@ -393,6 +394,9 @@ impl SoundPackAsset {
             duration_ms.abs_diff(u64::from(self.duration_ms)) <= 1,
             "WAV duration does not match the manifest"
         );
+
+        let digest = format!("{:x}", Sha256::digest(bytes));
+        ensure!(digest == self.sha256, "WAV SHA-256 digest does not match the manifest");
         Ok(())
     }
 
@@ -724,6 +728,10 @@ mod tests {
         Ok(())
     }
 
+    fn sha256_hex(bytes: &[u8]) -> String {
+        format!("{:x}", Sha256::digest(bytes))
+    }
+
     fn valid_pcm16_wav() -> Vec<u8> {
         const SAMPLE_RATE: u32 = 8_000;
         const SAMPLE_COUNT: u32 = 960;
@@ -753,7 +761,11 @@ mod tests {
                 "\"size_bytes\": 12000",
                 &format!("\"size_bytes\": {}", wav.len()),
             )
-            .replace("\"sample_rate_hz\": 48000", "\"sample_rate_hz\": 8000");
+            .replace("\"sample_rate_hz\": 48000", "\"sample_rate_hz\": 8000")
+            .replace(
+                "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                &sha256_hex(&wav),
+            );
         let manifest = super::SoundPackArchiveManifest::parse(&json)?;
         manifest.assets()[0].validate_wav_bytes(&wav)?;
         Ok(())
@@ -767,7 +779,11 @@ mod tests {
                 "\"size_bytes\": 12000",
                 &format!("\"size_bytes\": {}", wav.len()),
             )
-            .replace("\"sample_rate_hz\": 48000", "\"sample_rate_hz\": 8000");
+            .replace("\"sample_rate_hz\": 48000", "\"sample_rate_hz\": 8000")
+            .replace(
+                "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                &sha256_hex(&wav),
+            );
         let manifest = super::SoundPackArchiveManifest::parse(&json)?;
         let asset = &manifest.assets()[0];
 
@@ -775,7 +791,9 @@ mod tests {
 
         let mut invalid_format = wav.clone();
         invalid_format[20] = 3;
-        assert!(asset.validate_wav_bytes(&invalid_format).is_err());
+        assert!(asset_for_wav(&invalid_format)?
+            .validate_wav_bytes(&invalid_format)
+            .is_err());
 
         let wrong_duration = VALID_ASSET_MANIFEST
             .replace(
@@ -799,7 +817,11 @@ mod tests {
                 r#""size_bytes": 12000"#,
                 &format!(r#""size_bytes": {}"#, wav.len()),
             )
-            .replace(r#""sample_rate_hz": 48000"#, r#""sample_rate_hz": 8000"#);
+            .replace(r#""sample_rate_hz": 48000"#, r#""sample_rate_hz": 8000"#)
+            .replace(
+                "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                &sha256_hex(wav),
+            );
         let manifest = super::SoundPackArchiveManifest::parse(&json)?;
         manifest
             .assets()
