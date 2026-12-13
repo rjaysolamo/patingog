@@ -79,6 +79,18 @@ cargo run --manifest-path apps/patingog-desktop/Cargo.toml
 
 The desktop app saves preferences locally and connects them to the live keyboard/audio runtime. Its native tray menu can reopen the window, start or stop sounds, and quit. Closing the window hides the app in the tray. Monitoring starts only after an explicit Start action. See [desktop app setup](apps/patingog-desktop/README.md).
 
+## Performance
+
+See [performance baseline methodology](docs/performance.md) and run the bounded
+input queue benchmark with:
+
+```sh
+cargo run -p patingog-input --example queue_bench --release
+```
+
+Queue throughput is not end-to-end keyboard-to-speaker latency. Hardware
+measurements must be recorded separately using the documented loopback method.
+
 ## Project direction
 
 1. **Sound engine:** synthesis primitives and switch profiles.
@@ -95,11 +107,15 @@ PATINGOG must never capture or reconstruct typed text. Input adapters emit only 
 
 ## Documentation
 
+- [Open-source licensing and distribution policy](docs/open-source-distribution-policy.md) (proposed; maintainer approval pending)
 - [Architecture](docs/architecture.md)
+- [Performance baseline](docs/performance.md)
 - [Custom sound-pack manifests](docs/sound-packs.md)
 - [Sound designer](docs/sound-designer.md)
+- [Mechanical switch recording library and licensing](docs/recording-library.md)
 - [Development setup](docs/development.md)
 - [Audio regression testing](docs/audio-regression-testing.md)
+- [macOS notch and menu-bar visualizer design](docs/macos-visualizer-architecture.md)
 - [Input manager usage](platforms/input-manager/README.md)
 - [CI/CD and releases](docs/ci-cd.md)
 - [Contributing](CONTRIBUTING.md)
