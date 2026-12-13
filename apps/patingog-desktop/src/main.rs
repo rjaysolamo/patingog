@@ -405,19 +405,21 @@ fn start_keyboard_input(
     };
 
     let (stop_tx, stop_rx) = mpsc::channel();
-    let (ready_tx, ready_rx) = mpsc::channel::<std::result::Result<(), String>>();
+    keyboard_stop_sender.set(Some(stop_tx));
+    status.set("Starting keyboard monitoring...".to_string());
+
     thread::spawn(move || {
         let mut input = PlatformInput::new();
-        let mut ready = false;
         let result = (|| -> Result<()> {
+            match stop_rx.try_recv() {
+                Ok(()) | Err(TryRecvError::Disconnected) => return Ok(()),
+                Err(TryRecvError::Empty) => {}
+            }
+
             input
                 .request_permission()
                 .context("keyboard input permission was not granted")?;
             let receiver = input.start(256).context("could not start keyboard input")?;
-            ready_tx
-                .send(Ok(()))
-                .context("keyboard startup receiver disconnected")?;
-            ready = true;
             let _ = worker_status.send(("Keyboard monitoring active.".to_string(), true));
 
             loop {
@@ -453,32 +455,10 @@ fn start_keyboard_input(
                 let _ = worker_status.send(("Keyboard monitoring stopped.".to_string(), true));
             }
             Err(error) => {
-                if !ready {
-                    let _ = ready_tx.send(Err(format!("{error:#}")));
-                }
                 let _ = worker_status.send((format!("Keyboard input failed: {error:#}"), true));
             }
         }
     });
-
-    match ready_rx.recv() {
-        Ok(Ok(())) => {
-            keyboard_stop_sender.set(Some(stop_tx));
-            status.set("Keyboard monitoring is active.".to_string());
-        }
-        Ok(Err(error)) => {
-            status.set(format!("Could not start keyboard monitoring: {error}. {}", permission_guidance()));
-            if mouse_stop_sender.read().is_none() {
-                stop_runtime(command_sender, status);
-            }
-        }
-        Err(error) => {
-            status.set(format!("Keyboard input worker failed during startup: {error}"));
-            if mouse_stop_sender.read().is_none() {
-                stop_keyboard_input(keyboard_stop_sender, mouse_stop_sender, command_sender, status);
-            }
-        }
-    }
 }
 
 fn start_mouse_input(
@@ -514,19 +494,21 @@ fn start_mouse_input(
     };
 
     let (stop_tx, stop_rx) = mpsc::channel();
-    let (ready_tx, ready_rx) = mpsc::channel::<std::result::Result<(), String>>();
+    mouse_stop_sender.set(Some(stop_tx));
+    status.set("Starting mouse click monitoring...".to_string());
+
     thread::spawn(move || {
         let mut mouse = PlatformMouseInput::new();
-        let mut ready = false;
         let result = (|| -> Result<()> {
+            match stop_rx.try_recv() {
+                Ok(()) | Err(TryRecvError::Disconnected) => return Ok(()),
+                Err(TryRecvError::Empty) => {}
+            }
+
             mouse
                 .request_permission()
                 .context("mouse input permission was not granted")?;
             let receiver = mouse.start(64).context("could not start mouse input")?;
-            ready_tx
-                .send(Ok(()))
-                .context("mouse startup receiver disconnected")?;
-            ready = true;
             let _ = worker_status.send(("Mouse click monitoring active.".to_string(), true));
 
             loop {
@@ -562,32 +544,10 @@ fn start_mouse_input(
                 let _ = worker_status.send(("Mouse click monitoring stopped.".to_string(), true));
             }
             Err(error) => {
-                if !ready {
-                    let _ = ready_tx.send(Err(format!("{error:#}")));
-                }
                 let _ = worker_status.send((format!("Mouse input failed: {error:#}"), true));
             }
         }
     });
-
-    match ready_rx.recv() {
-        Ok(Ok(())) => {
-            mouse_stop_sender.set(Some(stop_tx));
-            status.set("Mouse click sounds are active.".to_string());
-        }
-        Ok(Err(error)) => {
-            status.set(format!("Could not start mouse click sounds: {error}. {}", permission_guidance()));
-            if keyboard_stop_sender.read().is_none() {
-                stop_runtime(command_sender, status);
-            }
-        }
-        Err(error) => {
-            status.set(format!("Mouse input worker failed during startup: {error}"));
-            if keyboard_stop_sender.read().is_none() {
-                stop_runtime(command_sender, status);
-            }
-        }
-    }
 }
 
 fn stop_keyboard_input(
