@@ -93,3 +93,39 @@ Current version 2 metadata validation enforces:
 - Unknown manifest fields and unknown versions are rejected.
 
 **Important:** this is metadata validation only. It does not yet read ZIP archives, verify an asset's actual byte count or SHA-256 digest, decode WAV bytes, or install/export asset-bearing packs. Archive parsing, actual-byte validation, safe extraction, WAV decoding, and end-to-end desktop workflows remain required before version 2 can be advertised as importable. Asset decoding must remain outside the real-time audio callback.
+
+## Proposed archive container contract (not yet importable)
+
+The asset-bearing version 2 manifest is intended to be packaged in a ZIP container with this layout:
+
+```text
+manifest.json
+assets/
+  <asset-name>.wav
+```
+
+The ZIP is a transport container only. It cannot contain executable content, scripts, nested archives, symbolic links, or arbitrary extra files. Until an importer is implemented, this layout is a specification proposal and must not be described in the UI as supported.
+
+### Container limits
+
+- At most 9 file entries: one root `manifest.json` and the 1-8 assets declared by the manifest.
+- No directory entries are required or accepted; paths are represented by each file entry.
+- Compressed archive size: at most 1 MiB.
+- Uncompressed manifest size: at most 16 KiB.
+- Combined uncompressed asset size: at most 512 KiB, with each asset at most 128 KiB.
+- ZIP64, encrypted entries, unsupported compression methods, duplicate names, and entries with Unix symlink or non-regular file types are rejected.
+- Only ZIP `store` and `deflate` compression methods are candidates for support; the implementation must enforce an output-size ceiling while streaming decompression rather than trusting central-directory sizes.
+
+### Import validation order
+
+1. Reject an archive that is not a regular file or exceeds the compressed-size limit. Do not follow a symlink supplied as the archive path.
+2. Inspect the central directory and reject unsupported ZIP features, duplicate entry names, invalid UTF-8 names, absolute paths, backslashes, traversal components, and non-regular entries.
+3. Require exactly one root `manifest.json`; parse it with the version 2 validator and enforce the manifest byte limit.
+4. Require a one-to-one match between declared asset paths and archive entries. Reject missing assets, undeclared extra entries, duplicate paths, and case-folding collisions.
+5. Stream each asset into a bounded buffer. Enforce the per-file and aggregate uncompressed limits independently of ZIP metadata.
+6. Verify the actual byte count and SHA-256 digest against the manifest. Decode WAV data outside the audio callback and verify mono PCM16 format, sample rate, and duration against the declarations.
+7. Install the pack only after every entry passes validation. Use generated application-owned destination names and atomic staging; never extract an untrusted archive path directly onto the filesystem.
+8. Keep import offline. The `source` field is provenance metadata only and must never trigger a network request.
+
+An archive that fails any step must leave the existing sound-pack store unchanged. The importer must not execute or load code from a pack. These checks are requirements for the future importer, not claims about functionality currently present.
+
