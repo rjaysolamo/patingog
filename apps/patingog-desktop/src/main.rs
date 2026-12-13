@@ -185,7 +185,7 @@ impl Default for Settings {
             output_device: None,
             favorites: Vec::new(),
             sound_design: SoundDesignSettings::default(),
-                profile_sound_designs: BTreeMap::new(),
+            profile_sound_designs: BTreeMap::new(),
         }
     }
 }
@@ -1525,7 +1525,7 @@ mod tests {
                 output_device: None,
                 favorites: Vec::new(),
                 sound_design: SoundDesignSettings::default(),
-            profile_sound_designs: BTreeMap::new(),
+                profile_sound_designs: BTreeMap::new(),
             }
         );
     }
