@@ -103,6 +103,38 @@ mod tests {
     }
 
     #[test]
+    fn burst_does_not_exceed_the_configured_queue_capacity() -> Result<()> {
+        const CAPACITY: usize = 64;
+        const OFFERED: usize = 10_000;
+        let (sender, receiver) = event_channel(CAPACITY);
+        let mut accepted = 0;
+        let mut dropped = 0;
+
+        for index in 0..OFFERED {
+            let action = if index % 2 == 0 {
+                KeyAction::Press
+            } else {
+                KeyAction::Release
+            };
+            if sender.try_send(action).is_ok() {
+                accepted += 1;
+            } else {
+                dropped += 1;
+            }
+        }
+
+        let mut received = 0;
+        while receiver.try_recv().is_ok() {
+            received += 1;
+        }
+
+        assert_eq!(accepted, CAPACITY);
+        assert_eq!(received, CAPACITY);
+        assert_eq!(accepted + dropped, OFFERED);
+        Ok(())
+    }
+
+    #[test]
     fn disconnected_consumer_is_reported() {
         let (sender, receiver) = event_channel(1);
         drop(receiver);

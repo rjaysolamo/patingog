@@ -3,7 +3,11 @@
 mod custom;
 mod store;
 
-pub use custom::{CustomSoundPack, MANIFEST_VERSION, MAX_MANIFEST_BYTES};
+pub use custom::{
+    CustomSoundPack, MANIFEST_VERSION, MAX_MANIFEST_BYTES, MAX_PACK_ASSET_BYTES,
+    MAX_PACK_ASSET_DURATION_MS, MAX_PACK_ASSETS, MAX_PACK_TOTAL_BYTES, SoundPackArchiveManifest,
+    SoundPackAsset, SoundPackAssetFormat,
+};
 pub use store::CustomSoundPackStore;
 
 use patingog_core::SwitchProfile;
