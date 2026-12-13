@@ -475,7 +475,7 @@ fn start_keyboard_input(
         Err(error) => {
             status.set(format!("Keyboard input worker failed during startup: {error}"));
             if mouse_stop_sender.read().is_none() {
-                stop_runtime(command_sender, status);
+                stop_keyboard_input(keyboard_stop_sender, mouse_stop_sender, command_sender, status);
             }
         }
     }
@@ -596,7 +596,7 @@ fn stop_keyboard_input(
     command_sender: Signal<Option<Sender<RuntimeCommand>>>,
     mut status: Signal<String>,
 ) {
-    if let Some(sender) = keyboard_stop_sender.read().as_ref() {
+    if let Some(sender) = keyboard_stop_sender.read().as_ref().cloned() {
         let _ = sender.send(());
     }
     keyboard_stop_sender.set(None);
@@ -614,7 +614,7 @@ fn stop_mouse_input(
     command_sender: Signal<Option<Sender<RuntimeCommand>>>,
     mut status: Signal<String>,
 ) {
-    if let Some(sender) = mouse_stop_sender.read().as_ref() {
+    if let Some(sender) = mouse_stop_sender.read().as_ref().cloned() {
         let _ = sender.send(());
     }
     mouse_stop_sender.set(None);
@@ -644,7 +644,7 @@ fn stop_runtime(
 ) {
     if let Some(sender) = command_sender.read().as_ref() {
         let _ = sender.send(RuntimeCommand::Shutdown);
-        status.set("Stopping keyboard sounds...".to_string());
+        status.set("Stopping active input sounds...".to_string());
     }
 }
 
