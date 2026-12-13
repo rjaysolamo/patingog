@@ -92,6 +92,10 @@ impl Default for SoundDesignSettings {
     }
 }
 
+fn reset_sound_design(settings: &mut Settings) {
+    settings.sound_design = SoundDesignSettings::default();
+}
+
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 struct Settings {
     profile: SwitchProfile,
@@ -735,6 +739,22 @@ fn App() -> Element {
                             },
                             "Preview design"
                         }
+                        button {
+                            class: "pack-action-button",
+                            aria_label: "Reset sound design controls to their default values",
+                            onclick: move |_| {
+                                let updated = {
+                                    let mut current = settings.write();
+                                    reset_sound_design(&mut current);
+                                    current.clone()
+                                };
+                                match save_settings(updated) {
+                                    Ok(()) => status.set("Sound design reset to defaults and saved.".to_string()),
+                                    Err(error) => status.set(format!("Sound design reset, but could not save preferences: {error:#}")),
+                                }
+                            },
+                            "Reset design"
+                        }
                         p { class: "designer-note", "Designed settings apply to previews and the next keyboard session. Stop and restart monitoring to apply edits made during an active session; synthesis is pre-rendered before audio playback." }
                     }
                 }
@@ -1204,6 +1224,22 @@ mod favorite_tests {
                 SwitchProfile::Thock
             ]
         );
+    }
+
+    #[test]
+    fn reset_sound_design_restores_and_persists_deterministic_defaults() {
+        let mut settings = super::Settings::default();
+        settings.sound_design = super::SoundDesignSettings {
+            pitch_percent: 175,
+            attack_ms: 45,
+            decay_ms: 30,
+            sustain_percent: 65,
+            release_ms: 80,
+        };
+
+        super::reset_sound_design(&mut settings);
+
+        assert_eq!(settings.sound_design, super::SoundDesignSettings::default());
     }
 
     #[test]
