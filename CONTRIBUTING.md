@@ -52,7 +52,9 @@ The desktop app respects the operating system's `prefers-reduced-motion` setting
 
 ## Licensing and third-party assets
 
-Do not assume that the source-code license covers recordings, images, fonts, or other media. Before proposing a bundled asset, include its creator, source, exact license, attribution requirements, and confirmation that redistribution is permitted. Do not submit assets with unclear provenance or rights. See the [open-source licensing and distribution policy](docs/open-source-distribution-policy.md); its proposed license choice still requires maintainer approval.
+PATINGOG-authored source code is dual-licensed under MIT OR Apache-2.0. By intentionally submitting a contribution for inclusion, you agree that the contribution is offered under those same terms, unless you clearly state otherwise at the time of submission.
+
+Do not assume that the source-code license covers recordings, images, fonts, or other media. Before proposing a bundled asset, include its creator, source, exact license, attribution requirements, and confirmation that redistribution is permitted. Do not submit assets with unclear provenance or rights. See the [open-source licensing and distribution policy](docs/open-source-distribution-policy.md).
 
 ## Pull requests
 
