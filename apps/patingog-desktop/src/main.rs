@@ -221,8 +221,7 @@ fn start_runtime(
     thread::spawn(move || {
         let mut input = PlatformInput::new();
         let result = (|| -> Result<()> {
-            let samples = load_preloaded_samples()
-                .context("could not load the configured sample library")?;
+            let samples = load_preloaded_samples().context("could not load the configured sample library")?;
             input
                 .request_permission()
                 .context("keyboard input permission was not granted")?;
