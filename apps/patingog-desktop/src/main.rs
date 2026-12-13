@@ -1617,6 +1617,8 @@ fn output_device_state(selected: Option<&str>, devices: &[String]) -> &'static s
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
+
     use super::{
         DEFAULT_VOLUME, Settings, SoundDesignSettings, SwitchProfile, audio_engine_state,
         output_device_state,
