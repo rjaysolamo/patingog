@@ -952,7 +952,6 @@ fn App() -> Element {
                                     let mut current = settings.write();
                                     let profile = current.profile;
                                     reset_sound_design(&mut current, profile);
-                                    reset_sound_design(&mut current);
                                     current.clone()
                                 };
                                 match save_settings(updated) {
@@ -1553,9 +1552,12 @@ mod favorite_tests {
             super::sound_design_for(&settings, super::SwitchProfile::Clicky),
             super::SoundDesignSettings::default()
         );
-        super::reset_sound_design(&mut settings);
+        super::reset_sound_design(&mut settings, super::SwitchProfile::Thock);
 
-        assert_eq!(settings.sound_design, super::SoundDesignSettings::default());
+        assert_eq!(
+            super::sound_design_for(&settings, super::SwitchProfile::Thock),
+            super::SoundDesignSettings::default()
+        );
     }
 
     #[test]
