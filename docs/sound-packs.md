@@ -37,9 +37,9 @@ The `patingog-sounds` crate exposes `CustomSoundPack`:
 
 The `CustomSoundPackStore` API manages an application-owned directory:
 
-- `open` creates the directory and rejects a non-directory or symlink at the storage root.
-- `import_from` validates a bounded regular manifest and stores it as `<id>.json` using create-new semantics. Duplicate IDs never replace an installed pack.
-- `list` returns valid regular JSON manifests in deterministic ID order and rejects files whose names do not match their manifest IDs.
+- `open` creates the directory and rejects a non-directory or symlink at the storage root. Unix regression tests cover a symlinked root.
+- `import_from` validates a bounded regular manifest and stores it as `<id>.json` using create-new semantics. Duplicate IDs never replace an installed pack. Symlink sources are rejected.
+- `list` returns valid regular JSON manifests in deterministic ID order and rejects files whose names do not match their manifest IDs. Symlink entries are ignored.
 - `export_to` writes an installed pack to a new destination and refuses to overwrite an existing file.
 - `remove` accepts only a validated pack ID and removes only its matching regular manifest file.
 
