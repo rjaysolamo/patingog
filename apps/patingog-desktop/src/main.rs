@@ -17,7 +17,7 @@ use patingog_audio::{DEFAULT_VOLUME, MAX_VOLUME, output_devices};
 use patingog_core::{SoundDesign, SwitchProfile as AudioProfile};
 use patingog_input_manager::mouse::PlatformMouseInput;
 use patingog_input_manager::PlatformInput;
-use patingog_runtime::{AudioEventLoop, RuntimeCommand};
+use patingog_runtime::{AudioEventLoop, RuntimeCommand, runtime_command_channel};
 use patingog_sounds::{CustomSoundPack, CustomSoundPackStore, SoundPack};
 use serde::{Deserialize, Serialize};
 
@@ -323,11 +323,11 @@ fn create_tray_menu() -> Result<TrayMenu> {
 
 fn ensure_audio_runtime(
     selected: Settings,
-    mut command_sender: Signal<Option<Sender<RuntimeCommand>>>,
+    mut command_sender: Signal<Option<SyncSender<RuntimeCommand>>>,
     mut status_receiver: Signal<Option<Receiver<(String, bool)>>>,
     mut status_sender: Signal<Option<Sender<(String, bool)>>>,
     mut status: Signal<String>,
-) -> Result<(Sender<RuntimeCommand>, Sender<(String, bool)>)> {
+) -> Result<(SyncSender<RuntimeCommand>, Sender<(String, bool)>)> {
     if let Some(sender) = command_sender.read().as_ref().cloned() {
         let status = status_sender
             .read()
@@ -337,7 +337,7 @@ fn ensure_audio_runtime(
         return Ok((sender, status));
     }
 
-    let (command_tx, command_rx) = mpsc::channel();
+    let (command_tx, command_rx) = runtime_command_channel();
     let (status_tx, status_rx) = mpsc::channel();
     command_sender.set(Some(command_tx.clone()));
     status_receiver.set(Some(status_rx));
@@ -375,7 +375,7 @@ fn ensure_audio_runtime(
 fn start_keyboard_input(
     selected: Settings,
     acknowledged: bool,
-    command_sender: Signal<Option<Sender<RuntimeCommand>>>,
+    command_sender: Signal<Option<SyncSender<RuntimeCommand>>>,
     status_receiver: Signal<Option<Receiver<(String, bool)>>>,
     status_sender: Signal<Option<Sender<(String, bool)>>>,
     mut keyboard_stop_sender: Signal<Option<Sender<()>>>,
@@ -463,7 +463,7 @@ fn start_keyboard_input(
 fn start_mouse_input(
     selected: Settings,
     acknowledged: bool,
-    command_sender: Signal<Option<Sender<RuntimeCommand>>>,
+    command_sender: Signal<Option<SyncSender<RuntimeCommand>>>,
     status_receiver: Signal<Option<Receiver<(String, bool)>>>,
     status_sender: Signal<Option<Sender<(String, bool)>>>,
     mut mouse_stop_sender: Signal<Option<Sender<()>>>,
@@ -551,7 +551,7 @@ fn start_mouse_input(
 fn stop_keyboard_input(
     mut keyboard_stop_sender: Signal<Option<Sender<()>>>,
     mouse_stop_sender: Signal<Option<Sender<()>>>,
-    command_sender: Signal<Option<Sender<RuntimeCommand>>>,
+    command_sender: Signal<Option<SyncSender<RuntimeCommand>>>,
     mut status: Signal<String>,
 ) {
     if let Some(sender) = keyboard_stop_sender.read().as_ref().cloned() {
@@ -569,7 +569,7 @@ fn stop_keyboard_input(
 fn stop_mouse_input(
     mut mouse_stop_sender: Signal<Option<Sender<()>>>,
     keyboard_stop_sender: Signal<Option<Sender<()>>>,
-    command_sender: Signal<Option<Sender<RuntimeCommand>>>,
+    command_sender: Signal<Option<SyncSender<RuntimeCommand>>>,
     mut status: Signal<String>,
 ) {
     if let Some(sender) = mouse_stop_sender.read().as_ref().cloned() {
@@ -597,7 +597,7 @@ fn permission_guidance() -> &'static str {
 }
 
 fn stop_runtime(
-    command_sender: Signal<Option<Sender<RuntimeCommand>>>,
+    command_sender: Signal<Option<SyncSender<RuntimeCommand>>>,
     mut status: Signal<String>,
 ) {
     if let Some(sender) = command_sender.read().as_ref() {
@@ -687,7 +687,7 @@ fn App() -> Element {
     let mut status = use_signal(|| "Input sounds are stopped.".to_string());
     let mut audio_diagnostic = use_signal(|| "No audio errors reported.".to_string());
     let mut available_devices = use_signal(Vec::<String>::new);
-    let mut command_sender = use_signal(|| None::<Sender<RuntimeCommand>>);
+    let mut command_sender = use_signal(|| None::<SyncSender<RuntimeCommand>>);
     let mut status_receiver = use_signal(|| None::<Receiver<(String, bool)>>);
     let mut status_sender = use_signal(|| None::<Sender<(String, bool)>>);
     let mut keyboard_stop_sender = use_signal(|| None::<Sender<()>>);
@@ -1669,7 +1669,7 @@ fn CustomPackCard(
 fn select_profile(
     profile: SwitchProfile,
     mut settings: Signal<Settings>,
-    command_sender: Signal<Option<Sender<RuntimeCommand>>>,
+    command_sender: Signal<Option<SyncSender<RuntimeCommand>>>,
     mut status: Signal<String>,
     mut selection_transition: Signal<Option<(StyleTransition<f64>, Instant)>>,
     mut selection_motion: Signal<f64>,
