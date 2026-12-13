@@ -214,15 +214,17 @@ impl SoundPackAsset {
         let mut components = self.path.split('/');
         let directory = components.next().unwrap_or_default();
         let filename = components.next().unwrap_or_default();
+        let stem = filename.strip_suffix(".wav").unwrap_or_default();
         ensure!(
             directory == "assets"
-                && !filename.is_empty()
+                && !stem.is_empty()
                 && components.next().is_none()
-                && filename.ends_with(".wav")
-                && filename[..filename.len().saturating_sub(4)]
-                    .bytes()
-                    .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-' || byte == b'_')
-                && filename.len() > 4
+                && stem.bytes().all(|byte| {
+                    byte.is_ascii_lowercase()
+                        || byte.is_ascii_digit()
+                        || byte == b'-'
+                        || byte == b'_'
+                })
                 && !filename.starts_with('.'),
             "asset path must be assets/<lowercase-name>.wav"
         );
@@ -240,25 +242,35 @@ impl SoundPackAsset {
         );
         ensure!(
             self.sha256.len() == 64
-                && self.sha256.bytes().all(|byte| byte.is_ascii_hexdigit() && !byte.is_ascii_uppercase()),
+                && self.sha256.bytes().all(|byte| {
+                    byte.is_ascii_hexdigit() && !byte.is_ascii_uppercase()
+                }),
             "asset SHA-256 must be 64 lowercase hexadecimal characters"
         );
         ensure!(
             !self.license.trim().is_empty()
                 && self.license.len() <= 80
-                && self.license.chars().all(|character| !character.is_control()),
+                && self.license
+                    .chars()
+                    .all(|character| !character.is_control()),
             "asset license must contain 1-80 non-control bytes"
         );
         ensure!(
             !self.attribution.trim().is_empty()
                 && self.attribution.len() <= 160
-                && self.attribution.chars().all(|character| !character.is_control()),
+                && self
+                    .attribution
+                    .chars()
+                    .all(|character| !character.is_control()),
             "asset attribution must contain 1-160 non-control bytes"
         );
         ensure!(
             !self.source.trim().is_empty()
                 && self.source.len() <= 256
-                && self.source.chars().all(|character| !character.is_control()),
+                && self
+                    .source
+                    .chars()
+                    .all(|character| !character.is_control()),
             "asset source/provenance must contain 1-256 non-control bytes"
         );
         match self.format {
@@ -303,7 +315,10 @@ pub struct SoundPackArchiveManifest {
 impl SoundPackArchiveManifest {
     /// Parses and validates a version 2 asset-bearing manifest.
     pub fn parse(json: &str) -> Result<Self> {
-        ensure!(json.len() <= MAX_MANIFEST_BYTES, "sound-pack manifest exceeds the 16 KiB limit");
+        ensure!(
+            json.len() <= MAX_MANIFEST_BYTES,
+            "sound-pack manifest exceeds the 16 KiB limit"
+        );
         let manifest: Self = serde_json::from_str(json)
             .context("could not parse sound-pack archive manifest JSON")?;
         manifest.validate()?;
@@ -312,35 +327,66 @@ impl SoundPackArchiveManifest {
 
     /// Validates all pack metadata and enforces aggregate asset limits.
     pub fn validate(&self) -> Result<()> {
-        ensure!(self.version == 2, "unsupported sound-pack archive manifest version: {}", self.version);
+        ensure!(
+            self.version == 2,
+            "unsupported sound-pack archive manifest version: {}",
+            self.version
+        );
         ensure!(
             !self.id.is_empty()
                 && self.id.len() <= 48
-                && self.id.bytes().all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
+                && self.id.bytes().all(|byte| {
+                    byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-'
+                })
                 && self.id.as_bytes()[0].is_ascii_lowercase()
                 && (self.id.as_bytes()[self.id.len() - 1].is_ascii_lowercase()
                     || self.id.as_bytes()[self.id.len() - 1].is_ascii_digit()),
             "pack id must be 1-48 lowercase ASCII letters or digits, with internal hyphens"
         );
-        ensure!(!self.name.trim().is_empty() && self.name.len() <= 64, "pack name must contain 1-64 bytes");
-        ensure!(self.name.chars().all(|character| !character.is_control()), "pack name must not contain control characters");
-        ensure!(!self.description.trim().is_empty() && self.description.len() <= 160, "pack description must contain 1-160 bytes");
-        ensure!(self.description.chars().all(|character| !character.is_control()), "pack description must not contain control characters");
+        ensure!(
+            !self.name.trim().is_empty() && self.name.len() <= 64,
+            "pack name must contain 1-64 bytes"
+        );
+        ensure!(
+            self.name.chars().all(|character| !character.is_control()),
+            "pack name must not contain control characters"
+        );
+        ensure!(
+            !self.description.trim().is_empty() && self.description.len() <= 160,
+            "pack description must contain 1-160 bytes"
+        );
+        ensure!(
+            self.description
+                .chars()
+                .all(|character| !character.is_control()),
+            "pack description must not contain control characters"
+        );
         SwitchProfile::from_str(&self.profile)
             .context("sound-pack profile is not supported by this PATINGOG version")?;
-        ensure!(!self.assets.is_empty() && self.assets.len() <= MAX_PACK_ASSETS, "pack must contain 1-8 audio assets");
+        ensure!(
+            !self.assets.is_empty() && self.assets.len() <= MAX_PACK_ASSETS,
+            "pack must contain 1-8 audio assets"
+        );
 
         let mut total_bytes = 0_u32;
         for (index, asset) in self.assets.iter().enumerate() {
-            asset.validate().with_context(|| format!("invalid sound-pack asset {index}"))?;
+            asset
+                .validate()
+                .with_context(|| format!("invalid sound-pack asset {index}"))?;
             ensure!(
-                !self.assets[..index].iter().any(|previous| previous.path == asset.path),
+                !self.assets[..index]
+                    .iter()
+                    .any(|previous| previous.path == asset.path),
                 "sound-pack asset paths must be unique"
             );
-            total_bytes = total_bytes.checked_add(asset.size_bytes)
+            total_bytes = total_bytes
+                .checked_add(asset.size_bytes)
                 .context("sound-pack asset size total overflowed")?;
         }
-        ensure!(total_bytes <= MAX_PACK_TOTAL_BYTES, "combined sound-pack assets exceed 512 KiB");
+        ensure!(
+            total_bytes <= MAX_PACK_TOTAL_BYTES,
+            "combined sound-pack assets exceed 512 KiB"
+        );
         Ok(())
     }
 
