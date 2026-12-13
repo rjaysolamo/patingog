@@ -107,7 +107,7 @@ PATINGOG must never capture or reconstruct typed text. Input adapters emit only 
 
 ## Documentation
 
-- [Open-source licensing and distribution policy](docs/open-source-distribution-policy.md) (proposed; maintainer approval pending)
+- [Open-source licensing and distribution policy](docs/open-source-distribution-policy.md)
 - [Architecture](docs/architecture.md)
 - [Performance baseline](docs/performance.md)
 - [Custom sound-pack manifests](docs/sound-packs.md)
@@ -125,4 +125,6 @@ PATINGOG must never capture or reconstruct typed text. Input adapters emit only 
 
 ## License
 
-The project license will be finalized before the first public source-code release.
+PATINGOG's original source code is dual-licensed under either the [MIT License](LICENSE-MIT) or [Apache License, Version 2.0](LICENSE-APACHE), at your option.
+
+This source-code license does not automatically apply to sound recordings, artwork, fonts, screenshots, or other third-party assets. See the licensing policy for asset-specific requirements and current audit status.
