@@ -148,7 +148,10 @@ impl AudioEventLoop {
     /// Keeping this loop on the thread that creates the audio stream is
     /// required by CoreAudio, whose CPAL stream is not Send on macOS.
     pub fn run_until_shutdown(self, shutdown: Receiver<()>) -> Result<()> {
-        consume_events_until_with_recovery(self.receiver, shutdown, self.output)
+        let receiver = self
+            .receiver
+            .context("keyboard input receiver is unavailable for this runtime")?;
+        consume_events_until_with_recovery(receiver, shutdown, self.output)
     }
 }
 
