@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -92,8 +93,16 @@ impl Default for SoundDesignSettings {
     }
 }
 
-fn reset_sound_design(settings: &mut Settings) {
-    settings.sound_design = SoundDesignSettings::default();
+fn sound_design_for(settings: &Settings, profile: SwitchProfile) -> SoundDesignSettings {
+    settings.profile_sound_designs.get(&profile).copied().unwrap_or(settings.sound_design)
+}
+
+fn set_profile_sound_design(settings: &mut Settings, profile: SwitchProfile, design: SoundDesignSettings) {
+    settings.profile_sound_designs.insert(profile, design);
+}
+
+fn reset_sound_design(settings: &mut Settings, profile: SwitchProfile) {
+    set_profile_sound_design(settings, profile, SoundDesignSettings::default());
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
@@ -107,6 +116,8 @@ struct Settings {
     favorites: Vec<SwitchProfile>,
     #[serde(default)]
     sound_design: SoundDesignSettings,
+    #[serde(default)]
+    profile_sound_designs: BTreeMap<SwitchProfile, SoundDesignSettings>,
 }
 
 impl SwitchProfile {
@@ -166,6 +177,8 @@ impl Default for Settings {
             output_device: None,
             favorites: Vec::new(),
             sound_design: SoundDesignSettings::default(),
+                profile_sound_designs: BTreeMap::new(),
+            profile_sound_designs: BTreeMap::new(),
         }
     }
 }
@@ -233,7 +246,7 @@ fn start_runtime(
                 receiver,
                 selected.profile.audio_profile(),
                 selected.output_device.as_deref(),
-                selected.sound_design.into(),
+                sound_design_for(&selected, selected.profile).into(),
             )
             .context("could not initialize keyboard sound playback")
             .and_then(|runtime| {
@@ -456,6 +469,7 @@ fn App() -> Element {
     });
 
     let current = settings.read().clone();
+    let current_design = sound_design_for(&current, current.profile);
     let packs = custom_packs.read().clone();
     let devices = available_devices.read().clone();
     let selected_device_missing = current
@@ -668,55 +682,55 @@ fn App() -> Element {
                     div { class: "designer-grid",
                         div { class: "designer-control",
                             label { "Pitch" }
-                            strong { "{current.sound_design.pitch_percent}%" }
+                            strong { "{current_design.pitch_percent}%" }
                             input { r#type: "range", min: "50", max: "200", step: "1",
-                                value: "{current.sound_design.pitch_percent}",
+                                value: "{current_design.pitch_percent}",
                                 oninput: move |event| if let Ok(value) = event.value().parse::<u16>() {
-                                    settings.write().sound_design.pitch_percent = value.clamp(50, 200);
+                                    { let mut current = settings.write(); let mut design = sound_design_for(&current, current.profile); design.pitch_percent = value.clamp(50, 200); set_profile_sound_design(&mut current, current.profile, design); }
                                 }
                             }
                             small { "50% – 200% · lower is deeper" }
                         }
                         div { class: "designer-control",
                             label { "Attack" }
-                            strong { "{current.sound_design.attack_ms} ms" }
+                            strong { "{current_design.attack_ms} ms" }
                             input { r#type: "range", min: "0", max: "100", step: "1",
-                                value: "{current.sound_design.attack_ms}",
+                                value: "{current_design.attack_ms}",
                                 oninput: move |event| if let Ok(value) = event.value().parse::<u16>() {
-                                    settings.write().sound_design.attack_ms = value.min(100);
+                                    { let mut current = settings.write(); let mut design = sound_design_for(&current, current.profile); design.attack_ms = value.min(100); set_profile_sound_design(&mut current, current.profile, design); }
                                 }
                             }
                             small { "0 – 100 ms · time to reach peak" }
                         }
                         div { class: "designer-control",
                             label { "Decay" }
-                            strong { "{current.sound_design.decay_ms} ms" }
+                            strong { "{current_design.decay_ms} ms" }
                             input { r#type: "range", min: "0", max: "100", step: "1",
-                                value: "{current.sound_design.decay_ms}",
+                                value: "{current_design.decay_ms}",
                                 oninput: move |event| if let Ok(value) = event.value().parse::<u16>() {
-                                    settings.write().sound_design.decay_ms = value.min(100);
+                                    { let mut current = settings.write(); let mut design = sound_design_for(&current, current.profile); design.decay_ms = value.min(100); set_profile_sound_design(&mut current, current.profile, design); }
                                 }
                             }
                             small { "0 – 100 ms · fall to sustain level" }
                         }
                         div { class: "designer-control",
                             label { "Sustain" }
-                            strong { "{current.sound_design.sustain_percent}%" }
+                            strong { "{current_design.sustain_percent}%" }
                             input { r#type: "range", min: "0", max: "100", step: "1",
-                                value: "{current.sound_design.sustain_percent}",
+                                value: "{current_design.sustain_percent}",
                                 oninput: move |event| if let Ok(value) = event.value().parse::<u8>() {
-                                    settings.write().sound_design.sustain_percent = value.min(100);
+                                    { let mut current = settings.write(); let mut design = sound_design_for(&current, current.profile); design.sustain_percent = value.min(100); set_profile_sound_design(&mut current, current.profile, design); }
                                 }
                             }
                             small { "0 – 100% · held amplitude" }
                         }
                         div { class: "designer-control",
                             label { "Release" }
-                            strong { "{current.sound_design.release_ms} ms" }
+                            strong { "{current_design.release_ms} ms" }
                             input { r#type: "range", min: "0", max: "100", step: "1",
-                                value: "{current.sound_design.release_ms}",
+                                value: "{current_design.release_ms}",
                                 oninput: move |event| if let Ok(value) = event.value().parse::<u16>() {
-                                    settings.write().sound_design.release_ms = value.min(100);
+                                    { let mut current = settings.write(); let mut design = sound_design_for(&current, current.profile); design.release_ms = value.min(100); set_profile_sound_design(&mut current, current.profile, design); }
                                 }
                             }
                             small { "0 – 100 ms · fade-out duration" }
@@ -745,7 +759,7 @@ fn App() -> Element {
                             onclick: move |_| {
                                 let updated = {
                                     let mut current = settings.write();
-                                    reset_sound_design(&mut current);
+                                    reset_sound_design(&mut current, current.profile);
                                     current.clone()
                                 };
                                 match save_settings(updated) {
@@ -1239,7 +1253,22 @@ mod favorite_tests {
 
         super::reset_sound_design(&mut settings);
 
-        assert_eq!(settings.sound_design, super::SoundDesignSettings::default());
+        assert_eq!(super::sound_design_for(&settings, settings.profile), super::SoundDesignSettings::default());
+    }
+
+    #[test]
+    fn sound_design_is_isolated_per_profile() {
+        let mut settings = super::Settings::default();
+        let custom = super::SoundDesignSettings {
+            pitch_percent: 175,
+            attack_ms: 45,
+            decay_ms: 30,
+            sustain_percent: 65,
+            release_ms: 80,
+        };
+        super::set_profile_sound_design(&mut settings, super::SwitchProfile::Thock, custom);
+        assert_eq!(super::sound_design_for(&settings, super::SwitchProfile::Thock), custom);
+        assert_eq!(super::sound_design_for(&settings, super::SwitchProfile::Clicky), super::SoundDesignSettings::default());
     }
 
     #[test]
@@ -1478,6 +1507,7 @@ mod tests {
                 output_device: None,
                 favorites: Vec::new(),
                 sound_design: SoundDesignSettings::default(),
+                profile_sound_designs: BTreeMap::new(),
             }
         );
     }
@@ -1499,6 +1529,7 @@ mod tests {
             output_device: Some("Headphones".to_string()),
             favorites: Vec::new(),
             sound_design: SoundDesignSettings::default(),
+                profile_sound_designs: BTreeMap::new(),
         };
         let encoded = serde_json::to_string(&settings)?;
         let decoded: Settings = serde_json::from_str(&encoded)?;
