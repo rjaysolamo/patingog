@@ -759,4 +759,86 @@ mod tests {
 
         Ok(())
     }
+
+    #[test]
+    #[ignore = "manual offline burst benchmark; run in release mode with --ignored --nocapture"]
+    fn benchmark_burst_triggers_to_offline_audio_buffer() -> anyhow::Result<()> {
+        use std::hint::black_box;
+        use std::time::Instant;
+
+        const WARMUP_BUFFERS: usize = 250;
+        const MEASURED_BUFFERS: usize = 2_500;
+        const EVENTS_PER_BUFFER: usize = 8;
+        const FRAMES_PER_BUFFER: usize = 128;
+        const CHANNELS: usize = 2;
+
+        let profiles = SwitchProfile::ALL
+            .into_iter()
+            .map(|profile| {
+                Ok((
+                    render_key_sound(profile, KeyAction::Press, 44_100)?,
+                    render_key_sound(profile, KeyAction::Release, 44_100)?,
+                ))
+            })
+            .collect::<anyhow::Result<Vec<_>>>()?;
+        let bank = VoiceBank::new(&profiles, SwitchProfile::Clicky);
+        let mut output = [0.0_f32; FRAMES_PER_BUFFER * CHANNELS];
+        let mut gain = 0.0_f32;
+
+        for buffer_index in 0..WARMUP_BUFFERS {
+            for event_index in 0..EVENTS_PER_BUFFER {
+                bank.trigger(
+                    if (buffer_index * EVENTS_PER_BUFFER + event_index) % 2 == 0 {
+                        KeyAction::Press
+                    } else {
+                        KeyAction::Release
+                    },
+                );
+            }
+            super::write_output(&mut output, CHANNELS, &bank, &mut gain);
+        }
+
+        let mut elapsed_ns = Vec::with_capacity(MEASURED_BUFFERS);
+        for buffer_index in 0..MEASURED_BUFFERS {
+            let started = Instant::now();
+            for event_index in 0..EVENTS_PER_BUFFER {
+                bank.trigger(
+                    if (buffer_index * EVENTS_PER_BUFFER + event_index) % 2 == 0 {
+                        KeyAction::Press
+                    } else {
+                        KeyAction::Release
+                    },
+                );
+            }
+            super::write_output(&mut output, CHANNELS, &bank, &mut gain);
+            elapsed_ns.push(started.elapsed().as_nanos());
+            black_box(&output);
+        }
+
+        assert!(
+            output
+                .iter()
+                .all(|sample| sample.is_finite() && sample.abs() <= OUTPUT_CEILING)
+        );
+
+        elapsed_ns.sort_unstable();
+        let median = elapsed_ns[MEASURED_BUFFERS / 2];
+        let p95 = elapsed_ns[(MEASURED_BUFFERS * 95) / 100];
+        let maximum = elapsed_ns[MEASURED_BUFFERS - 1];
+
+        println!(
+            "offline burst event-to-buffer benchmark: os={} arch={} profile=release sample_rate_hz=44100 channels={} frames={} events_per_buffer={} buffers={} median_ns={} p95_ns={} max_ns={}",
+            std::env::consts::OS,
+            std::env::consts::ARCH,
+            CHANNELS,
+            FRAMES_PER_BUFFER,
+            EVENTS_PER_BUFFER,
+            MEASURED_BUFFERS,
+            median,
+            p95,
+            maximum
+        );
+
+        Ok(())
+    }
 }

@@ -12,6 +12,14 @@ The benchmark warms up the voice bank, then records 20,000 trigger-to-buffer dur
 
 ## Interpretation
 
+A second ignored benchmark measures an eight-event burst before each output buffer. This exercises overlapping voice activation and repeated press/release triggers under a fixed, reproducible workload:
+
+```sh
+cargo test -p patingog-audio --release benchmark_burst_triggers_to_offline_audio_buffer -- --ignored --nocapture
+```
+
+It reports the median, p95, and maximum time for each eight-event batch plus the OS, architecture, sample rate, channel count, and buffer size. The result is a per-batch processing duration; it is not a per-event latency measurement. Compare results only across like-for-like build and hardware environments.
+
 This is a software-path benchmark, not a measurement of physical keyboard-to-speaker latency. It starts the timer immediately before the in-process voice trigger and stops after the offline mixer has filled one output buffer. It does not include OS input-hook scheduling, queue wake-up delay, CPAL callback scheduling, device buffering, DAC latency, speaker response, or acoustic propagation.
 
 Do not use the printed numbers as a hard CI gate. Shared CI runners and different CPU architectures are not comparable. Compare only results collected with the same OS, architecture, Rust toolchain, release profile, sample rate, channel count, and buffer size.
