@@ -58,9 +58,7 @@ impl MouseInputEventReceiver {
 
 /// Creates a bounded channel for one mouse backend and one consumer.
 #[must_use]
-pub fn mouse_event_channel(
-    capacity: usize,
-) -> (MouseInputEventSender, MouseInputEventReceiver) {
+pub fn mouse_event_channel(capacity: usize) -> (MouseInputEventSender, MouseInputEventReceiver) {
     let (sender, receiver) = std::sync::mpsc::sync_channel(capacity.max(1));
     (
         MouseInputEventSender { sender },
