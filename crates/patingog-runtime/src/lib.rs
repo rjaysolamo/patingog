@@ -2,7 +2,9 @@
 
 #[cfg(test)]
 use std::sync::mpsc::RecvError;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, TryRecvError};
+use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -99,7 +101,7 @@ impl AudioEventLoop {
     /// Applies live controls and plays input actions until shutdown is requested.
     pub fn run_with_commands(self, commands: Receiver<RuntimeCommand>) -> Result<()> {
         let Self { receiver, output } = self;
-        consume_audio_events_with_commands(receiver, commands, output, None, None)
+        consume_audio_events_with_commands(receiver, commands, output, None, None, None)
     }
 
     /// Applies live controls and reports audio recovery updates to the caller.
@@ -109,7 +111,7 @@ impl AudioEventLoop {
         status: Sender<(String, bool)>,
     ) -> Result<()> {
         let Self { receiver, output } = self;
-        consume_audio_events_with_commands(receiver, commands, output, Some(status), None)
+        consume_audio_events_with_commands(receiver, commands, output, Some(status), None, None)
     }
 
     /// Applies live sound-design updates without restarting the CPAL stream.
@@ -118,6 +120,7 @@ impl AudioEventLoop {
         commands: Receiver<RuntimeCommand>,
         status: Sender<(String, bool)>,
         design_updates: SoundDesignUpdates,
+        shutdown: Arc<AtomicBool>,
     ) -> Result<()> {
         let Self { receiver, output } = self;
         consume_audio_events_with_commands(
@@ -126,6 +129,7 @@ impl AudioEventLoop {
             output,
             Some(status),
             Some(design_updates),
+            Some(shutdown),
         )
     }
 
@@ -282,11 +286,18 @@ fn consume_audio_events_with_commands(
     mut output: AudioOutput,
     status: Option<Sender<(String, bool)>>,
     design_updates: Option<SoundDesignUpdates>,
+    shutdown: Option<Arc<AtomicBool>>,
 ) -> Result<()> {
     let mut attempts = 0;
     let mut retry_at = None;
     let mut rejected_design = None;
     loop {
+        if shutdown
+            .as_ref()
+            .is_some_and(|signal| signal.load(Ordering::Acquire))
+        {
+            return Ok(());
+        }
         loop {
             match commands.try_recv() {
                 Ok(RuntimeCommand::Shutdown) | Err(TryRecvError::Disconnected) => return Ok(()),
