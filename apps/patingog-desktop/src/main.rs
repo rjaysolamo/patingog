@@ -1456,7 +1456,7 @@ fn App() -> Element {
                             button {
                                 class: "control-button",
                                 disabled: !mouse_privacy_acknowledged(),
-                                onclick: move |_| start_mouse_input(settings.read().clone(), mouse_privacy_acknowledged(), command_sender, status_receiver, status_sender, mouse_stop_sender, keyboard_stop_sender, status),
+                                onclick: move |_| start_mouse_input(settings.read().clone(), mouse_privacy_acknowledged(), command_sender, status_receiver, status_sender, mouse_stop_sender, status),
                                 "Start mouse click sounds"
                             }
                         }
