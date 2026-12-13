@@ -232,5 +232,4 @@ mod tests {
         fs::remove_dir(root)?;
         Ok(())
     }
-
 }
