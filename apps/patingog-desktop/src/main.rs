@@ -629,7 +629,7 @@ fn App() -> Element {
                     }
                     div { class: "profiles",
                         if !favorites_only() || current.favorites.contains(&SwitchProfile::Linear) {
-                            SoundCard { title: "Linear", description: "Smooth and soft", selected: current.profile == SwitchProfile::Linear, favorited: current.favorites.contains(&SwitchProfile::Linear), motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::Linear, settings, command_sender, status, selection_transition, selection_motion, design_updates), onfavorite: move |_| toggle_favorite(SwitchProfile::Linear, settings, status) }
+                            SoundCard { title: "Linear", description: "Smooth and soft", selected: current.profile == SwitchProfile::Linear, favorited: current.favorites.contains(&SwitchProfile::Linear), motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::Linear, settings, command_sender, status, design_updates, selection_transition, selection_motion), onfavorite: move |_| toggle_favorite(SwitchProfile::Linear, settings, status) }
                         }
                         if !favorites_only() || current.favorites.contains(&SwitchProfile::Tactile) {
                             SoundCard { title: "Brown Switch", description: "Gentle tactile bump", selected: current.profile == SwitchProfile::Tactile, favorited: current.favorites.contains(&SwitchProfile::Tactile), motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::Tactile, settings, command_sender, status, design_updates, selection_transition, selection_motion), onfavorite: move |_| toggle_favorite(SwitchProfile::Tactile, settings, status) }
@@ -889,7 +889,7 @@ fn App() -> Element {
                                 "Export preset"
                             }
                         }
-                        p { class: "designer-note", "Presets contain only one profile's pitch and ADSR values. Import validates the version and ranges before saving. Export never overwrites an existing file. Stop and restart monitoring to apply edits made during an active session." }
+                        p { class: "designer-note", "Presets contain one profile's pitch and ADSR values. Import validates before saving; export never overwrites. Active monitoring receives design changes live without restarting the audio stream." }
                     }
                 }
                 div { class: "panel",
