@@ -298,9 +298,7 @@ impl SoundPackAsset {
             "WAV byte length does not match the manifest"
         );
         ensure!(
-            bytes.len() >= 44
-                && &bytes[..4] == b"RIFF"
-                && &bytes[8..12] == b"WAVE",
+            bytes.len() >= 44 && &bytes[..4] == b"RIFF" && &bytes[8..12] == b"WAVE",
             "asset is not a valid RIFF/WAVE file"
         );
 
@@ -331,11 +329,17 @@ impl SoundPackAsset {
             let chunk_end = chunk_start
                 .checked_add(chunk_size)
                 .context("WAV chunk size overflowed")?;
-            ensure!(chunk_end <= bytes.len(), "WAV chunk exceeds the file length");
+            ensure!(
+                chunk_end <= bytes.len(),
+                "WAV chunk exceeds the file length"
+            );
 
             match &bytes[offset..offset + 4] {
                 b"fmt " => {
-                    ensure!(format_chunk.is_none(), "WAV contains duplicate format chunks");
+                    ensure!(
+                        format_chunk.is_none(),
+                        "WAV contains duplicate format chunks"
+                    );
                     format_chunk = Some(&bytes[chunk_start..chunk_end]);
                 }
                 b"data" => {
@@ -348,7 +352,10 @@ impl SoundPackAsset {
             offset = chunk_end
                 .checked_add(chunk_size % 2)
                 .context("WAV chunk padding overflowed")?;
-            ensure!(offset <= bytes.len(), "WAV chunk padding exceeds the file length");
+            ensure!(
+                offset <= bytes.len(),
+                "WAV chunk padding exceeds the file length"
+            );
         }
         ensure!(offset == bytes.len(), "WAV contains trailing bytes");
 
@@ -375,8 +382,8 @@ impl SoundPackAsset {
             !data.is_empty() && data.len() % 2 == 0,
             "WAV PCM16 data must contain a non-empty whole number of samples"
         );
-        let sample_count = u64::try_from(data.len() / 2)
-            .context("WAV sample count is out of range")?;
+        let sample_count =
+            u64::try_from(data.len() / 2).context("WAV sample count is out of range")?;
         let duration_ms = sample_count
             .checked_mul(1_000)
             .and_then(|duration| duration.checked_add(u64::from(sample_rate) / 2))
@@ -742,7 +749,10 @@ mod tests {
     fn validates_actual_pcm16_wav_bytes() -> anyhow::Result<()> {
         let wav = valid_pcm16_wav();
         let json = VALID_ASSET_MANIFEST
-            .replace("\"size_bytes\": 12000", &format!("\"size_bytes\": {}", wav.len()))
+            .replace(
+                "\"size_bytes\": 12000",
+                &format!("\"size_bytes\": {}", wav.len()),
+            )
             .replace("\"sample_rate_hz\": 48000", "\"sample_rate_hz\": 8000");
         let manifest = super::SoundPackArchiveManifest::parse(&json)?;
         manifest.assets()[0].validate_wav_bytes(&wav)?;
@@ -753,7 +763,10 @@ mod tests {
     fn rejects_wav_bytes_with_wrong_size_format_or_duration() -> anyhow::Result<()> {
         let wav = valid_pcm16_wav();
         let json = VALID_ASSET_MANIFEST
-            .replace("\"size_bytes\": 12000", &format!("\"size_bytes\": {}", wav.len()))
+            .replace(
+                "\"size_bytes\": 12000",
+                &format!("\"size_bytes\": {}", wav.len()),
+            )
             .replace("\"sample_rate_hz\": 48000", "\"sample_rate_hz\": 8000");
         let manifest = super::SoundPackArchiveManifest::parse(&json)?;
         let asset = &manifest.assets()[0];
@@ -765,7 +778,10 @@ mod tests {
         assert!(asset.validate_wav_bytes(&invalid_format).is_err());
 
         let wrong_duration = VALID_ASSET_MANIFEST
-            .replace("\"size_bytes\": 12000", &format!("\"size_bytes\": {}", wav.len()))
+            .replace(
+                "\"size_bytes\": 12000",
+                &format!("\"size_bytes\": {}", wav.len()),
+            )
             .replace("\"sample_rate_hz\": 48000", "\"sample_rate_hz\": 8000")
             .replace("\"duration_ms\": 120", "\"duration_ms\": 118");
         let wrong_duration_manifest = super::SoundPackArchiveManifest::parse(&wrong_duration)?;
