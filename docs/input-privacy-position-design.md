@@ -35,7 +35,7 @@ PATINGOG must not:
 - reconstruct text from position sequences;
 - maintain key-down history, rolling buffers, heatmaps, or typing timelines;
 - log positions, raw OS identifiers, or event sequences, including debug logs;
-- persist position data in settings, manifests, files, databases, telemetry, or crash metadata;
+- persist runtime position-event occurrences, native identifiers, timestamps, counts, or event history in settings, manifests, files, databases, telemetry, or crash metadata; static user-authored mappings from an approved finite position enum to sound settings may be stored locally as described below;
 - transmit keyboard events or position identifiers over a network;
 - expose raw keycodes, scan codes, virtual-key values, or device-specific codes beyond the adapter boundary.
 
@@ -45,12 +45,12 @@ Diagnostics may report aggregate engine/device state only, never per-position co
 
 - Position-aware mode is opt-in and off by default.
 - Action-only mode remains the compatibility baseline.
-- Process events in memory and discard them after sound selection.
+- Process runtime event occurrences in memory and discard them after sound selection. Static user-authored mappings are configuration, not event history.
 - Keep the queue bounded and callbacks non-blocking; saturation drops the newest event.
 - Validate positions against the finite enum before enqueueing; invalid values fail closed.
 - Add no event batching, persistence, retry buffers, or background uploads.
 - Do not include event payloads in logs, tracing spans, metrics labels, or errors.
-- Stopping monitoring must stop the producer and release queued position events; no position data survives the session.
+- Stopping monitoring must stop the producer and release queued position events; no runtime event occurrence or event history survives the session. The user's static mapping remains in local configuration until the user changes or removes it.
 
 ## Platform adapter review
 
@@ -85,8 +85,11 @@ Before any position-aware event API or dependent per-key/spatial feature is merg
 
 - The current `patingog-input` API carries only `KeyAction`; it has no position field.
 - Current adapters map events to press/release and do not forward key identities.
+- PR #105 approved the configuration boundary: a bounded, user-authored static mapping may store an approved enum position and sound settings locally; runtime event occurrences remain transient and non-serializable.
+- PR #112 proposed `ansi-104-v1`; the vocabulary remains a proposal and is not approved for runtime use.
+- PR #114 clarified the static-configuration versus transient-event distinction in the companion privacy design.
 - This proposal introduces no position-aware code and does not change runtime behavior.
-- Action-only input remains the sole supported mode until all gates are met.
+- Action-only input remains the sole supported mode until all implementation gates are met.
 
 ## Proposed v1 physical-position vocabulary (not approved for runtime use)
 
