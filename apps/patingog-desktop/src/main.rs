@@ -744,7 +744,7 @@ fn App() -> Element {
                             input { r#type: "range", min: "50", max: "200", step: "1",
                                 value: "{current_design.pitch_percent}",
                                 oninput: move |event| if let Ok(value) = event.value().parse::<u16>() {
-                                    { let design = { let mut current = settings.write(); let profile = current.profile; let mut design = sound_design_for(&current, profile); design.pitch_percent = value.clamp(50, 200); set_profile_sound_design(&mut current, profile, design); design }; publish_sound_design(design_updates, design.into()); }
+                                    { let design = { let mut current = settings.write(); let profile = current.profile; let mut design = sound_design_for(&current, profile); design.pitch_percent = value.clamp(50, 200); set_profile_sound_design(&mut current, profile, design); design }; publish_sound_design(design_updates, command_sender, design.into()); }
                                 }
                             }
                             small { "50% – 200% · lower is deeper" }
@@ -821,7 +821,7 @@ fn App() -> Element {
                                     reset_sound_design(&mut current, profile);
                                     current.clone()
                                 };
-                                publish_sound_design(design_updates, sound_design_for(&updated, updated.profile).into());
+                                publish_sound_design(design_updates, command_sender, sound_design_for(&updated, updated.profile).into());
                                 match save_settings(updated) {
                                     Ok(()) => status.set("Sound design reset to defaults and saved.".to_string()),
                                     Err(error) => status.set(format!("Sound design reset, but could not save preferences: {error:#}")),
@@ -850,7 +850,7 @@ fn App() -> Element {
                                                 Ok(()) => {
                                                     settings.set(updated.clone());
                                                     if preset.profile == updated.profile {
-                                                        publish_sound_design(design_updates, preset.design.into());
+                                                        publish_sound_design(design_updates, command_sender, preset.design.into());
                                                     }
                                                     status.set(format!("Imported sound design for {}.", preset.profile.sound_pack().name()));
                                                 }
@@ -1253,9 +1253,17 @@ fn CustomPackCard(
     }
 }
 
-fn publish_sound_design(updates: Signal<Option<SoundDesignUpdates>>, design: SoundDesign) {
+fn publish_sound_design(
+    updates: Signal<Option<SoundDesignUpdates>>,
+    command_sender: Signal<Option<SyncSender<RuntimeCommand>>>,
+    design: SoundDesign,
+) {
     if let Some(updates) = updates.read().as_ref() {
-        let _ = updates.update(design);
+        if updates.update(design).is_ok() {
+            if let Some(sender) = command_sender.read().as_ref() {
+                let _ = sender.try_send(RuntimeCommand::RefreshSoundDesign);
+            }
+        }
     }
 }
 
@@ -1273,7 +1281,7 @@ fn select_profile(
         let _ = sender.try_send(RuntimeCommand::SetProfile(profile.audio_profile()));
     }
     let selected_design = sound_design_for(&settings.read(), profile);
-    publish_sound_design(design_updates, selected_design.into());
+    publish_sound_design(design_updates, command_sender, selected_design.into());
     let mut transition =
         StyleTransition::new(0.0_f64, 1.0, TransitionSpec::new(520.0, Ease::InOutCubic));
     transition.play(0.0);
