@@ -1,5 +1,5 @@
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
 
 use anyhow::Result;
@@ -25,7 +25,11 @@ fn main() -> Result<()> {
     let mut dropped = 0_usize;
 
     for index in 0..EVENT_COUNT {
-        let action = if index % 2 == 0 { KeyAction::Press } else { KeyAction::Release };
+        let action = if index % 2 == 0 {
+            KeyAction::Press
+        } else {
+            KeyAction::Release
+        };
         if sender.try_send(action).is_ok() {
             accepted += 1;
         } else {
@@ -34,7 +38,9 @@ fn main() -> Result<()> {
     }
 
     drop(sender);
-    consumer.join().map_err(|_| anyhow::anyhow!("event consumer thread panicked"))?;
+    consumer
+        .join()
+        .map_err(|_| anyhow::anyhow!("event consumer thread panicked"))?;
 
     let elapsed = started.elapsed();
     let delivered = received.load(Ordering::Acquire);
@@ -50,7 +56,10 @@ fn main() -> Result<()> {
     println!("Elapsed: {:.3} ms", elapsed.as_secs_f64() * 1_000.0);
     println!("Consumer throughput: {:.0} events/s", events_per_second);
 
-    anyhow::ensure!(accepted + dropped == EVENT_COUNT, "producer accounting mismatch");
+    anyhow::ensure!(
+        accepted + dropped == EVENT_COUNT,
+        "producer accounting mismatch"
+    );
     anyhow::ensure!(delivered == accepted, "consumer delivery count mismatch");
     Ok(())
 }
