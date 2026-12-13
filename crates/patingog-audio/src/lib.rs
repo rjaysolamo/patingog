@@ -787,11 +787,13 @@ mod tests {
 
         for buffer_index in 0..WARMUP_BUFFERS {
             for event_index in 0..EVENTS_PER_BUFFER {
-                bank.trigger(if (buffer_index * EVENTS_PER_BUFFER + event_index) % 2 == 0 {
-                    KeyAction::Press
-                } else {
-                    KeyAction::Release
-                });
+                bank.trigger(
+                    if (buffer_index * EVENTS_PER_BUFFER + event_index) % 2 == 0 {
+                        KeyAction::Press
+                    } else {
+                        KeyAction::Release
+                    },
+                );
             }
             super::write_output(&mut output, CHANNELS, &bank, &mut gain);
         }
@@ -800,11 +802,13 @@ mod tests {
         for buffer_index in 0..MEASURED_BUFFERS {
             let started = Instant::now();
             for event_index in 0..EVENTS_PER_BUFFER {
-                bank.trigger(if (buffer_index * EVENTS_PER_BUFFER + event_index) % 2 == 0 {
-                    KeyAction::Press
-                } else {
-                    KeyAction::Release
-                });
+                bank.trigger(
+                    if (buffer_index * EVENTS_PER_BUFFER + event_index) % 2 == 0 {
+                        KeyAction::Press
+                    } else {
+                        KeyAction::Release
+                    },
+                );
             }
             super::write_output(&mut output, CHANNELS, &bank, &mut gain);
             elapsed_ns.push(started.elapsed().as_nanos());
@@ -837,5 +841,4 @@ mod tests {
 
         Ok(())
     }
-
 }
