@@ -94,7 +94,7 @@ Current version 2 metadata validation enforces:
 - A 64-character lowercase SHA-256 digest, a non-empty license, attribution, and source/provenance for every asset.
 - Unknown manifest fields and unknown versions are rejected.
 
-**Important:** this is metadata validation only. It does not yet read ZIP archives, verify an asset's actual byte count or SHA-256 digest, decode WAV bytes, or install/export asset-bearing packs. Archive parsing, actual-byte validation, safe extraction, WAV decoding, and end-to-end desktop workflows remain required before version 2 can be advertised as importable. Asset decoding must remain outside the real-time audio callback.
+`SoundPackAsset::validate_wav_bytes` now checks the actual file length and RIFF/WAVE structure, including mono PCM16 encoding, sample rate, and declared duration. It does not yet verify the SHA-256 digest or connect this validation to archive import. **Important:** this remains validation groundwork only. The crate does not yet read ZIP archives, stage/install/export asset-bearing packs, or provide an end-to-end desktop workflow. Archive parsing, actual-byte validation, safe extraction, WAV decoding, and end-to-end desktop workflows remain required before version 2 can be advertised as importable. Asset decoding must remain outside the real-time audio callback.
 
 ## Proposed archive container contract (not yet importable)
 

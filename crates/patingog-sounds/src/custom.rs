@@ -287,6 +287,115 @@ impl SoundPackAsset {
         }
     }
 
+    /// Validates actual WAV bytes against this asset's declared PCM metadata.
+    ///
+    /// This checks the RIFF structure, PCM16 mono format, sample rate, duration,
+    /// and exact byte length. It does not verify the declared SHA-256 digest.
+    pub fn validate_wav_bytes(&self, bytes: &[u8]) -> Result<()> {
+        self.validate()?;
+        ensure!(
+            bytes.len() == self.size_bytes as usize,
+            "WAV byte length does not match the manifest"
+        );
+        ensure!(
+            bytes.len() >= 44 && &bytes[..4] == b"RIFF" && &bytes[8..12] == b"WAVE",
+            "asset is not a valid RIFF/WAVE file"
+        );
+
+        let riff_size = u32::from_le_bytes([bytes[4], bytes[5], bytes[6], bytes[7]]);
+        ensure!(
+            usize::try_from(riff_size)
+                .ok()
+                .and_then(|size| size.checked_add(8))
+                == Some(bytes.len()),
+            "WAV RIFF size does not match the actual file length"
+        );
+
+        let mut offset = 12_usize;
+        let mut format_chunk = None;
+        let mut data_chunk = None;
+        while offset < bytes.len() {
+            ensure!(
+                bytes.len() - offset >= 8,
+                "WAV contains a truncated chunk header"
+            );
+            let chunk_size = u32::from_le_bytes([
+                bytes[offset + 4],
+                bytes[offset + 5],
+                bytes[offset + 6],
+                bytes[offset + 7],
+            ]) as usize;
+            let chunk_start = offset + 8;
+            let chunk_end = chunk_start
+                .checked_add(chunk_size)
+                .context("WAV chunk size overflowed")?;
+            ensure!(
+                chunk_end <= bytes.len(),
+                "WAV chunk exceeds the file length"
+            );
+
+            match &bytes[offset..offset + 4] {
+                b"fmt " => {
+                    ensure!(
+                        format_chunk.is_none(),
+                        "WAV contains duplicate format chunks"
+                    );
+                    format_chunk = Some(&bytes[chunk_start..chunk_end]);
+                }
+                b"data" => {
+                    ensure!(data_chunk.is_none(), "WAV contains duplicate data chunks");
+                    data_chunk = Some(&bytes[chunk_start..chunk_end]);
+                }
+                _ => {}
+            }
+
+            offset = chunk_end
+                .checked_add(chunk_size % 2)
+                .context("WAV chunk padding overflowed")?;
+            ensure!(
+                offset <= bytes.len(),
+                "WAV chunk padding exceeds the file length"
+            );
+        }
+        ensure!(offset == bytes.len(), "WAV contains trailing bytes");
+
+        let format = format_chunk.context("WAV is missing its format chunk")?;
+        ensure!(format.len() == 16, "WAV format chunk must be 16 bytes");
+        let audio_format = u16::from_le_bytes([format[0], format[1]]);
+        let channels = u16::from_le_bytes([format[2], format[3]]);
+        let sample_rate = u32::from_le_bytes([format[4], format[5], format[6], format[7]]);
+        let byte_rate = u32::from_le_bytes([format[8], format[9], format[10], format[11]]);
+        let block_align = u16::from_le_bytes([format[12], format[13]]);
+        let bits_per_sample = u16::from_le_bytes([format[14], format[15]]);
+        ensure!(
+            audio_format == 1
+                && channels == 1
+                && sample_rate == self.sample_rate_hz
+                && byte_rate == sample_rate.saturating_mul(2)
+                && block_align == 2
+                && bits_per_sample == 16,
+            "WAV must be mono PCM16 at the declared sample rate"
+        );
+
+        let data = data_chunk.context("WAV is missing its data chunk")?;
+        ensure!(
+            !data.is_empty() && data.len() % 2 == 0,
+            "WAV PCM16 data must contain a non-empty whole number of samples"
+        );
+        let sample_count =
+            u64::try_from(data.len() / 2).context("WAV sample count is out of range")?;
+        let duration_ms = sample_count
+            .checked_mul(1_000)
+            .and_then(|duration| duration.checked_add(u64::from(sample_rate) / 2))
+            .context("WAV duration calculation overflowed")?
+            / u64::from(sample_rate);
+        ensure!(
+            duration_ms.abs_diff(u64::from(self.duration_ms)) <= 1,
+            "WAV duration does not match the manifest"
+        );
+        Ok(())
+    }
+
     /// Returns the archive-relative asset path.
     #[must_use]
     pub fn path(&self) -> &str {
@@ -612,6 +721,211 @@ mod tests {
             manifest.assets()[0].sha256(),
             "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
         );
+        Ok(())
+    }
+
+    fn valid_pcm16_wav() -> Vec<u8> {
+        const SAMPLE_RATE: u32 = 8_000;
+        const SAMPLE_COUNT: u32 = 960;
+        const DATA_BYTES: u32 = SAMPLE_COUNT * 2;
+        let mut bytes = Vec::with_capacity(44 + DATA_BYTES as usize);
+        bytes.extend_from_slice(b"RIFF");
+        bytes.extend_from_slice(&(36 + DATA_BYTES).to_le_bytes());
+        bytes.extend_from_slice(b"WAVEfmt ");
+        bytes.extend_from_slice(&16_u32.to_le_bytes());
+        bytes.extend_from_slice(&1_u16.to_le_bytes());
+        bytes.extend_from_slice(&1_u16.to_le_bytes());
+        bytes.extend_from_slice(&SAMPLE_RATE.to_le_bytes());
+        bytes.extend_from_slice(&(SAMPLE_RATE * 2).to_le_bytes());
+        bytes.extend_from_slice(&2_u16.to_le_bytes());
+        bytes.extend_from_slice(&16_u16.to_le_bytes());
+        bytes.extend_from_slice(b"data");
+        bytes.extend_from_slice(&DATA_BYTES.to_le_bytes());
+        bytes.resize(44 + DATA_BYTES as usize, 0);
+        bytes
+    }
+
+    #[test]
+    fn validates_actual_pcm16_wav_bytes() -> anyhow::Result<()> {
+        let wav = valid_pcm16_wav();
+        let json = VALID_ASSET_MANIFEST
+            .replace(
+                "\"size_bytes\": 12000",
+                &format!("\"size_bytes\": {}", wav.len()),
+            )
+            .replace("\"sample_rate_hz\": 48000", "\"sample_rate_hz\": 8000");
+        let manifest = super::SoundPackArchiveManifest::parse(&json)?;
+        manifest.assets()[0].validate_wav_bytes(&wav)?;
+        Ok(())
+    }
+
+    #[test]
+    fn rejects_wav_bytes_with_wrong_size_format_or_duration() -> anyhow::Result<()> {
+        let wav = valid_pcm16_wav();
+        let json = VALID_ASSET_MANIFEST
+            .replace(
+                "\"size_bytes\": 12000",
+                &format!("\"size_bytes\": {}", wav.len()),
+            )
+            .replace("\"sample_rate_hz\": 48000", "\"sample_rate_hz\": 8000");
+        let manifest = super::SoundPackArchiveManifest::parse(&json)?;
+        let asset = &manifest.assets()[0];
+
+        assert!(asset.validate_wav_bytes(&wav[..wav.len() - 1]).is_err());
+
+        let mut invalid_format = wav.clone();
+        invalid_format[20] = 3;
+        assert!(asset.validate_wav_bytes(&invalid_format).is_err());
+
+        let wrong_duration = VALID_ASSET_MANIFEST
+            .replace(
+                "\"size_bytes\": 12000",
+                &format!("\"size_bytes\": {}", wav.len()),
+            )
+            .replace("\"sample_rate_hz\": 48000", "\"sample_rate_hz\": 8000")
+            .replace("\"duration_ms\": 120", "\"duration_ms\": 118");
+        let wrong_duration_manifest = super::SoundPackArchiveManifest::parse(&wrong_duration)?;
+        assert!(
+            wrong_duration_manifest.assets()[0]
+                .validate_wav_bytes(&wav)
+                .is_err()
+        );
+        Ok(())
+    }
+
+    fn asset_for_wav(wav: &[u8]) -> anyhow::Result<super::SoundPackAsset> {
+        let json = VALID_ASSET_MANIFEST
+            .replace(
+                r#""size_bytes": 12000"#,
+                &format!(r#""size_bytes": {}"#, wav.len()),
+            )
+            .replace(r#""sample_rate_hz": 48000"#, r#""sample_rate_hz": 8000"#);
+        let manifest = super::SoundPackArchiveManifest::parse(&json)?;
+        manifest
+            .assets()
+            .first()
+            .cloned()
+            .ok_or_else(|| anyhow::anyhow!("test manifest must contain an asset"))
+    }
+
+    fn update_riff_size(wav: &mut [u8]) -> anyhow::Result<()> {
+        let size = u32::try_from(wav.len().saturating_sub(8))?;
+        wav[4..8].copy_from_slice(&size.to_le_bytes());
+        Ok(())
+    }
+
+    #[test]
+    fn rejects_malformed_wav_chunk_layouts() -> anyhow::Result<()> {
+        let valid = valid_pcm16_wav();
+
+        let mut truncated_header = valid.clone();
+        truncated_header.extend_from_slice(b"JUNK");
+        update_riff_size(&mut truncated_header)?;
+        assert!(
+            asset_for_wav(&truncated_header)?
+                .validate_wav_bytes(&truncated_header)
+                .is_err()
+        );
+
+        let mut oversized_chunk = valid.clone();
+        oversized_chunk.extend_from_slice(b"JUNK");
+        oversized_chunk.extend_from_slice(&16_u32.to_le_bytes());
+        oversized_chunk.push(0);
+        update_riff_size(&mut oversized_chunk)?;
+        assert!(
+            asset_for_wav(&oversized_chunk)?
+                .validate_wav_bytes(&oversized_chunk)
+                .is_err()
+        );
+
+        let mut missing_padding = valid.clone();
+        missing_padding.extend_from_slice(b"JUNK");
+        missing_padding.extend_from_slice(&1_u32.to_le_bytes());
+        missing_padding.push(0);
+        update_riff_size(&mut missing_padding)?;
+        assert!(
+            asset_for_wav(&missing_padding)?
+                .validate_wav_bytes(&missing_padding)
+                .is_err()
+        );
+
+        let mut duplicate_format = valid.clone();
+        duplicate_format.extend_from_slice(b"fmt ");
+        duplicate_format.extend_from_slice(&16_u32.to_le_bytes());
+        duplicate_format.extend_from_slice(&valid[20..36]);
+        update_riff_size(&mut duplicate_format)?;
+        assert!(
+            asset_for_wav(&duplicate_format)?
+                .validate_wav_bytes(&duplicate_format)
+                .is_err()
+        );
+
+        let mut duplicate_data = valid.clone();
+        duplicate_data.extend_from_slice(b"data");
+        duplicate_data.extend_from_slice(&2_u32.to_le_bytes());
+        duplicate_data.extend_from_slice(&[0, 0]);
+        update_riff_size(&mut duplicate_data)?;
+        assert!(
+            asset_for_wav(&duplicate_data)?
+                .validate_wav_bytes(&duplicate_data)
+                .is_err()
+        );
+
+        let mut missing_format = valid.clone();
+        missing_format[12..16].copy_from_slice(b"JUNK");
+        assert!(
+            asset_for_wav(&missing_format)?
+                .validate_wav_bytes(&missing_format)
+                .is_err()
+        );
+
+        let mut missing_data = valid;
+        missing_data[36..40].copy_from_slice(b"JUNK");
+        assert!(
+            asset_for_wav(&missing_data)?
+                .validate_wav_bytes(&missing_data)
+                .is_err()
+        );
+
+        Ok(())
+    }
+
+    #[test]
+    fn rejects_wav_with_inconsistent_riff_and_pcm_headers() -> anyhow::Result<()> {
+        let valid = valid_pcm16_wav();
+
+        let mut wrong_riff_size = valid.clone();
+        wrong_riff_size[4] ^= 1;
+        assert!(
+            asset_for_wav(&wrong_riff_size)?
+                .validate_wav_bytes(&wrong_riff_size)
+                .is_err()
+        );
+
+        let mut wrong_byte_rate = valid.clone();
+        wrong_byte_rate[28] ^= 1;
+        assert!(
+            asset_for_wav(&wrong_byte_rate)?
+                .validate_wav_bytes(&wrong_byte_rate)
+                .is_err()
+        );
+
+        let mut wrong_channels = valid.clone();
+        wrong_channels[22] = 2;
+        assert!(
+            asset_for_wav(&wrong_channels)?
+                .validate_wav_bytes(&wrong_channels)
+                .is_err()
+        );
+
+        let mut wrong_bit_depth = valid;
+        wrong_bit_depth[34] = 8;
+        assert!(
+            asset_for_wav(&wrong_bit_depth)?
+                .validate_wav_bytes(&wrong_bit_depth)
+                .is_err()
+        );
+
         Ok(())
     }
 
