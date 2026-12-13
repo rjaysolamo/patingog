@@ -1567,7 +1567,6 @@ mod favorite_tests {
         super::reset_sound_design(&mut settings, profile);
 
         assert_eq!(
-            super::sound_design_for(&settings, settings.profile),
             super::sound_design_for(&settings, profile),
             super::SoundDesignSettings::default()
         );
