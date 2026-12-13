@@ -3,6 +3,8 @@
 //! Backends communicate only press/release actions. They must never forward
 //! characters, scan codes, key names, or typed text to the audio engine.
 
+pub mod mouse;
+
 use std::sync::mpsc::{Receiver, SyncSender};
 use std::time::Duration;
 
