@@ -4,7 +4,7 @@
 
 **Selected: MIT OR Apache-2.0.** PATINGOG-authored source code, documentation, and code examples in this repository are offered under either the MIT License or Apache License, Version 2.0, at the user’s option. The complete texts are provided in [LICENSE-MIT](../LICENSE-MIT) and [LICENSE-APACHE](../LICENSE-APACHE).
 
-### Proposed source-code license
+### Selected source-code license
 
 Use **MIT OR Apache-2.0** for PATINGOG-authored Rust source code, documentation, and code examples, subject to the scope and exclusions described in this policy.
 
@@ -12,10 +12,10 @@ This dual-license choice is common in the Rust ecosystem and gives downstream us
 
 The repository now:
 
-1. Add complete, canonical MIT and Apache-2.0 license texts (or the project's approved dual-license representation) at the repository root.
-2. Set `license = "MIT OR Apache-2.0"` in every publishable Cargo package manifest. Keep non-publishable application manifests consistent where useful.
-3. Add a clear license statement and link in the README.
-4. Verify that the package metadata, license files, and README all agree.
+1. Complete canonical MIT and Apache-2.0 license texts are present at the repository root.
+2. The root workspace declares `license = "MIT OR Apache-2.0"`, and every publishable workspace package inherits it.
+3. The README links to both license texts and explains their scope.
+4. Keep package metadata, license files, and README aligned.
 5. Review all direct and transitive dependency licenses using the lockfile and package metadata; record exceptions or incompatibilities before release.
 
 The source-code license does not relicense third-party dependencies, recordings, artwork, fonts, logos, screenshots, or other third-party material. Existing contributions remain subject to the rights and terms under which they were submitted.
@@ -59,7 +59,8 @@ Before enabling a formal Developer Certificate of Origin or Contributor License 
 ## Release checklist
 
 - [x] Maintainer selected MIT OR Apache-2.0 for project-authored source code.
-- [ ] Canonical license files are added and match all Cargo metadata and README statements.
+- [x] Canonical license files are added and linked from the README.
+- [x] Publishable workspace package metadata inherits the dual-license expression.
 - [ ] Direct and transitive dependency license compatibility is reviewed.
 - [ ] Every bundled non-code asset has verified provenance and redistribution rights.
 - [ ] No unlicensed or proprietary sound recordings are included.
