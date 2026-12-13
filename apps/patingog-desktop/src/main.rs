@@ -148,16 +148,30 @@ fn export_sound_design_preset(
         .parent()
         .context("preset path has no parent directory")?;
     fs::create_dir_all(parent).with_context(|| format!("could not create {}", parent.display()))?;
-    let preset = SoundDesignPreset { version: 1, profile, design };
-    let content = serde_json::to_vec_pretty(&preset).context("could not serialize sound design preset")?;
+    let preset = SoundDesignPreset {
+        version: 1,
+        profile,
+        design,
+    };
+    let content =
+        serde_json::to_vec_pretty(&preset).context("could not serialize sound design preset")?;
     ensure!(
         content.len() as u64 <= MAX_SOUND_DESIGN_PRESET_BYTES,
         "sound design preset is too large"
     );
-    let mut file = fs::OpenOptions::new().write(true).create_new(true).open(path)
-        .with_context(|| format!("could not create {} (existing files are not overwritten)", path.display()))?;
+    let mut file = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(path)
+        .with_context(|| {
+            format!(
+                "could not create {} (existing files are not overwritten)",
+                path.display()
+            )
+        })?;
     use std::io::Write;
-    file.write_all(&content).with_context(|| format!("could not write {}", path.display()))
+    file.write_all(&content)
+        .with_context(|| format!("could not write {}", path.display()))
 }
 
 fn import_sound_design_preset(path: &Path) -> Result<SoundDesignPreset> {
@@ -173,7 +187,10 @@ fn import_sound_design_preset(path: &Path) -> Result<SoundDesignPreset> {
         "sound design preset is too large"
     );
     let content = fs::read(path).with_context(|| format!("could not read {}", path.display()))?;
-    ensure!(content.len() as u64 <= MAX_SOUND_DESIGN_PRESET_BYTES, "sound design preset is too large");
+    ensure!(
+        content.len() as u64 <= MAX_SOUND_DESIGN_PRESET_BYTES,
+        "sound design preset is too large"
+    );
     parse_sound_design_preset(&content)
 }
 
