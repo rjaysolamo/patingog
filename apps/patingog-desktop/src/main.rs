@@ -94,10 +94,18 @@ impl Default for SoundDesignSettings {
 }
 
 fn sound_design_for(settings: &Settings, profile: SwitchProfile) -> SoundDesignSettings {
-    settings.profile_sound_designs.get(&profile).copied().unwrap_or(settings.sound_design)
+    settings
+        .profile_sound_designs
+        .get(&profile)
+        .copied()
+        .unwrap_or(settings.sound_design)
 }
 
-fn set_profile_sound_design(settings: &mut Settings, profile: SwitchProfile, design: SoundDesignSettings) {
+fn set_profile_sound_design(
+    settings: &mut Settings,
+    profile: SwitchProfile,
+    design: SoundDesignSettings,
+) {
     settings.profile_sound_designs.insert(profile, design);
 }
 
@@ -177,7 +185,7 @@ impl Default for Settings {
             output_device: None,
             favorites: Vec::new(),
             sound_design: SoundDesignSettings::default(),
-            profile_sound_designs: BTreeMap::new(),
+                profile_sound_designs: BTreeMap::new(),
         }
     }
 }
@@ -1271,8 +1279,14 @@ mod favorite_tests {
             release_ms: 80,
         };
         super::set_profile_sound_design(&mut settings, super::SwitchProfile::Thock, custom);
-        assert_eq!(super::sound_design_for(&settings, super::SwitchProfile::Thock), custom);
-        assert_eq!(super::sound_design_for(&settings, super::SwitchProfile::Clicky), super::SoundDesignSettings::default());
+        assert_eq!(
+            super::sound_design_for(&settings, super::SwitchProfile::Thock),
+            custom
+        );
+        assert_eq!(
+            super::sound_design_for(&settings, super::SwitchProfile::Clicky),
+            super::SoundDesignSettings::default()
+        );
     }
 
     #[test]
@@ -1533,7 +1547,7 @@ mod tests {
             output_device: Some("Headphones".to_string()),
             favorites: Vec::new(),
             sound_design: SoundDesignSettings::default(),
-                profile_sound_designs: BTreeMap::new(),
+            profile_sound_designs: BTreeMap::new(),
         };
         let encoded = serde_json::to_string(&settings)?;
         let decoded: Settings = serde_json::from_str(&encoded)?;
