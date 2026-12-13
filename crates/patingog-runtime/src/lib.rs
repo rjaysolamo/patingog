@@ -284,6 +284,7 @@ fn consume_audio_events_with_commands(
 ) -> Result<()> {
     let mut attempts = 0;
     let mut retry_at = None;
+    let mut rejected_design = None;
     loop {
         match commands.try_recv() {
             Ok(RuntimeCommand::Shutdown) | Err(TryRecvError::Disconnected) => return Ok(()),
@@ -301,11 +302,25 @@ fn consume_audio_events_with_commands(
         }
         if let Some(updates) = &design_updates {
             let requested = updates.current();
-            if requested != output.sound_design() {
-                output.set_sound_design(requested)
-                    .context("could not apply live sound design")?;
-                if let Some(status) = &status {
-                    let _ = status.send(("Live sound design applied.".to_string(), true));
+            if requested == output.sound_design() {
+                rejected_design = None;
+            } else if rejected_design != Some(requested) {
+                match output.set_sound_design(requested) {
+                    Ok(()) => {
+                        rejected_design = None;
+                        if let Some(status) = &status {
+                            let _ = status.send(("Live sound design applied.".to_string(), true));
+                        }
+                    }
+                    Err(error) => {
+                        rejected_design = Some(requested);
+                        if let Some(status) = &status {
+                            let _ = status.send((
+                                format!("Live sound design was rejected; previous sound remains active: {error:#}"),
+                                true,
+                            ));
+                        }
+                    }
                 }
             }
         }
