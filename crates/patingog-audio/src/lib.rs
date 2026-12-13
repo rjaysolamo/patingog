@@ -489,4 +489,71 @@ mod tests {
 
         Ok(())
     }
+
+    #[test]
+    #[ignore = "manual offline benchmark; run in release mode with --ignored --nocapture"]
+    fn benchmark_trigger_to_offline_audio_buffer() -> anyhow::Result<()> {
+        use std::hint::black_box;
+        use std::time::Instant;
+
+        const WARMUP_EVENTS: usize = 1_000;
+        const MEASURED_EVENTS: usize = 20_000;
+        const FRAMES_PER_BUFFER: usize = 128;
+        const CHANNELS: usize = 2;
+
+        let profiles = SwitchProfile::ALL
+            .into_iter()
+            .map(|profile| {
+                Ok((
+                    render_key_sound(profile, KeyAction::Press, 44_100)?,
+                    render_key_sound(profile, KeyAction::Release, 44_100)?,
+                ))
+            })
+            .collect::<anyhow::Result<Vec<_>>>()?;
+        let bank = VoiceBank::new(&profiles, SwitchProfile::TakTaTak);
+        let mut gain = 0.0_f32;
+        let mut output = vec![0.0_f32; FRAMES_PER_BUFFER * CHANNELS];
+
+        for _ in 0..WARMUP_EVENTS {
+            bank.trigger(KeyAction::Press);
+            super::write_output(&mut output, CHANNELS, &bank, &mut gain);
+        }
+
+        let mut elapsed_ns = Vec::with_capacity(MEASURED_EVENTS);
+        for index in 0..MEASURED_EVENTS {
+            let started = Instant::now();
+            bank.trigger(if index % 2 == 0 {
+                KeyAction::Press
+            } else {
+                KeyAction::Release
+            });
+            super::write_output(&mut output, CHANNELS, &bank, &mut gain);
+            elapsed_ns.push(started.elapsed().as_nanos());
+            black_box(&output);
+        }
+
+        assert!(output.iter().all(|sample| {
+            sample.is_finite() && sample.abs() <= OUTPUT_CEILING
+        }));
+
+        elapsed_ns.sort_unstable();
+        let median = elapsed_ns[MEASURED_EVENTS / 2];
+        let p95 = elapsed_ns[(MEASURED_EVENTS * 95) / 100];
+        let maximum = elapsed_ns[MEASURED_EVENTS - 1];
+
+        println!(
+            "offline event-to-buffer benchmark: os={} arch={} profile={} sample_rate_hz=44100 channels={} frames={} events={} median_ns={} p95_ns={} max_ns={}",
+            std::env::consts::OS,
+            std::env::consts::ARCH,
+            if cfg!(debug_assertions) { "debug" } else { "release" },
+            CHANNELS,
+            FRAMES_PER_BUFFER,
+            MEASURED_EVENTS,
+            median,
+            p95,
+            maximum
+        );
+        Ok(())
+    }
+
 }
