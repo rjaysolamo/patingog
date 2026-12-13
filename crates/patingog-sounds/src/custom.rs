@@ -240,6 +240,17 @@ impl SoundPackAsset {
             (8_000..=192_000).contains(&self.sample_rate_hz),
             "asset sample rate must be between 8 kHz and 192 kHz"
         );
+        let minimum_pcm_bytes = self
+            .sample_rate_hz
+            .checked_mul(u32::from(self.duration_ms))
+            .and_then(|samples_ms| samples_ms.checked_mul(2))
+            .context("asset duration and sample rate overflowed")?
+            / 1_000
+            + 44;
+        ensure!(
+            self.size_bytes >= minimum_pcm_bytes,
+            "declared WAV size is too small for its duration and sample rate"
+        );
         ensure!(
             self.sha256.len() == 64
                 && self.sha256.bytes().all(|byte| {
@@ -427,7 +438,7 @@ mod tests {
         "assets": [{
             "path": "assets/thock-press.wav",
             "format": "wav_pcm16_mono",
-            "size_bytes": 4096,
+            "size_bytes": 12000,
             "duration_ms": 120,
             "sample_rate_hz": 48000,
             "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
@@ -540,7 +551,7 @@ mod tests {
         assert!(super::SoundPackArchiveManifest::parse(&invalid_digest).is_err());
 
         let oversized = VALID_ASSET_MANIFEST.replace(
-            "\"size_bytes\": 4096",
+            "\"size_bytes\": 12000",
             "\"size_bytes\": 131073",
         );
         assert!(super::SoundPackArchiveManifest::parse(&oversized).is_err());
@@ -550,7 +561,7 @@ mod tests {
     fn rejects_duplicate_asset_paths_and_unknown_archive_versions() {
         let duplicated = VALID_ASSET_MANIFEST.replace(
             "}]",
-            r#"}, {"path":"assets/thock-press.wav","format":"wav_pcm16_mono","size_bytes":4096,"duration_ms":120,"sample_rate_hz":48000,"sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","license":"CC-BY-4.0","attribution":"Contributor","source":"original"}]"#,
+            r#"}, {"path":"assets/thock-press.wav","format":"wav_pcm16_mono","size_bytes":12000,"duration_ms":120,"sample_rate_hz":48000,"sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","license":"CC-BY-4.0","attribution":"Contributor","source":"original"}]"#,
         );
         assert!(super::SoundPackArchiveManifest::parse(&duplicated).is_err());
         let unknown_version = VALID_ASSET_MANIFEST.replace("\"version\": 2", "\"version\": 3");
