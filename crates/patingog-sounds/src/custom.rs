@@ -372,6 +372,25 @@ mod tests {
         "profile": "thock"
     }"#;
 
+    const VALID_ASSET_MANIFEST: &str = r#"{
+        "version": 2,
+        "id": "licensed-thock",
+        "name": "Licensed Thock",
+        "description": "A pack with one licensed sample",
+        "profile": "thock",
+        "assets": [{
+            "path": "assets/thock-press.wav",
+            "format": "wav_pcm16_mono",
+            "size_bytes": 4096,
+            "duration_ms": 120,
+            "sample_rate_hz": 48000,
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "license": "CC-BY-4.0",
+            "attribution": "Recorded by Example Contributor",
+            "source": "https://example.invalid/recording"
+        }]
+    }"#;
+
     fn temporary_path() -> PathBuf {
         let nonce = SystemTime::now()
             .duration_since(UNIX_EPOCH)
@@ -438,3 +457,57 @@ mod tests {
         Ok(())
     }
 }
+    #[test]
+    fn validates_asset_manifest_with_license_and_provenance() -> anyhow::Result<()> {
+        let manifest = super::SoundPackArchiveManifest::parse(VALID_ASSET_MANIFEST)?;
+        assert_eq!(manifest.id(), "licensed-thock");
+        assert_eq!(manifest.assets().len(), 1);
+        assert_eq!(manifest.assets()[0].license(), "CC-BY-4.0");
+        assert_eq!(manifest.assets()[0].path(), "assets/thock-press.wav");
+        Ok(())
+    }
+
+    #[test]
+    fn rejects_asset_path_traversal_and_absolute_paths() {
+        for unsafe_path in [
+            "../escape.wav",
+            "assets/../../escape.wav",
+            "/assets/press.wav",
+            "assets\\\\press.wav",
+            "assets/Press.wav",
+        ] {
+            let json = VALID_ASSET_MANIFEST.replace("assets/thock-press.wav", unsafe_path);
+            assert!(super::SoundPackArchiveManifest::parse(&json).is_err());
+        }
+    }
+
+    #[test]
+    fn rejects_missing_license_invalid_digest_and_oversized_assets() {
+        let missing_license =
+            VALID_ASSET_MANIFEST.replace("CC-BY-4.0", " ");
+        assert!(super::SoundPackArchiveManifest::parse(&missing_license).is_err());
+
+        let invalid_digest = VALID_ASSET_MANIFEST.replace(
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        );
+        assert!(super::SoundPackArchiveManifest::parse(&invalid_digest).is_err());
+
+        let oversized = VALID_ASSET_MANIFEST.replace(
+            "\"size_bytes\": 4096",
+            "\"size_bytes\": 131073",
+        );
+        assert!(super::SoundPackArchiveManifest::parse(&oversized).is_err());
+    }
+
+    #[test]
+    fn rejects_duplicate_asset_paths_and_unknown_archive_versions() {
+        let duplicated = VALID_ASSET_MANIFEST.replace(
+            "}]",
+            "}, {\\"path\\":\\"assets/thock-press.wav\\",\\"format\\":\\"wav_pcm16_mono\\",\\"size_bytes\\":4096,\\"duration_ms\\":120,\\"sample_rate_hz\\":48000,\\"sha256\\":\\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\\",\\"license\\":\\"CC-BY-4.0\\",\\"attribution\\":\\"Contributor\\",\\"source\\":\\"original\\"}]",
+        );
+        assert!(super::SoundPackArchiveManifest::parse(&duplicated).is_err());
+        let unknown_version = VALID_ASSET_MANIFEST.replace("\"version\": 2", "\"version\": 3");
+        assert!(super::SoundPackArchiveManifest::parse(&unknown_version).is_err());
+    }
+
