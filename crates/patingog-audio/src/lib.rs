@@ -35,6 +35,10 @@ struct VoiceBank {
     next_voice: AtomicUsize,
     volume: AtomicUsize,
     muted: AtomicBool,
+    trigger_count: AtomicUsize,
+    dropped_trigger_count: AtomicUsize,
+    callback_count: AtomicUsize,
+    rendered_frames: AtomicUsize,
 }
 
 impl VoiceBank {
@@ -106,6 +110,10 @@ impl VoiceBank {
             next_voice: AtomicUsize::new(0),
             volume: AtomicUsize::new(usize::from(DEFAULT_VOLUME)),
             muted: AtomicBool::new(false),
+            trigger_count: AtomicUsize::new(0),
+            dropped_trigger_count: AtomicUsize::new(0),
+            callback_count: AtomicUsize::new(0),
+            rendered_frames: AtomicUsize::new(0),
         }
     }
 
@@ -113,7 +121,12 @@ impl VoiceBank {
         let index = self.next_voice.fetch_add(1, Ordering::Relaxed) % VOICE_COUNT;
         let action_bit = usize::from(action == KeyAction::Release);
         let profile = self.active_profile.load(Ordering::Acquire);
-        self.voices[index]
+        let voice = &self.voices[index];
+        if voice.state.load(Ordering::Acquire) != 0 {
+            self.dropped_trigger_count.fetch_add(1, Ordering::Relaxed);
+        }
+        self.trigger_count.fetch_add(1, Ordering::Relaxed);
+        voice
             .state
             .store((1 << 6) | (profile << 1) | action_bit, Ordering::Release);
     }
@@ -151,6 +164,24 @@ fn render_profiles(
         profiles.push((press, release));
     }
     Ok(profiles)
+}
+
+/// A local snapshot of lock-free audio runtime counters.
+///
+/// Counters do not contain input identities or event history. `dropped_triggers`
+/// counts voice-pool overwrites, not operating-system or input-queue drops.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct AudioDiagnostics {
+    /// Number of accepted calls to the audio trigger method.
+    pub trigger_count: usize,
+    /// Number of triggers that replaced a voice which was still active.
+    pub dropped_triggers: usize,
+    /// Number of audio callback invocations observed by the stream.
+    pub callback_count: usize,
+    /// Total output frames rendered by the callback.
+    pub rendered_frames: usize,
+    /// Whether CPAL has reported a stream error.
+    pub stream_error: bool,
 }
 
 /// Persistent system audio output with a small lock-free sound voice pool.
@@ -288,6 +319,18 @@ impl AudioOutput {
         self.voices.muted.store(muted, Ordering::Release);
     }
 
+    /// Returns a local snapshot of trigger, voice-overwrite, and callback counters.
+    #[must_use]
+    pub fn diagnostics(&self) -> AudioDiagnostics {
+        AudioDiagnostics {
+            trigger_count: self.voices.trigger_count.load(Ordering::Relaxed),
+            dropped_triggers: self.voices.dropped_trigger_count.load(Ordering::Relaxed),
+            callback_count: self.voices.callback_count.load(Ordering::Relaxed),
+            rendered_frames: self.voices.rendered_frames.load(Ordering::Relaxed),
+            stream_error: self.stream_error.load(Ordering::Acquire),
+        }
+    }
+
     /// Returns whether CPAL has reported a failure for the active stream.
     pub fn needs_recovery(&self) -> bool {
         self.stream_error.load(Ordering::Acquire)
@@ -357,6 +400,10 @@ fn write_output<T>(output: &mut [T], channels: usize, voices: &VoiceBank, curren
 where
     T: Sample + FromSample<f32>,
 {
+    voices.callback_count.fetch_add(1, Ordering::Relaxed);
+    voices
+        .rendered_frames
+        .fetch_add(output.len() / channels, Ordering::Relaxed);
     for frame in output.chunks_mut(channels) {
         let mut mixed = 0.0_f32;
         for voice in &voices.voices {
@@ -409,6 +456,7 @@ mod tests {
     use super::{
         DEFAULT_VOLUME, MAX_VOLUME, OUTPUT_CEILING, VOICE_COUNT, VoiceBank, render_profiles,
     };
+    use anyhow::Result;
     use patingog_core::{AudioBuffer, KeyAction, SoundDesign, SwitchProfile, render_key_sound};
     use std::sync::atomic::Ordering;
 
@@ -422,6 +470,39 @@ mod tests {
                 )
             })
             .collect()
+    }
+
+    #[test]
+    fn diagnostics_count_triggered_actions_and_voice_pool_overwrites() -> Result<()> {
+        let profiles = render_profiles(44_100, SoundDesign::default())?;
+        let bank = VoiceBank::new(&profiles, SwitchProfile::Clicky);
+
+        for index in 0..(VOICE_COUNT + 2) {
+            bank.trigger(if index % 2 == 0 {
+                KeyAction::Press
+            } else {
+                KeyAction::Release
+            });
+        }
+
+        assert_eq!(bank.trigger_count.load(Ordering::Relaxed), VOICE_COUNT + 2);
+        assert_eq!(bank.dropped_trigger_count.load(Ordering::Relaxed), 2);
+        Ok(())
+    }
+
+    #[test]
+    fn diagnostics_count_rendered_callbacks_and_frames() -> Result<()> {
+        let profiles = render_profiles(44_100, SoundDesign::default())?;
+        let bank = VoiceBank::new(&profiles, SwitchProfile::Clicky);
+        let mut output = [0.0_f32; 16];
+        let mut gain = 0.0_f32;
+
+        super::write_output(&mut output, 2, &bank, &mut gain);
+        super::write_output(&mut output, 2, &bank, &mut gain);
+
+        assert_eq!(bank.callback_count.load(Ordering::Relaxed), 2);
+        assert_eq!(bank.rendered_frames.load(Ordering::Relaxed), 16);
+        Ok(())
     }
 
     #[test]
@@ -755,6 +836,13 @@ mod tests {
             median,
             p95,
             maximum
+        );
+        println!(
+            "audio counters: triggers={} voice_overwrites={} callbacks={} rendered_frames={}",
+            bank.trigger_count.load(Ordering::Relaxed),
+            bank.dropped_trigger_count.load(Ordering::Relaxed),
+            bank.callback_count.load(Ordering::Relaxed),
+            bank.rendered_frames.load(Ordering::Relaxed)
         );
 
         Ok(())
