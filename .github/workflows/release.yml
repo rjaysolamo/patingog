@@ -129,6 +129,7 @@ jobs:
         uses: actions/attest@v4
         with:
           subject-path: release-assets/*
+          create-storage-record: false
       - name: Publish automatic versioned release
         uses: softprops/action-gh-release@v2
         with:
