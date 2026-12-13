@@ -52,3 +52,45 @@ Open the desktop app and use **Custom sound packs** to import, list, preview/sel
 ## Privacy and security
 
 Custom packs never define per-key mappings. They apply only to PATINGOG's generic press/release actions. The manifest format cannot carry typed text, key identities, scan codes, scripts, remote URLs, or filesystem asset paths. No pack data is transmitted over the network.
+
+
+## Asset-bearing manifest version 2 (validation groundwork)
+
+The crate also exposes `SoundPackArchiveManifest` for validating the metadata of a future asset-bearing version 2 pack. Version 2 is deliberately separate from the existing version 1 named-preset manifest, so existing local packs remain compatible.
+
+A version 2 manifest declares each audio file and its provenance:
+
+```json
+{
+  "version": 2,
+  "id": "licensed-thock",
+  "name": "Licensed Thock",
+  "description": "A pack with one licensed sample",
+  "profile": "thock",
+  "assets": [
+    {
+      "path": "assets/thock-press.wav",
+      "format": "wav_pcm16_mono",
+      "size_bytes": 4096,
+      "duration_ms": 120,
+      "sample_rate_hz": 48000,
+      "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "license": "CC-BY-4.0",
+      "attribution": "Recorded by Example Contributor",
+      "source": "https://example.invalid/recording"
+    }
+  ]
+}
+```
+
+The values above are illustrative metadata, not a real recording or license grant. A real pack must provide truthful provenance and a license that permits redistribution.
+
+Current version 2 metadata validation enforces:
+
+- 1-8 assets per pack; each asset is at most 128 KiB and 250 ms; aggregate declared asset size is at most 512 KiB.
+- Only mono PCM16 WAV declarations, with a sample rate from 8 kHz through 192 kHz.
+- Archive-relative paths restricted to `assets/<lowercase-name>.wav`; absolute paths, traversal, backslashes, duplicate paths, and unsupported filename forms are rejected.
+- A 64-character lowercase SHA-256 digest, a non-empty license, attribution, and source/provenance for every asset.
+- Unknown manifest fields and unknown versions are rejected.
+
+**Important:** this is metadata validation only. It does not yet read ZIP archives, verify an asset's actual byte count or SHA-256 digest, decode WAV bytes, or install/export asset-bearing packs. Archive parsing, actual-byte validation, safe extraction, WAV decoding, and end-to-end desktop workflows remain required before version 2 can be advertised as importable. Asset decoding must remain outside the real-time audio callback.
