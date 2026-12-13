@@ -111,8 +111,6 @@ fn set_profile_sound_design(
 
 fn reset_sound_design(settings: &mut Settings, profile: SwitchProfile) {
     set_profile_sound_design(settings, profile, SoundDesignSettings::default());
-fn reset_sound_design(settings: &mut Settings) {
-    settings.sound_design = SoundDesignSettings::default();
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
