@@ -549,39 +549,23 @@ fn start_mouse_input(
 }
 
 fn stop_keyboard_input(
-    mut keyboard_stop_sender: Signal<Option<Sender<()>>>,
-    mouse_stop_sender: Signal<Option<Sender<()>>>,
-    command_sender: Signal<Option<SyncSender<RuntimeCommand>>>,
+    keyboard_stop_sender: Signal<Option<Sender<()>>>,
     mut status: Signal<String>,
 ) {
     if let Some(sender) = keyboard_stop_sender.read().as_ref().cloned() {
         let _ = sender.send(());
     }
-    keyboard_stop_sender.set(None);
-
-    if mouse_stop_sender.read().is_none() {
-        stop_runtime(command_sender, status);
-    } else {
-        status.set("Keyboard monitoring stopped. Mouse click monitoring remains active.".to_string());
-    }
+    status.set("Stopping keyboard monitoring...".to_string());
 }
 
 fn stop_mouse_input(
-    mut mouse_stop_sender: Signal<Option<Sender<()>>>,
-    keyboard_stop_sender: Signal<Option<Sender<()>>>,
-    command_sender: Signal<Option<SyncSender<RuntimeCommand>>>,
+    mouse_stop_sender: Signal<Option<Sender<()>>>,
     mut status: Signal<String>,
 ) {
     if let Some(sender) = mouse_stop_sender.read().as_ref().cloned() {
         let _ = sender.send(());
     }
-    mouse_stop_sender.set(None);
-
-    if keyboard_stop_sender.read().is_none() {
-        stop_runtime(command_sender, status);
-    } else {
-        status.set("Mouse click monitoring stopped. Keyboard monitoring remains active.".to_string());
-    }
+    status.set("Stopping mouse click monitoring...".to_string());
 }
 
 fn permission_guidance() -> &'static str {
@@ -741,7 +725,7 @@ fn App() -> Element {
                 status,
             );
         } else if stop_id.as_ref().is_some_and(|id| event.id == *id) {
-            stop_keyboard_input(keyboard_stop_sender, mouse_stop_sender, command_sender, status);
+            stop_keyboard_input(keyboard_stop_sender, status);
         }
     });
 
@@ -1449,7 +1433,7 @@ fn App() -> Element {
                         if mouse_stop_sender.read().is_some() {
                             button {
                                 class: "control-button stop",
-                                onclick: move |_| stop_mouse_input(mouse_stop_sender, keyboard_stop_sender, command_sender, status),
+                                onclick: move |_| stop_mouse_input(mouse_stop_sender, status),
                                 "Stop mouse click sounds"
                             }
                         } else {
