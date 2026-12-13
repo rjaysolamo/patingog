@@ -1,7 +1,13 @@
 //! Reusable catalog of built-in and user-defined PATINGOG sound packs.
 
+mod archive;
 mod custom;
 mod store;
+
+pub use archive::{
+    ImportedSoundPackArchive, MAX_SOUND_PACK_ARCHIVE_BYTES, MAX_SOUND_PACK_ARCHIVE_ENTRIES,
+    SoundPackArchiveAsset, export_archive, import_archive,
+};
 
 pub use custom::{
     CustomSoundPack, MANIFEST_VERSION, MAX_MANIFEST_BYTES, MAX_PACK_ASSET_BYTES,
