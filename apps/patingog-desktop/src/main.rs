@@ -1251,9 +1251,13 @@ mod favorite_tests {
             release_ms: 80,
         };
 
-        super::reset_sound_design(&mut settings, settings.profile);
+        let profile = settings.profile;
+        super::reset_sound_design(&mut settings, profile);
 
-        assert_eq!(super::sound_design_for(&settings, settings.profile), super::SoundDesignSettings::default());
+        assert_eq!(
+            super::sound_design_for(&settings, profile),
+            super::SoundDesignSettings::default()
+        );
     }
 
     #[test]
