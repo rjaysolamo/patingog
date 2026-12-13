@@ -1108,7 +1108,7 @@ fn App() -> Element {
                             }
                         }
                         p { class: "pack-help", "ZIP files are validated in memory. Only declared PCM16 WAV assets are accepted; existing pack IDs are never overwritten. No archive paths are extracted." }
-                        if archive_packs.is_empty() {
+                        if archives.is_empty() {
                             div { class: "empty-favorites", "No licensed audio archives installed." }
                         } else {
                             div { class: "custom-pack-list",
