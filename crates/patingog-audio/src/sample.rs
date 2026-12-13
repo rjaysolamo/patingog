@@ -3,7 +3,7 @@
 use std::fs;
 use std::path::Path;
 
-use anyhow::{Context, Result, bail, ensure};
+use anyhow::{Context, Result, ensure};
 use patingog_core::AudioBuffer;
 
 /// Maximum encoded WAV file size accepted by the loader.
