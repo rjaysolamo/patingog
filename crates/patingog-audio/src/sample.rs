@@ -21,24 +21,37 @@ pub fn load_wav(path: impl AsRef<Path>) -> Result<AudioBuffer> {
     let path = path.as_ref();
     let metadata = fs::symlink_metadata(path)
         .with_context(|| format!("cannot inspect sample file {}", path.display()))?;
-    ensure!(metadata.file_type().is_file(), "sample must be a regular file");
+    ensure!(
+        metadata.file_type().is_file(),
+        "sample must be a regular file"
+    );
     ensure!(
         metadata.len() <= MAX_SAMPLE_BYTES as u64,
         "sample file exceeds {MAX_SAMPLE_BYTES} bytes"
     );
-    let bytes = fs::read(path).with_context(|| format!("cannot read sample file {}", path.display()))?;
+    let bytes =
+        fs::read(path).with_context(|| format!("cannot read sample file {}", path.display()))?;
     decode_wav(&bytes)
 }
 
 /// Decodes bounded mono PCM16 WAV bytes into normalized floating-point samples.
 pub fn decode_wav(bytes: &[u8]) -> Result<AudioBuffer> {
     ensure!(!bytes.is_empty(), "sample file is empty");
-    ensure!(bytes.len() <= MAX_SAMPLE_BYTES, "sample file exceeds {MAX_SAMPLE_BYTES} bytes");
+    ensure!(
+        bytes.len() <= MAX_SAMPLE_BYTES,
+        "sample file exceeds {MAX_SAMPLE_BYTES} bytes"
+    );
     ensure!(bytes.len() >= 12, "sample file is too short to be WAV");
-    ensure!(&bytes[0..4] == b"RIFF" && &bytes[8..12] == b"WAVE", "sample is not a RIFF/WAVE file");
+    ensure!(
+        &bytes[0..4] == b"RIFF" && &bytes[8..12] == b"WAVE",
+        "sample is not a RIFF/WAVE file"
+    );
 
     let riff_size = read_u32(bytes, 4)? as usize;
-    ensure!(riff_size.checked_add(8) == Some(bytes.len()), "WAV RIFF size does not match file length");
+    ensure!(
+        riff_size.checked_add(8) == Some(bytes.len()),
+        "WAV RIFF size does not match file length"
+    );
 
     let mut offset = 12_usize;
     let mut format = None;
@@ -65,7 +78,9 @@ pub fn decode_wav(bytes: &[u8]) -> Result<AudioBuffer> {
             ensure!(data.is_none(), "duplicate WAV data chunk");
             data = Some(&bytes[start..end]);
         }
-        offset = end.checked_add(size % 2).context("WAV chunk padding overflow")?;
+        offset = end
+            .checked_add(size % 2)
+            .context("WAV chunk padding overflow")?;
         ensure!(offset <= bytes.len(), "truncated WAV chunk padding");
     }
 
@@ -73,16 +88,31 @@ pub fn decode_wav(bytes: &[u8]) -> Result<AudioBuffer> {
         format.context("WAV format chunk is missing")?;
     ensure!(encoding == 1, "only uncompressed PCM WAV is supported");
     ensure!(channels == 1, "only mono WAV samples are supported");
-    ensure!((MIN_SAMPLE_RATE..=MAX_SAMPLE_RATE).contains(&sample_rate), "WAV sample rate is unsupported");
+    ensure!(
+        (MIN_SAMPLE_RATE..=MAX_SAMPLE_RATE).contains(&sample_rate),
+        "WAV sample rate is unsupported"
+    );
     ensure!(bits == 16, "only 16-bit PCM WAV samples are supported");
     ensure!(block_align == 2, "WAV block alignment is invalid");
-    ensure!(byte_rate == sample_rate.checked_mul(2).context("WAV byte rate overflow")?, "WAV byte rate is invalid");
+    ensure!(
+        byte_rate
+            == sample_rate
+                .checked_mul(2)
+                .context("WAV byte rate overflow")?,
+        "WAV byte rate is invalid"
+    );
 
     let data = data.context("WAV data chunk is missing")?;
-    ensure!(!data.is_empty() && data.len() % 2 == 0, "WAV sample data is empty or misaligned");
+    ensure!(
+        !data.is_empty() && data.len() % 2 == 0,
+        "WAV sample data is empty or misaligned"
+    );
     let sample_count = data.len() / 2;
     let max_samples = (u64::from(sample_rate) * u64::from(MAX_SAMPLE_DURATION_MS) / 1_000) as usize;
-    ensure!(sample_count <= max_samples, "WAV sample duration exceeds {MAX_SAMPLE_DURATION_MS} ms");
+    ensure!(
+        sample_count <= max_samples,
+        "WAV sample duration exceeds {MAX_SAMPLE_DURATION_MS} ms"
+    );
 
     let samples = data
         .chunks_exact(2)
@@ -92,12 +122,16 @@ pub fn decode_wav(bytes: &[u8]) -> Result<AudioBuffer> {
 }
 
 fn read_u16(bytes: &[u8], offset: usize) -> Result<u16> {
-    let value = bytes.get(offset..offset + 2).context("truncated WAV field")?;
+    let value = bytes
+        .get(offset..offset + 2)
+        .context("truncated WAV field")?;
     Ok(u16::from_le_bytes([value[0], value[1]]))
 }
 
 fn read_u32(bytes: &[u8], offset: usize) -> Result<u32> {
-    let value = bytes.get(offset..offset + 4).context("truncated WAV field")?;
+    let value = bytes
+        .get(offset..offset + 4)
+        .context("truncated WAV field")?;
     Ok(u32::from_le_bytes([value[0], value[1], value[2], value[3]]))
 }
 
