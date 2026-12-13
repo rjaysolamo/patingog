@@ -274,3 +274,134 @@ fn is_safe_asset_entry(name: &str) -> bool {
                 || byte == b'.'
         })
 }
+
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        MAX_SOUND_PACK_ARCHIVE_BYTES, SoundPackArchiveAsset, export_archive, import_archive,
+    };
+    use anyhow::Result;
+    use patingog_core::SwitchProfile;
+    use sha2::{Digest, Sha256};
+    use std::io::{Cursor, Write};
+    use zip::write::SimpleFileOptions;
+    use zip::{CompressionMethod, ZipWriter};
+
+    use crate::{SoundPackArchiveManifest, SoundPackAsset, SoundPackAssetFormat};
+
+    fn valid_wav() -> Vec<u8> {
+        const SAMPLE_RATE: u32 = 8_000;
+        const SAMPLE_COUNT: u32 = 960;
+        const DATA_BYTES: u32 = SAMPLE_COUNT * 2;
+        let mut bytes = Vec::with_capacity(44 + DATA_BYTES as usize);
+        bytes.extend_from_slice(b"RIFF");
+        bytes.extend_from_slice(&(36 + DATA_BYTES).to_le_bytes());
+        bytes.extend_from_slice(b"WAVEfmt ");
+        bytes.extend_from_slice(&16_u32.to_le_bytes());
+        bytes.extend_from_slice(&1_u16.to_le_bytes());
+        bytes.extend_from_slice(&1_u16.to_le_bytes());
+        bytes.extend_from_slice(&SAMPLE_RATE.to_le_bytes());
+        bytes.extend_from_slice(&(SAMPLE_RATE * 2).to_le_bytes());
+        bytes.extend_from_slice(&2_u16.to_le_bytes());
+        bytes.extend_from_slice(&16_u16.to_le_bytes());
+        bytes.extend_from_slice(b"data");
+        bytes.extend_from_slice(&DATA_BYTES.to_le_bytes());
+        bytes.resize(44 + DATA_BYTES as usize, 0);
+        bytes
+    }
+
+    fn digest(bytes: &[u8]) -> String {
+        format!("{:x}", Sha256::digest(bytes))
+    }
+
+    fn manifest_for(bytes: &[u8], hash: String) -> Result<SoundPackArchiveManifest> {
+        let asset = SoundPackAsset::new(
+            "assets/thock-press.wav",
+            SoundPackAssetFormat::WavPcm16Mono,
+            u32::try_from(bytes.len())?,
+            120,
+            8_000,
+            hash,
+            "CC0-1.0",
+            "Recorded by PATINGOG contributor",
+            "https://example.invalid/recording",
+        )?;
+        SoundPackArchiveManifest::new(
+            "sample-pack",
+            "Sample Pack",
+            "A validated test sound pack",
+            SwitchProfile::Thock,
+            vec![asset],
+        )
+    }
+
+    fn raw_archive(
+        manifest: &SoundPackArchiveManifest,
+        entries: &[(&str, &[u8])],
+    ) -> Result<Vec<u8>> {
+        let mut writer = ZipWriter::new(Cursor::new(Vec::new()));
+        let options = SimpleFileOptions::default()
+            .compression_method(CompressionMethod::Stored)
+            .unix_permissions(0o644);
+        writer.start_file("manifest.json", options)?;
+        writer.write_all(&serde_json::to_vec(manifest)?)?;
+        for (path, bytes) in entries {
+            writer.start_file(*path, options)?;
+            writer.write_all(bytes)?;
+        }
+        Ok(writer.finish()?.into_inner())
+    }
+
+    #[test]
+    fn exports_and_imports_a_valid_archive() -> Result<()> {
+        let wav = valid_wav();
+        let manifest = manifest_for(&wav, digest(&wav))?;
+        let asset = SoundPackArchiveAsset::new("assets/thock-press.wav", wav.clone());
+
+        let archive = export_archive(&manifest, &[asset])?;
+        let imported = import_archive(&archive)?;
+
+        assert_eq!(imported.manifest(), &manifest);
+        assert_eq!(imported.assets().len(), 1);
+        assert_eq!(imported.assets()[0].path(), "assets/thock-press.wav");
+        assert_eq!(imported.assets()[0].bytes(), wav);
+        Ok(())
+    }
+
+    #[test]
+    fn rejects_wav_digest_mismatch_during_export_and_import() -> Result<()> {
+        let wav = valid_wav();
+        let wrong_hash = "a".repeat(64);
+        let manifest = manifest_for(&wav, wrong_hash)?;
+        let asset = SoundPackArchiveAsset::new("assets/thock-press.wav", wav.clone());
+
+        assert!(export_archive(&manifest, &[asset]).is_err());
+
+        let raw = raw_archive(&manifest, &[("assets/thock-press.wav", &wav)])?;
+        assert!(import_archive(&raw).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn rejects_undeclared_archive_entries() -> Result<()> {
+        let wav = valid_wav();
+        let manifest = manifest_for(&wav, digest(&wav))?;
+        let raw = raw_archive(
+            &manifest,
+            &[
+                ("assets/thock-press.wav", &wav),
+                ("extra.txt", b"not declared by the manifest"),
+            ],
+        )?;
+
+        assert!(import_archive(&raw).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn rejects_oversized_archive_before_zip_parsing() {
+        let bytes = vec![0; MAX_SOUND_PACK_ARCHIVE_BYTES + 1];
+        assert!(import_archive(&bytes).is_err());
+    }
+}
