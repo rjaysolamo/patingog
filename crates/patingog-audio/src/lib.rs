@@ -71,7 +71,11 @@ impl VoiceBank {
                 SwitchProfile::ALL[index]
             );
             ensure!(
-                press.samples().iter().chain(release.samples()).all(|sample| sample.is_finite() && (-1.0..=1.0).contains(sample)),
+                press
+                    .samples()
+                    .iter()
+                    .chain(release.samples())
+                    .all(|sample| sample.is_finite() && (-1.0..=1.0).contains(sample)),
                 "sample override for {:?} contains invalid audio values",
                 SwitchProfile::ALL[index]
             );
@@ -426,8 +430,14 @@ mod tests {
         let bank = VoiceBank::with_sample_overrides(&samples, SwitchProfile::Clicky, 44_100)?;
         assert_eq!(bank.press.len(), SwitchProfile::ALL.len());
         assert_eq!(bank.release.len(), SwitchProfile::ALL.len());
-        assert_eq!(bank.press[SwitchProfile::Clicky.index()].as_ref(), &[0.25, 0.0, -0.25]);
-        assert_eq!(bank.release[SwitchProfile::Clicky.index()].as_ref(), &[-0.25, 0.0, 0.25]);
+        assert_eq!(
+            bank.press[SwitchProfile::Clicky.index()].as_ref(),
+            &[0.25, 0.0, -0.25]
+        );
+        assert_eq!(
+            bank.release[SwitchProfile::Clicky.index()].as_ref(),
+            &[-0.25, 0.0, 0.25]
+        );
         Ok(())
     }
 
@@ -441,17 +451,25 @@ mod tests {
     #[test]
     fn rejects_sample_overrides_with_wrong_rate_or_invalid_values() {
         let mut wrong_rate = sample_pairs(48_000);
-        assert!(VoiceBank::with_sample_overrides(&wrong_rate, SwitchProfile::Clicky, 44_100).is_err());
+        assert!(
+            VoiceBank::with_sample_overrides(&wrong_rate, SwitchProfile::Clicky, 44_100).is_err()
+        );
 
         wrong_rate = sample_pairs(44_100);
         wrong_rate[0].0 = AudioBuffer::new(44_100, vec![f32::NAN]);
-        assert!(VoiceBank::with_sample_overrides(&wrong_rate, SwitchProfile::Clicky, 44_100).is_err());
+        assert!(
+            VoiceBank::with_sample_overrides(&wrong_rate, SwitchProfile::Clicky, 44_100).is_err()
+        );
 
         wrong_rate[0].0 = AudioBuffer::new(44_100, vec![1.5]);
-        assert!(VoiceBank::with_sample_overrides(&wrong_rate, SwitchProfile::Clicky, 44_100).is_err());
+        assert!(
+            VoiceBank::with_sample_overrides(&wrong_rate, SwitchProfile::Clicky, 44_100).is_err()
+        );
 
         wrong_rate[0].0 = AudioBuffer::new(44_100, Vec::new());
-        assert!(VoiceBank::with_sample_overrides(&wrong_rate, SwitchProfile::Clicky, 44_100).is_err());
+        assert!(
+            VoiceBank::with_sample_overrides(&wrong_rate, SwitchProfile::Clicky, 44_100).is_err()
+        );
     }
 
     #[test]
