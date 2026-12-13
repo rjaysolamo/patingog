@@ -2,7 +2,7 @@
 
 #[cfg(test)]
 use std::sync::mpsc::RecvError;
-use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, TryRecvError};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, SyncSender, TryRecvError, sync_channel};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -21,6 +21,17 @@ pub enum RuntimeCommand {
     /// Plays one normalized action supplied by an additional input source.
     TriggerAction(KeyAction),
     Shutdown,
+}
+
+
+/// Maximum number of pending runtime commands. Input workers may wait for
+/// capacity, but native input callbacks only write to their separate bounded,
+/// non-blocking event channels.
+pub const RUNTIME_COMMAND_CAPACITY: usize = 256;
+
+/// Creates the bounded command queue shared by independent input workers.
+pub fn runtime_command_channel() -> (SyncSender<RuntimeCommand>, Receiver<RuntimeCommand>) {
+    sync_channel(RUNTIME_COMMAND_CAPACITY)
 }
 
 /// Plays a short sound preview without starting keyboard monitoring.
@@ -286,26 +297,32 @@ fn consume_audio_events_with_commands(
     let mut attempts = 0;
     let mut retry_at = None;
     loop {
-        match commands.try_recv() {
-            Ok(RuntimeCommand::Shutdown) | Err(TryRecvError::Disconnected) => return Ok(()),
-            Ok(RuntimeCommand::SetVolume(volume)) => output.set_volume(volume)?,
-            Ok(RuntimeCommand::SetMuted(muted)) => output.set_muted(muted),
-            Ok(RuntimeCommand::SetProfile(profile)) => output.set_profile(profile),
-            Ok(RuntimeCommand::TriggerAction(action)) => trigger_or_recover(
-                &mut output,
-                action,
-                &mut attempts,
-                &mut retry_at,
-                status.as_ref(),
-            )?,
-            Ok(RuntimeCommand::TestSound) => trigger_or_recover(
-                &mut output,
-                KeyAction::Press,
-                &mut attempts,
-                &mut retry_at,
-                status.as_ref(),
-            )?,
-            Err(TryRecvError::Empty) => {}
+        loop {
+            let command = match commands.try_recv() {
+                Ok(command) => command,
+                Err(TryRecvError::Empty) => break,
+                Err(TryRecvError::Disconnected) => return Ok(()),
+            };
+            match command {
+                RuntimeCommand::Shutdown => return Ok(()),
+                RuntimeCommand::SetVolume(volume) => output.set_volume(volume)?,
+                RuntimeCommand::SetMuted(muted) => output.set_muted(muted),
+                RuntimeCommand::SetProfile(profile) => output.set_profile(profile),
+                RuntimeCommand::TriggerAction(action) => trigger_or_recover(
+                    &mut output,
+                    action,
+                    &mut attempts,
+                    &mut retry_at,
+                    status.as_ref(),
+                )?,
+                RuntimeCommand::TestSound => trigger_or_recover(
+                    &mut output,
+                    KeyAction::Press,
+                    &mut attempts,
+                    &mut retry_at,
+                    status.as_ref(),
+                )?,
+            }
         }
         recover_if_needed(&mut output, &mut attempts, &mut retry_at, status.as_ref())?;
         if let Some(receiver) = receiver.as_ref() {
@@ -426,6 +443,20 @@ mod tests {
     use patingog_input::event_channel;
     use std::sync::mpsc;
     use std::time::Duration;
+
+    #[test]
+    fn runtime_command_channel_is_bounded() -> Result<()> {
+        let (sender, receiver) = super::runtime_command_channel();
+        for _ in 0..super::RUNTIME_COMMAND_CAPACITY {
+            sender.try_send(RuntimeCommand::TestSound)?;
+        }
+        assert!(matches!(
+            sender.try_send(RuntimeCommand::Shutdown),
+            Err(std::sync::mpsc::TrySendError::Full(RuntimeCommand::Shutdown))
+        ));
+        assert_eq!(receiver.try_recv()?, RuntimeCommand::TestSound);
+        Ok(())
+    }
 
     #[test]
     fn recovery_backoff_is_bounded_and_attempt_count_is_limited() {
