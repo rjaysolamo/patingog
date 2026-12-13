@@ -60,10 +60,6 @@ struct VoiceBank {
 
 impl VoiceBank {
     fn new(profiles: &[(AudioBuffer, AudioBuffer)], active_profile: SwitchProfile) -> Self {
-        Self {
-            profiles: ArcSwap::from_pointee(ProfileSamples::new(profiles)),
-impl VoiceBank {
-    fn new(profiles: &[(AudioBuffer, AudioBuffer)], active_profile: SwitchProfile) -> Self {
         let press = profiles
             .iter()
             .map(|(press, _)| Arc::from(press.samples()))
@@ -122,8 +118,7 @@ impl VoiceBank {
         active_profile: SwitchProfile,
     ) -> Self {
         Self {
-            press,
-            release,
+            profiles: ArcSwap::from_pointee(ProfileSamples { press, release }),
             active_profile: AtomicUsize::new(active_profile.index()),
             voices: std::array::from_fn(|_| Voice {
                 state: AtomicUsize::new(0),
@@ -489,7 +484,6 @@ mod tests {
         DEFAULT_VOLUME, MAX_VOLUME, OUTPUT_CEILING, VOICE_COUNT, VoiceBank, render_profiles,
     };
     use anyhow::Result;
-    use patingog_core::{KeyAction, SoundDesign, SwitchProfile, render_key_sound};
     use patingog_core::{AudioBuffer, KeyAction, SoundDesign, SwitchProfile, render_key_sound};
     use std::sync::atomic::Ordering;
 
@@ -509,14 +503,15 @@ mod tests {
     fn accepts_complete_normalized_sample_overrides() -> anyhow::Result<()> {
         let samples = sample_pairs(44_100);
         let bank = VoiceBank::with_sample_overrides(&samples, SwitchProfile::Clicky, 44_100)?;
-        assert_eq!(bank.press.len(), SwitchProfile::ALL.len());
-        assert_eq!(bank.release.len(), SwitchProfile::ALL.len());
+        let profiles = bank.profiles.load();
+        assert_eq!(profiles.press.len(), SwitchProfile::ALL.len());
+        assert_eq!(profiles.release.len(), SwitchProfile::ALL.len());
         assert_eq!(
-            bank.press[SwitchProfile::Clicky.index()].as_ref(),
+            profiles.press[SwitchProfile::Clicky.index()].as_ref(),
             &[0.25, 0.0, -0.25]
         );
         assert_eq!(
-            bank.release[SwitchProfile::Clicky.index()].as_ref(),
+            profiles.release[SwitchProfile::Clicky.index()].as_ref(),
             &[-0.25, 0.0, 0.25]
         );
         Ok(())
