@@ -324,9 +324,8 @@ fn create_tray_menu() -> Result<TrayMenu> {
 
 fn start_runtime(
     selected: Settings,
-    mut command_sender: Signal<Option<SyncSender<RuntimeCommand>>>,
     acknowledged: bool,
-    mut command_sender: Signal<Option<Sender<RuntimeCommand>>>,
+    mut command_sender: Signal<Option<SyncSender<RuntimeCommand>>>,
     mut status_receiver: Signal<Option<Receiver<(String, bool)>>>,
     mut status: Signal<String>,
     mut design_updates_signal: Signal<Option<SoundDesignUpdates>>,
@@ -891,7 +890,6 @@ fn App() -> Element {
                             strong { "{current_design.pitch_percent}%" }
                             input { r#type: "range", min: "50", max: "200", step: "1",
                                 value: "{current_design.pitch_percent}",
-                                value: "{current.sound_design.pitch_percent}",
                                 aria_label: "Sound pitch",
                                 oninput: move |event| if let Ok(value) = event.value().parse::<u16>() {
                                     { let design = { let mut current = settings.write(); let profile = current.profile; let mut design = sound_design_for(&current, profile); design.pitch_percent = value.clamp(50, 200); set_profile_sound_design(&mut current, profile, design); design }; publish_sound_design(design_updates, command_sender, design.into()); }
@@ -904,7 +902,6 @@ fn App() -> Element {
                             strong { "{current_design.attack_ms} ms" }
                             input { r#type: "range", min: "0", max: "100", step: "1",
                                 value: "{current_design.attack_ms}",
-                                value: "{current.sound_design.attack_ms}",
                                 aria_label: "Sound attack duration",
                                 oninput: move |event| if let Ok(value) = event.value().parse::<u16>() {
                                     { let design = { let mut current = settings.write(); let profile = current.profile; let mut design = sound_design_for(&current, profile); design.attack_ms = value.min(100); set_profile_sound_design(&mut current, profile, design); design }; publish_sound_design(design_updates, command_sender, design.into()); }
@@ -917,7 +914,6 @@ fn App() -> Element {
                             strong { "{current_design.decay_ms} ms" }
                             input { r#type: "range", min: "0", max: "100", step: "1",
                                 value: "{current_design.decay_ms}",
-                                value: "{current.sound_design.decay_ms}",
                                 aria_label: "Sound decay duration",
                                 oninput: move |event| if let Ok(value) = event.value().parse::<u16>() {
                                     { let design = { let mut current = settings.write(); let profile = current.profile; let mut design = sound_design_for(&current, profile); design.decay_ms = value.min(100); set_profile_sound_design(&mut current, profile, design); design }; publish_sound_design(design_updates, command_sender, design.into()); }
@@ -930,7 +926,6 @@ fn App() -> Element {
                             strong { "{current_design.sustain_percent}%" }
                             input { r#type: "range", min: "0", max: "100", step: "1",
                                 value: "{current_design.sustain_percent}",
-                                value: "{current.sound_design.sustain_percent}",
                                 aria_label: "Sound sustain level",
                                 oninput: move |event| if let Ok(value) = event.value().parse::<u8>() {
                                     { let design = { let mut current = settings.write(); let profile = current.profile; let mut design = sound_design_for(&current, profile); design.sustain_percent = value.min(100); set_profile_sound_design(&mut current, profile, design); design }; publish_sound_design(design_updates, command_sender, design.into()); }
@@ -943,7 +938,6 @@ fn App() -> Element {
                             strong { "{current_design.release_ms} ms" }
                             input { r#type: "range", min: "0", max: "100", step: "1",
                                 value: "{current_design.release_ms}",
-                                value: "{current.sound_design.release_ms}",
                                 aria_label: "Sound release duration",
                                 oninput: move |event| if let Ok(value) = event.value().parse::<u16>() {
                                     { let design = { let mut current = settings.write(); let profile = current.profile; let mut design = sound_design_for(&current, profile); design.release_ms = value.min(100); set_profile_sound_design(&mut current, profile, design); design }; publish_sound_design(design_updates, command_sender, design.into()); }
@@ -977,7 +971,6 @@ fn App() -> Element {
                                     let mut current = settings.write();
                                     let profile = current.profile;
                                     reset_sound_design(&mut current, profile);
-                                    reset_sound_design(&mut current);
                                     current.clone()
                                 };
                                 publish_sound_design(design_updates, command_sender, sound_design_for(&updated, updated.profile).into());
@@ -1198,8 +1191,7 @@ fn App() -> Element {
                                 class: "control-button",
                                 onclick: move |_| {
                                     audio_diagnostic.set("Starting audio output...".to_string());
-                                    start_runtime(settings.read().clone(), command_sender, status_receiver, status, design_updates, shutdown_signal);
-                                    start_runtime(settings.read().clone(), privacy_acknowledged(), command_sender, status_receiver, status);
+                                    start_runtime(settings.read().clone(), privacy_acknowledged(), command_sender, status_receiver, status, design_updates, shutdown_signal);
                                 },
                                 "Retry session"
                             }
@@ -1249,8 +1241,7 @@ fn App() -> Element {
                             class: "control-button",
                             disabled: command_sender.read().is_some() || !privacy_acknowledged(),
                             onclick: move |_| {
-                                start_runtime(settings.read().clone(), command_sender, status_receiver, status, design_updates, shutdown_signal);
-                                start_runtime(settings.read().clone(), privacy_acknowledged(), command_sender, status_receiver, status);
+                                start_runtime(settings.read().clone(), privacy_acknowledged(), command_sender, status_receiver, status, design_updates, shutdown_signal);
                             },
                             if command_sender.read().is_some() { "Starting..." } else if !privacy_acknowledged() { "Review privacy notice first" } else { "Start keyboard sounds" }
                         }
@@ -1601,9 +1592,12 @@ mod favorite_tests {
             super::sound_design_for(&settings, super::SwitchProfile::Clicky),
             super::SoundDesignSettings::default()
         );
-        super::reset_sound_design(&mut settings);
+        super::reset_sound_design(&mut settings, super::SwitchProfile::Thock);
 
-        assert_eq!(settings.sound_design, super::SoundDesignSettings::default());
+        assert_eq!(
+            super::sound_design_for(&settings, super::SwitchProfile::Thock),
+            super::SoundDesignSettings::default()
+        );
     }
 
     #[test]
