@@ -30,5 +30,4 @@ Physical input-to-audio latency requires an external loopback setup on each targ
 
 No key identity, typed content, or telemetry is captured by this benchmark.
 
-
 The benchmark also prints local runtime counters: total trigger calls, voice-pool overwrites, callback invocations, and rendered frames. These counters help distinguish trigger pressure from voice-pool replacement. They do not measure callback duration, CPAL hardware underruns, or end-to-end device latency.
