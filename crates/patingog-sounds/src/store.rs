@@ -194,4 +194,42 @@ mod tests {
         fs::remove_dir(root)?;
         Ok(())
     }
+    #[cfg(unix)]
+    #[test]
+    fn rejects_symlinked_storage_root() -> anyhow::Result<()> {
+        use std::os::unix::fs::symlink;
+
+        let target = temporary_directory();
+        let link = target.with_extension("link");
+        fs::create_dir(&target)?;
+        symlink(&target, &link)?;
+
+        assert!(CustomSoundPackStore::open(&link).is_err());
+
+        fs::remove_file(link)?;
+        fs::remove_dir(target)?;
+        Ok(())
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn ignores_symlink_entries_and_rejects_symlink_import_sources() -> anyhow::Result<()> {
+        use std::os::unix::fs::symlink;
+
+        let root = temporary_directory();
+        let target = root.with_extension("source.json");
+        let link = root.join("warm-thock.json");
+        fs::create_dir(&root)?;
+        fs::write(&target, VALID)?;
+        symlink(&target, &link)?;
+
+        let store = CustomSoundPackStore::open(&root)?;
+        assert!(store.list()?.is_empty());
+        assert!(store.import_from(&link).is_err());
+
+        fs::remove_file(link)?;
+        fs::remove_file(target)?;
+        fs::remove_dir(root)?;
+        Ok(())
+    }
 }
