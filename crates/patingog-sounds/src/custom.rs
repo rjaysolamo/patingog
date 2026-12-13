@@ -764,12 +764,16 @@ mod tests {
         invalid_format[20] = 3;
         assert!(asset.validate_wav_bytes(&invalid_format).is_err());
 
-        let mut invalid_duration = wav;
-        invalid_duration.truncate(44 + 800 * 2);
-        let data_size = 800_u32 * 2;
-        invalid_duration[40..44].copy_from_slice(&data_size.to_le_bytes());
-        invalid_duration[4..8].copy_from_slice(&(36 + data_size).to_le_bytes());
-        assert!(asset.validate_wav_bytes(&invalid_duration).is_err());
+        let wrong_duration = VALID_ASSET_MANIFEST
+            .replace("\"size_bytes\": 12000", &format!("\"size_bytes\": {}", wav.len()))
+            .replace("\"sample_rate_hz\": 48000", "\"sample_rate_hz\": 8000")
+            .replace("\"duration_ms\": 120", "\"duration_ms\": 118");
+        let wrong_duration_manifest = super::SoundPackArchiveManifest::parse(&wrong_duration)?;
+        assert!(
+            wrong_duration_manifest.assets()[0]
+                .validate_wav_bytes(&wav)
+                .is_err()
+        );
         Ok(())
     }
 
