@@ -252,6 +252,13 @@ mod platform {
             }
         }
 
+        /// Opens Input Monitoring settings when the application lacks permission.
+        ///
+        /// The user must enable PATINGOG and then explicitly press Start again.
+        pub fn request_permission() -> Result<bool> {
+            MacOsInputBackend::request_permission()
+        }
+
         /// Checks whether macOS permits a listen-only mouse event tap.
         #[must_use]
         pub fn has_permission() -> bool {
@@ -413,6 +420,11 @@ mod platform {
         #[must_use]
         pub const fn new() -> Self {
             Self
+        }
+
+        /// macOS Input Monitoring is unavailable on this operating system.
+        pub fn request_permission() -> Result<bool> {
+            bail!("macOS Input Monitoring permission is available only on macOS")
         }
 
         /// Returns false because macOS mouse monitoring is unavailable here.
