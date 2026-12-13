@@ -7,9 +7,9 @@ versioned GitHub Release. The workflow can also be started manually.
 
 ## What the workflow currently publishes
 
-- Rust workspace release build artifacts for Linux, Windows, and macOS.
+- CLI binaries with distinct names: `patingog-cli-linux`, `patingog-cli-macos`, and `patingog-cli-windows.exe`.
 - Desktop installer artifacts: Linux DEB, Windows MSI, and macOS DMG.
-- A `SHA256SUMS` file covering the published release assets.
+- Six platform artifacts total, plus a `SHA256SUMS` file covering all six.
 - GitHub artifact attestations for build provenance.
 - An automatically generated release tag and notes.
 
@@ -49,9 +49,9 @@ Before treating an automatic release as ready for broad distribution:
 
 1. Open the triggering commit and verify the repository CI and Security
    workflows passed.
-2. Open the generated GitHub Release and verify the expected DEB, MSI, DMG,
-   workspace artifacts, and `SHA256SUMS` are present.
-3. Verify each checksum against the downloaded artifact.
+2. Open the generated GitHub Release and verify the three distinct CLI
+   binaries, DEB, MSI, DMG, and `SHA256SUMS` are present.
+3. Run `sha256sum --check SHA256SUMS` in the downloaded release directory.
 4. Verify the artifact attestation and its source commit.
 5. Complete the platform-specific [clean-machine installation smoke test](release-installation-smoke-test.md).
 6. Confirm that asset provenance and dependency-license review do not have
