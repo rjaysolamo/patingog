@@ -99,6 +99,7 @@ PATINGOG must never capture or reconstruct typed text. Input adapters emit only 
 - [Architecture](docs/architecture.md)
 - [Custom sound-pack manifests](docs/sound-packs.md)
 - [Sound designer](docs/sound-designer.md)
+- [Mechanical switch recording library and licensing](docs/recording-library.md)
 - [Development setup](docs/development.md)
 - [macOS notch and menu-bar visualizer design](docs/macos-visualizer-architecture.md)
 - [Input manager usage](platforms/input-manager/README.md)
