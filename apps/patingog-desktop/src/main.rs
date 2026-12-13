@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender, TryRecvError};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender, SyncSender, TryRecvError, TrySendError};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -580,12 +580,30 @@ fn permission_guidance() -> &'static str {
     }
 }
 
+fn try_send_runtime_command(
+    sender: &SyncSender<RuntimeCommand>,
+    command: RuntimeCommand,
+    mut status: Signal<String>,
+) {
+    match sender.try_send(command) {
+        Ok(()) => {}
+        Err(TrySendError::Full(_)) => {
+            status.set("Audio command queue is full; try again.".to_string());
+        }
+        Err(TrySendError::Disconnected(_)) => {
+            status.set("Audio runtime is unavailable.".to_string());
+        }
+    }
+}
+
 fn stop_runtime(
     command_sender: Signal<Option<SyncSender<RuntimeCommand>>>,
     mut status: Signal<String>,
 ) {
-    if let Some(sender) = command_sender.read().as_ref() {
-        let _ = sender.send(RuntimeCommand::Shutdown);
+    if let Some(sender) = command_sender.read().as_ref().cloned() {
+        let _ = thread::spawn(move || {
+            let _ = sender.send(RuntimeCommand::Shutdown);
+        });
         status.set("Stopping active input sounds...".to_string());
     }
 }
@@ -1041,7 +1059,7 @@ fn App() -> Element {
                                 let volume = value.min(MAX_VOLUME);
                                 settings.write().volume = volume;
                                 if let Some(sender) = command_sender.read().as_ref() {
-                                    let _ = sender.send(RuntimeCommand::SetVolume(volume));
+                                    try_send_runtime_command(sender, RuntimeCommand::SetVolume(volume), status);
                                 }
                             }
                         }
@@ -1058,7 +1076,7 @@ fn App() -> Element {
                                 let muted = event.checked();
                                 settings.write().muted = muted;
                                 if let Some(sender) = command_sender.read().as_ref() {
-                                    let _ = sender.send(RuntimeCommand::SetMuted(muted));
+                                    try_send_runtime_command(sender, RuntimeCommand::SetMuted(muted), status);
                                 }
                             },
                         }
@@ -1452,7 +1470,7 @@ fn App() -> Element {
                             class: "control-button",
                             onclick: move |_| {
                                 if let Some(sender) = command_sender.read().as_ref() {
-                                    let _ = sender.send(RuntimeCommand::TestSound);
+                                    try_send_runtime_command(sender, RuntimeCommand::TestSound, status);
                                 }
                             },
                             "Test sound"
@@ -1660,7 +1678,7 @@ fn select_profile(
 ) {
     settings.write().profile = profile;
     if let Some(sender) = command_sender.read().as_ref() {
-        let _ = sender.send(RuntimeCommand::SetProfile(profile.audio_profile()));
+        try_send_runtime_command(sender, RuntimeCommand::SetProfile(profile.audio_profile()), status);
     }
     let mut transition =
         StyleTransition::new(0.0_f64, 1.0, TransitionSpec::new(520.0, Ease::InOutCubic));
