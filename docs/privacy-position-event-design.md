@@ -65,18 +65,20 @@ remain action-only.
 
 ## Storage and lifecycle boundary
 
-Position events must exist only long enough to select and trigger the current
-sound. They must not be written to disk, logs, telemetry, network requests,
-diagnostic reports, or analytics. Clear transient event state on stop,
-disconnect, application shutdown, and permission loss.
+Runtime position-event occurrences must exist only long enough to select and
+trigger the current sound. Event occurrences, native identifiers, timestamps,
+counts, and event history must never be written to disk, logs, telemetry,
+network requests, diagnostic reports, or analytics. Clear transient event
+state on stop, disconnect, application shutdown, and permission loss.
 
-**Open design conflict:** issue #58 asks for local per-position sound mappings,
-which necessarily persist position identifiers in user configuration, while
-this issue currently says position identifiers must not be persisted. The
-maintainer must explicitly resolve this distinction before implementation:
-whether configuration may store a static mapping of physical positions while
-runtime event occurrences remain transient, or whether all persisted position
-identifiers are prohibited. Do not quietly reinterpret the acceptance criteria.
+**Resolved configuration boundary:** as recorded in PR #105, local
+configuration may store a bounded, user-authored mapping from an approved
+physical-position enum value to sound settings. This static configuration is
+not an event occurrence or event history. It must not contain raw scan codes,
+native keycodes, typed text, timestamps, observed key sequences, or learned
+behavior. Runtime events remain transient and must never be serialized. The
+position enum and its version must be explicitly approved before this mapping
+is implemented or enabled.
 
 ## Threat model and failure behavior
 
