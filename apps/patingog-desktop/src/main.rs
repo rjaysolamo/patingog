@@ -2,8 +2,8 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, SyncSender};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -197,7 +197,10 @@ fn import_sound_design_preset(path: &Path) -> Result<SoundDesignPreset> {
 }
 
 fn parse_sound_design_preset(content: &[u8]) -> Result<SoundDesignPreset> {
-    ensure!(content.len() as u64 <= MAX_SOUND_DESIGN_PRESET_BYTES, "sound design preset is too large");
+    ensure!(
+        content.len() as u64 <= MAX_SOUND_DESIGN_PRESET_BYTES,
+        "sound design preset is too large"
+    );
     let preset: SoundDesignPreset =
         serde_json::from_slice(content).context("invalid sound design preset JSON")?;
     ensure!(
@@ -280,7 +283,7 @@ impl Default for Settings {
             output_device: None,
             favorites: Vec::new(),
             sound_design: SoundDesignSettings::default(),
-                profile_sound_designs: BTreeMap::new(),
+            profile_sound_designs: BTreeMap::new(),
         }
     }
 }
@@ -1764,7 +1767,7 @@ mod tests {
                 output_device: None,
                 favorites: Vec::new(),
                 sound_design: SoundDesignSettings::default(),
-            profile_sound_designs: BTreeMap::new(),
+                profile_sound_designs: BTreeMap::new(),
             }
         );
     }
