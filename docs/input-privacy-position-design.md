@@ -30,6 +30,7 @@ Do not add timestamps, key durations, modifier state, combinations, device ident
 ## Forbidden data and behavior
 
 PATINGOG must not:
+
 - collect characters, words, sentences, clipboard data, or application content;
 - reconstruct text from position sequences;
 - maintain key-down history, rolling buffers, heatmaps, or typing timelines;
@@ -62,6 +63,7 @@ This is a source-level review, not proof of runtime behavior on every OS/device.
 | Linux | evdev reader checks event type/value and currently ignores event codes. | Use EV_KEY code only inside the adapter to map a supported physical position. Never forward raw codes, device paths, or device identity. Ignore unmapped codes and repeats. |
 
 Permission behavior remains unchanged:
+
 - macOS requires Input Monitoring permission, requested only after the user opts in.
 - Windows requires an interactive desktop session; secure desktop surfaces are unsupported.
 - Linux requires read access to relevant `/dev/input/event*` devices.
