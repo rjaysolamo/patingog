@@ -78,6 +78,6 @@ The adapter reads kernel evdev devices available to the current user. On distrib
 
 ## Current limitations
 
-PATINGOG can synthesize and play sound previews through the default audio device. The desktop control panel is available as a standalone Dioxus application and connects the sound catalog to the local keyboard/audio runtime. Platform permission prompts and device access still depend on the operating system and the active user's configuration.
+PATINGOG can synthesize and play sound previews through the default audio device. The desktop control panel is available as a standalone Dioxus application and connects the sound catalog to the local keyboard/audio runtime. Its keyboard visualizer currently shows a decorative layout, selected sound profile, and monitoring lifecycle only. It does not highlight individual keys or display typed characters. Position-aware highlighting remains disabled until the privacy design in the E-003 issue is reviewed and implemented. Platform permission prompts and device access still depend on the operating system and the active user's configuration.
 
 See [CI/CD](ci-cd.md) for the automated pipeline.

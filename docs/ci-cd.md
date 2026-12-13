@@ -12,9 +12,23 @@ The security workflow runs on a schedule and on relevant pushes. It runs `cargo-
 
 ## Releases
 
-Pushing a version tag matching `v*` starts the release workflow. It verifies and builds the Rust workspace on Linux, Windows, and macOS. A separate native-platform matrix uses the Dioxus CLI bundler to produce a Linux Debian package, Windows MSI installer, and macOS DMG disk image. Each package is uploaded as a GitHub Actions artifact. Once every workspace build and installer job succeeds for a version tag, a least-privilege publish job creates a GitHub Release with generated release notes and attaches all build and installer artifacts. It also publishes a `SHA256SUMS` manifest so downloaded files can be integrity-checked.
+The release workflow runs on pushes to `main` when application, crate, asset, workspace, or release-workflow files change, and it can also be started manually with `workflow_dispatch`. Each run verifies and builds the Rust workspace on Linux, Windows, and macOS. A separate native-platform matrix uses the Dioxus CLI bundler to produce a Linux Debian package, Windows MSI installer, and macOS DMG disk image. Once every build and installer job succeeds, a least-privilege publish job creates a GitHub Release named with the workflow run number, attaches the build and installer artifacts, and publishes a `SHA256SUMS` manifest.
 
-The first installer builds are unsigned: macOS is not notarized and Windows is not code-signed. Users may see operating-system security warnings. Signing, notarization, AppImage/RPM packages, and installation smoke tests remain future work. Test packages on clean machines before recommending public installation.
+The publish job also generates signed GitHub artifact attestations for the release files using Sigstore-backed short-lived signing. This provides verifiable build provenance; it is **not** macOS application code signing, Apple notarization, or Windows Authenticode signing. No long-lived signing private key is stored in the repository. Artifact attestations are available for public repositories on current GitHub plans.
+
+Verify a downloaded artifact's checksum on macOS or Linux from the directory containing `SHA256SUMS`:
+
+```sh
+shasum -a 256 -c SHA256SUMS
+```
+
+On Windows PowerShell, compare the output of `Get-FileHash -Algorithm SHA256 <file>` with the matching entry in `SHA256SUMS`. Verify provenance with the GitHub CLI:
+
+```sh
+gh attestation verify <artifact-path> --repo rjaysolamo/patingog
+```
+
+The first installer builds remain unsigned at the operating-system level: macOS is not notarized and Windows is not code-signed, so users may see security warnings. AppImage/RPM packages, OS-level signing/notarization, and clean-machine install/upgrade/uninstall smoke tests remain future work. Test packages on clean machines before recommending public installation.
 
 ## Required repository settings
 
