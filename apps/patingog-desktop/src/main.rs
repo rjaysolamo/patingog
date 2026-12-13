@@ -510,7 +510,7 @@ fn App() -> Element {
                 if message.starts_with("Recovering audio output")
                     || message == "Audio output recovered."
                     || message == "Keyboard sounds are active."
-                    || message == "Live sound design applied."
+                    || message.starts_with("Live sound design")
                     || message.starts_with("Could not run keyboard sounds:")
                 {
                     audio_diagnostic.set(message.clone());
