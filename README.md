@@ -96,10 +96,10 @@ measurements must be recorded separately using the documented loopback method.
 1. **Sound engine:** synthesis primitives and switch profiles.
 2. **Audio output:** low-latency playback and device handling.
 3. **Input contract:** bounded press/release event transport, with no key identity or text.
-4. **Platform adapters:** macOS, Windows, and Linux evdev adapters implemented; desktop integration and hot-plug handling remain planned.
+4. **Platform adapters:** macOS, Windows, and Linux evdev adapters are integrated through the unified input manager, with device hot-plug handling and explicit monitoring lifecycle.
 5. **Desktop app:** profile selection, live volume/mute, explicit monitoring lifecycle, and native system-tray controls.
 
-The Linux adapter uses kernel evdev devices, so it is independent of X11 versus Wayland when the current user has device access. It checks for newly connected devices every 500 ms and removes devices that become unreadable. Devices that report EV_KEY events (including some mouse buttons) can trigger sounds.
+The Linux adapter uses kernel evdev devices, so it is independent of X11 versus Wayland when the current user has device access. It checks for newly connected devices every 500 ms and removes devices that become unreadable. Only keyboard-like evdev devices are monitored; pointer devices and devices with mouse buttons are excluded.
 
 ## Privacy
 

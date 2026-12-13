@@ -15,7 +15,7 @@ mod platform {
     use std::time::{Duration, Instant};
 
     use anyhow::{Context, Result, ensure};
-    use evdev::{Device, EventType, enumerate};
+    use evdev::{AttributeSetRef, Device, EventType, KeyCode, RelativeAxisCode, enumerate};
     use patingog_core::KeyAction;
     use patingog_input::{InputBackend, InputEventSender};
 
@@ -141,8 +141,12 @@ mod platform {
 
     fn discover_devices(mut devices: Vec<(PathBuf, Device)>) -> Result<Vec<(PathBuf, Device)>> {
         for (path, device) in enumerate() {
+            let has_pointer_axes = device.supported_relative_axes().is_some_and(|axes| {
+                axes.contains(RelativeAxisCode::REL_X) || axes.contains(RelativeAxisCode::REL_Y)
+            });
             if devices.iter().any(|(known, _)| known == &path)
                 || !device.supported_events().contains(EventType::KEY)
+                || !is_keyboard_device(device.supported_keys(), has_pointer_axes)
             {
                 continue;
             }
@@ -156,6 +160,20 @@ mod platform {
         Ok(devices)
     }
 
+    fn is_keyboard_device(keys: Option<&AttributeSetRef<KeyCode>>, has_pointer_axes: bool) -> bool {
+        let Some(keys) = keys else {
+            return false;
+        };
+
+        !has_pointer_axes
+            && keys.contains(KeyCode::KEY_A)
+            && keys.contains(KeyCode::KEY_Z)
+            && keys.contains(KeyCode::KEY_SPACE)
+            && !keys.contains(KeyCode::BTN_LEFT)
+            && !keys.contains(KeyCode::BTN_RIGHT)
+            && !keys.contains(KeyCode::BTN_MIDDLE)
+    }
+
     fn action_for_value(value: i32) -> Option<KeyAction> {
         match value {
             1 => Some(KeyAction::Press),
@@ -166,8 +184,43 @@ mod platform {
 
     #[cfg(test)]
     mod tests {
-        use super::action_for_value;
+        use super::{action_for_value, is_keyboard_device};
+        use evdev::{AttributeSet, KeyCode};
         use patingog_core::KeyAction;
+
+        #[test]
+        fn accepts_keyboard_capabilities_without_pointer_controls() {
+            let mut keys = AttributeSet::<KeyCode>::new();
+            keys.insert(KeyCode::KEY_A);
+            keys.insert(KeyCode::KEY_Z);
+            keys.insert(KeyCode::KEY_SPACE);
+
+            assert!(is_keyboard_device(Some(&keys), false));
+        }
+
+        #[test]
+        fn rejects_mouse_and_mixed_pointer_devices() {
+            let mut mouse = AttributeSet::<KeyCode>::new();
+            mouse.insert(KeyCode::BTN_LEFT);
+            mouse.insert(KeyCode::BTN_RIGHT);
+            assert!(!is_keyboard_device(Some(&mouse), true));
+
+            let mut mixed = AttributeSet::<KeyCode>::new();
+            mixed.insert(KeyCode::KEY_A);
+            mixed.insert(KeyCode::KEY_Z);
+            mixed.insert(KeyCode::KEY_SPACE);
+            mixed.insert(KeyCode::BTN_LEFT);
+            assert!(!is_keyboard_device(Some(&mixed), false));
+            assert!(!is_keyboard_device(Some(&mixed), true));
+        }
+
+        #[test]
+        fn rejects_incomplete_or_unknown_device_capabilities() {
+            assert!(!is_keyboard_device(None, false));
+            let mut partial = AttributeSet::<KeyCode>::new();
+            partial.insert(KeyCode::KEY_A);
+            assert!(!is_keyboard_device(Some(&partial), false));
+        }
 
         #[test]
         fn maps_press_and_release_without_key_identity() {
