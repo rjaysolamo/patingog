@@ -304,6 +304,42 @@ impl SoundPackAsset {
     pub fn attribution(&self) -> &str {
         &self.attribution
     }
+
+    /// Returns the declared asset byte length.
+    #[must_use]
+    pub const fn size_bytes(&self) -> u32 {
+        self.size_bytes
+    }
+
+    /// Returns the declared duration in milliseconds.
+    #[must_use]
+    pub const fn duration_ms(&self) -> u16 {
+        self.duration_ms
+    }
+
+    /// Returns the declared PCM sample rate in hertz.
+    #[must_use]
+    pub const fn sample_rate_hz(&self) -> u32 {
+        self.sample_rate_hz
+    }
+
+    /// Returns the declared lowercase SHA-256 digest.
+    #[must_use]
+    pub fn sha256(&self) -> &str {
+        &self.sha256
+    }
+
+    /// Returns the declared audio encoding.
+    #[must_use]
+    pub const fn format(&self) -> SoundPackAssetFormat {
+        self.format
+    }
+
+    /// Returns the source/provenance reference without fetching it.
+    #[must_use]
+    pub fn source(&self) -> &str {
+        &self.source
+    }
 }
 
 /// Version 2 manifest for a sound pack containing licensed audio assets.
@@ -403,6 +439,24 @@ impl SoundPackArchiveManifest {
     #[must_use]
     pub fn id(&self) -> &str {
         &self.id
+    }
+
+    /// Returns the display name.
+    #[must_use]
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    /// Returns the pack description.
+    #[must_use]
+    pub fn description(&self) -> &str {
+        &self.description
+    }
+
+    /// Returns the validated built-in synthesis profile.
+    pub fn audio_profile(&self) -> Result<SwitchProfile> {
+        SwitchProfile::from_str(&self.profile)
+            .context("sound-pack profile is not supported by this PATINGOG version")
     }
 
     /// Returns the validated asset metadata.
@@ -534,8 +588,30 @@ mod tests {
         let manifest = super::SoundPackArchiveManifest::parse(VALID_ASSET_MANIFEST)?;
         assert_eq!(manifest.id(), "licensed-thock");
         assert_eq!(manifest.assets().len(), 1);
+        assert_eq!(manifest.name(), "Licensed Thock");
+        assert_eq!(manifest.description(), "A pack with one licensed sample");
+        assert_eq!(manifest.audio_profile()?.as_str(), "thock");
         assert_eq!(manifest.assets()[0].license(), "CC-BY-4.0");
+        assert_eq!(
+            manifest.assets()[0].attribution(),
+            "Recorded by Example Contributor"
+        );
+        assert_eq!(
+            manifest.assets()[0].source(),
+            "https://example.invalid/recording"
+        );
         assert_eq!(manifest.assets()[0].path(), "assets/thock-press.wav");
+        assert_eq!(
+            manifest.assets()[0].format(),
+            super::SoundPackAssetFormat::WavPcm16Mono
+        );
+        assert_eq!(manifest.assets()[0].size_bytes(), 12_000);
+        assert_eq!(manifest.assets()[0].duration_ms(), 120);
+        assert_eq!(manifest.assets()[0].sample_rate_hz(), 48_000);
+        assert_eq!(
+            manifest.assets()[0].sha256(),
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        );
         Ok(())
     }
 
