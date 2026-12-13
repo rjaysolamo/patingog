@@ -209,29 +209,18 @@ pub struct SoundPackAsset {
 }
 
 impl SoundPackAsset {
-    /// Creates a validated asset declaration.
-    #[allow(clippy::too_many_arguments)]
-    pub fn new(
-        path: impl Into<String>,
-        format: SoundPackAssetFormat,
-        size_bytes: u32,
-        duration_ms: u16,
-        sample_rate_hz: u32,
-        sha256: impl Into<String>,
-        license: impl Into<String>,
-        attribution: impl Into<String>,
-        source: impl Into<String>,
-    ) -> Result<Self> {
+    /// Creates a validated asset declaration from its metadata.
+    pub fn new(descriptor: SoundPackAssetDescriptor) -> Result<Self> {
         let asset = Self {
-            path: path.into(),
-            format,
-            size_bytes,
-            duration_ms,
-            sample_rate_hz,
-            sha256: sha256.into(),
-            license: license.into(),
-            attribution: attribution.into(),
-            source: source.into(),
+            path: descriptor.path,
+            format: descriptor.format,
+            size_bytes: descriptor.size_bytes,
+            duration_ms: descriptor.duration_ms,
+            sample_rate_hz: descriptor.sample_rate_hz,
+            sha256: descriptor.sha256,
+            license: descriptor.license,
+            attribution: descriptor.attribution,
+            source: descriptor.source,
         };
         asset.validate()?;
         Ok(asset)
