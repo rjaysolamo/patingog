@@ -94,10 +94,18 @@ impl Default for SoundDesignSettings {
 }
 
 fn sound_design_for(settings: &Settings, profile: SwitchProfile) -> SoundDesignSettings {
-    settings.profile_sound_designs.get(&profile).copied().unwrap_or(settings.sound_design)
+    settings
+        .profile_sound_designs
+        .get(&profile)
+        .copied()
+        .unwrap_or(settings.sound_design)
 }
 
-fn set_profile_sound_design(settings: &mut Settings, profile: SwitchProfile, design: SoundDesignSettings) {
+fn set_profile_sound_design(
+    settings: &mut Settings,
+    profile: SwitchProfile,
+    design: SoundDesignSettings,
+) {
     settings.profile_sound_designs.insert(profile, design);
 }
 
@@ -115,22 +123,37 @@ struct SoundDesignPreset {
 const MAX_SOUND_DESIGN_PRESET_BYTES: u64 = 4 * 1024;
 
 fn validate_sound_design(design: SoundDesignSettings) -> Result<()> {
-    ensure!((50..=200).contains(&design.pitch_percent), "pitch must be between 50 and 200 percent");
+    ensure!(
+        (50..=200).contains(&design.pitch_percent),
+        "pitch must be between 50 and 200 percent"
+    );
     ensure!(design.attack_ms <= 100, "attack must be at most 100 ms");
     ensure!(design.decay_ms <= 100, "decay must be at most 100 ms");
-    ensure!(design.sustain_percent <= 100, "sustain must be at most 100 percent");
+    ensure!(
+        design.sustain_percent <= 100,
+        "sustain must be at most 100 percent"
+    );
     ensure!(design.release_ms <= 100, "release must be at most 100 ms");
     Ok(())
 }
 
-fn export_sound_design_preset(path: &Path, profile: SwitchProfile, design: SoundDesignSettings) -> Result<()> {
+fn export_sound_design_preset(
+    path: &Path,
+    profile: SwitchProfile,
+    design: SoundDesignSettings,
+) -> Result<()> {
     ensure!(path.is_absolute(), "preset export path must be absolute");
     validate_sound_design(design)?;
-    let parent = path.parent().context("preset path has no parent directory")?;
+    let parent = path
+        .parent()
+        .context("preset path has no parent directory")?;
     fs::create_dir_all(parent).with_context(|| format!("could not create {}", parent.display()))?;
     let preset = SoundDesignPreset { version: 1, profile, design };
     let content = serde_json::to_vec_pretty(&preset).context("could not serialize sound design preset")?;
-    ensure!(content.len() as u64 <= MAX_SOUND_DESIGN_PRESET_BYTES, "sound design preset is too large");
+    ensure!(
+        content.len() as u64 <= MAX_SOUND_DESIGN_PRESET_BYTES,
+        "sound design preset is too large"
+    );
     let mut file = fs::OpenOptions::new().write(true).create_new(true).open(path)
         .with_context(|| format!("could not create {} (existing files are not overwritten)", path.display()))?;
     use std::io::Write;
@@ -139,9 +162,16 @@ fn export_sound_design_preset(path: &Path, profile: SwitchProfile, design: Sound
 
 fn import_sound_design_preset(path: &Path) -> Result<SoundDesignPreset> {
     ensure!(path.is_absolute(), "preset import path must be absolute");
-    let metadata = fs::symlink_metadata(path).with_context(|| format!("could not inspect {}", path.display()))?;
-    ensure!(metadata.file_type().is_file(), "preset source must be a regular, non-symlink file");
-    ensure!(metadata.len() <= MAX_SOUND_DESIGN_PRESET_BYTES, "sound design preset is too large");
+    let metadata = fs::symlink_metadata(path)
+        .with_context(|| format!("could not inspect {}", path.display()))?;
+    ensure!(
+        metadata.file_type().is_file(),
+        "preset source must be a regular, non-symlink file"
+    );
+    ensure!(
+        metadata.len() <= MAX_SOUND_DESIGN_PRESET_BYTES,
+        "sound design preset is too large"
+    );
     let content = fs::read(path).with_context(|| format!("could not read {}", path.display()))?;
     ensure!(content.len() as u64 <= MAX_SOUND_DESIGN_PRESET_BYTES, "sound design preset is too large");
     parse_sound_design_preset(&content)
@@ -149,8 +179,12 @@ fn import_sound_design_preset(path: &Path) -> Result<SoundDesignPreset> {
 
 fn parse_sound_design_preset(content: &[u8]) -> Result<SoundDesignPreset> {
     ensure!(content.len() as u64 <= MAX_SOUND_DESIGN_PRESET_BYTES, "sound design preset is too large");
-    let preset: SoundDesignPreset = serde_json::from_slice(content).context("invalid sound design preset JSON")?;
-    ensure!(preset.version == 1, "unsupported sound design preset version");
+    let preset: SoundDesignPreset =
+        serde_json::from_slice(content).context("invalid sound design preset JSON")?;
+    ensure!(
+        preset.version == 1,
+        "unsupported sound design preset version"
+    );
     validate_sound_design(preset.design)?;
     Ok(preset)
 }
@@ -1376,8 +1410,14 @@ mod favorite_tests {
             release_ms: 80,
         };
         super::set_profile_sound_design(&mut settings, super::SwitchProfile::Thock, custom);
-        assert_eq!(super::sound_design_for(&settings, super::SwitchProfile::Thock), custom);
-        assert_eq!(super::sound_design_for(&settings, super::SwitchProfile::Clicky), super::SoundDesignSettings::default());
+        assert_eq!(
+            super::sound_design_for(&settings, super::SwitchProfile::Thock),
+            custom
+        );
+        assert_eq!(
+            super::sound_design_for(&settings, super::SwitchProfile::Clicky),
+            super::SoundDesignSettings::default()
+        );
     }
 
     #[test]
@@ -1657,7 +1697,7 @@ mod tests {
                 output_device: None,
                 favorites: Vec::new(),
                 sound_design: SoundDesignSettings::default(),
-            profile_sound_designs: BTreeMap::new(),
+                profile_sound_designs: BTreeMap::new(),
             }
         );
     }
@@ -1679,7 +1719,7 @@ mod tests {
             output_device: Some("Headphones".to_string()),
             favorites: Vec::new(),
             sound_design: SoundDesignSettings::default(),
-                profile_sound_designs: BTreeMap::new(),
+            profile_sound_designs: BTreeMap::new(),
         };
         let encoded = serde_json::to_string(&settings)?;
         let decoded: Settings = serde_json::from_str(&encoded)?;
