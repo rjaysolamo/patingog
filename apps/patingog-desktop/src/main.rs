@@ -469,7 +469,7 @@ fn start_keyboard_input(
         Ok(Err(error)) => {
             status.set(format!("Could not start keyboard monitoring: {error}. {}", permission_guidance()));
             if mouse_stop_sender.read().is_none() {
-                stop_keyboard_input(keyboard_stop_sender, mouse_stop_sender, command_sender, status);
+                stop_runtime(command_sender, status);
             }
         }
         Err(error) => {
@@ -784,7 +784,7 @@ fn App() -> Element {
                 status,
             );
         } else if stop_id.as_ref().is_some_and(|id| event.id == *id) {
-            stop_runtime(command_sender, status);
+            stop_keyboard_input(keyboard_stop_sender, mouse_stop_sender, command_sender, status);
         }
     });
 
