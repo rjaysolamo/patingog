@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, bail};
 use patingog_audio::AudioOutput;
+use patingog_core::AudioBuffer;
 use patingog_core::{KeyAction, SoundDesign, SwitchProfile};
 use patingog_input::InputEventReceiver;
 
@@ -87,6 +88,23 @@ impl AudioEventLoop {
     ) -> Result<Self> {
         let output = AudioOutput::new_for_device_with_design(profile, device_name, sound_design)
             .context("failed to initialize PATINGOG audio")?;
+        Ok(Self { receiver, output })
+    }
+
+    /// Initializes audio playback with validated, preloaded press/release samples.
+    ///
+    /// The samples are copied into playback storage before the audio stream starts.
+    /// The audio callback never reads files or decodes media.
+    pub fn new_with_output_device_and_design_and_samples(
+        receiver: InputEventReceiver,
+        profile: SwitchProfile,
+        device_name: Option<&str>,
+        sound_design: SoundDesign,
+        samples: &[(AudioBuffer, AudioBuffer)],
+    ) -> Result<Self> {
+        let output =
+            AudioOutput::new_for_device_with_samples(profile, device_name, sound_design, samples)
+                .context("failed to initialize PATINGOG audio with preloaded samples")?;
         Ok(Self { receiver, output })
     }
 

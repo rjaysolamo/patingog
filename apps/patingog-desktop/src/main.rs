@@ -12,8 +12,8 @@ use dioxus::prelude::*;
 use directories::ProjectDirs;
 use katang_easing::Ease;
 use katang_style::{StyleTransition, Theme, TransitionSpec};
-use patingog_audio::{DEFAULT_VOLUME, MAX_VOLUME, output_devices};
-use patingog_core::{SoundDesign, SwitchProfile as AudioProfile};
+use patingog_audio::{DEFAULT_VOLUME, MAX_VOLUME, output_devices, sample::load_wav};
+use patingog_core::{AudioBuffer, SoundDesign, SwitchProfile as AudioProfile};
 use patingog_input_manager::PlatformInput;
 use patingog_runtime::{AudioEventLoop, RuntimeCommand};
 use patingog_sounds::{CustomSoundPack, CustomSoundPackStore, SoundPack};
@@ -221,16 +221,27 @@ fn start_runtime(
     thread::spawn(move || {
         let mut input = PlatformInput::new();
         let result = (|| -> Result<()> {
+            let samples =
+                load_preloaded_samples().context("could not load the configured sample library")?;
             input
                 .request_permission()
                 .context("keyboard input permission was not granted")?;
             let receiver = input.start(256).context("could not start keyboard input")?;
-            let runtime_result = AudioEventLoop::new_with_output_device_and_design(
-                receiver,
-                selected.profile.audio_profile(),
-                selected.output_device.as_deref(),
-                selected.sound_design.into(),
-            )
+            let runtime_result = match samples {
+                Some(samples) => AudioEventLoop::new_with_output_device_and_design_and_samples(
+                    receiver,
+                    selected.profile.audio_profile(),
+                    selected.output_device.as_deref(),
+                    selected.sound_design.into(),
+                    &samples,
+                ),
+                None => AudioEventLoop::new_with_output_device_and_design(
+                    receiver,
+                    selected.profile.audio_profile(),
+                    selected.output_device.as_deref(),
+                    selected.sound_design.into(),
+                ),
+            }
             .context("could not initialize keyboard sound playback")
             .and_then(|runtime| {
                 let _ = status_tx.send(("Keyboard sounds are active.".to_string(), true));
@@ -947,6 +958,46 @@ fn custom_packs_directory() -> Result<PathBuf> {
 
 fn load_custom_packs() -> Result<Vec<CustomSoundPack>> {
     CustomSoundPackStore::open(custom_packs_directory()?)?.list()
+}
+
+fn sample_directory() -> Result<PathBuf> {
+    let directories = ProjectDirs::from("org", "Patingog", "Patingog")
+        .context("could not determine the PATINGOG configuration directory")?;
+    Ok(directories.config_dir().join("samples"))
+}
+
+fn load_preloaded_samples() -> Result<Option<Vec<(AudioBuffer, AudioBuffer)>>> {
+    let directory = sample_directory()?;
+    let mut paths = Vec::with_capacity(AudioProfile::ALL.len());
+    let mut any_sample = false;
+
+    for profile in AudioProfile::ALL {
+        let press = directory.join(format!("{}-press.wav", profile.as_str()));
+        let release = directory.join(format!("{}-release.wav", profile.as_str()));
+        any_sample |= press.exists() || release.exists();
+        paths.push((press, release));
+    }
+
+    if !any_sample {
+        return Ok(None);
+    }
+
+    let mut samples = Vec::with_capacity(paths.len());
+    for (press_path, release_path) in paths {
+        ensure!(
+            press_path.is_file() && release_path.is_file(),
+            "sample library must contain both press and release WAV files for every profile in {}",
+            directory.display()
+        );
+        samples.push((
+            load_wav(&press_path)
+                .with_context(|| format!("could not load {}", press_path.display()))?,
+            load_wav(&release_path)
+                .with_context(|| format!("could not load {}", release_path.display()))?,
+        ));
+    }
+
+    Ok(Some(samples))
 }
 
 fn import_custom_pack(
