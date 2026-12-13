@@ -504,7 +504,7 @@ mod tests {
     fn rejects_duplicate_asset_paths_and_unknown_archive_versions() {
         let duplicated = VALID_ASSET_MANIFEST.replace(
             "}]",
-            "}, {\\"path\\":\\"assets/thock-press.wav\\",\\"format\\":\\"wav_pcm16_mono\\",\\"size_bytes\\":4096,\\"duration_ms\\":120,\\"sample_rate_hz\\":48000,\\"sha256\\":\\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\\",\\"license\\":\\"CC-BY-4.0\\",\\"attribution\\":\\"Contributor\\",\\"source\\":\\"original\\"}]",
+            r#"}, {"path":"assets/thock-press.wav","format":"wav_pcm16_mono","size_bytes":4096,"duration_ms":120,"sample_rate_hz":48000,"sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","license":"CC-BY-4.0","attribution":"Contributor","source":"original"}]"#,
         );
         assert!(super::SoundPackArchiveManifest::parse(&duplicated).is_err());
         let unknown_version = VALID_ASSET_MANIFEST.replace("\"version\": 2", "\"version\": 3");
