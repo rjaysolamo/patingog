@@ -176,7 +176,6 @@ impl CustomSoundPack {
     }
 }
 
-
 /// Maximum number of licensed audio assets in an archive manifest.
 pub const MAX_PACK_ASSETS: usize = 8;
 /// Maximum size of one declared audio asset.
@@ -261,9 +260,7 @@ impl SoundPackAsset {
         ensure!(
             !self.license.trim().is_empty()
                 && self.license.len() <= 80
-                && self.license
-                    .chars()
-                    .all(|character| !character.is_control()),
+                && self.license.chars().all(|character| !character.is_control()),
             "asset license must contain 1-80 non-control bytes"
         );
         ensure!(
@@ -278,10 +275,7 @@ impl SoundPackAsset {
         ensure!(
             !self.source.trim().is_empty()
                 && self.source.len() <= 256
-                && self
-                    .source
-                    .chars()
-                    .all(|character| !character.is_control()),
+                && self.source.chars().all(|character| !character.is_control()),
             "asset source/provenance must contain 1-256 non-control bytes"
         );
         match self.format {
@@ -540,8 +534,7 @@ mod tests {
 
     #[test]
     fn rejects_missing_license_invalid_digest_and_oversized_assets() {
-        let missing_license =
-            VALID_ASSET_MANIFEST.replace("CC-BY-4.0", " ");
+        let missing_license = VALID_ASSET_MANIFEST.replace("CC-BY-4.0", " ");
         assert!(super::SoundPackArchiveManifest::parse(&missing_license).is_err());
 
         let invalid_digest = VALID_ASSET_MANIFEST.replace(
@@ -550,10 +543,8 @@ mod tests {
         );
         assert!(super::SoundPackArchiveManifest::parse(&invalid_digest).is_err());
 
-        let oversized = VALID_ASSET_MANIFEST.replace(
-            "\"size_bytes\": 12000",
-            "\"size_bytes\": 131073",
-        );
+        let oversized =
+            VALID_ASSET_MANIFEST.replace("\"size_bytes\": 12000", "\"size_bytes\": 131073");
         assert!(super::SoundPackArchiveManifest::parse(&oversized).is_err());
     }
 
