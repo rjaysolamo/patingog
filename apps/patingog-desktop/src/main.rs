@@ -206,10 +206,18 @@ fn create_tray_menu() -> Result<TrayMenu> {
 
 fn start_runtime(
     selected: Settings,
+    acknowledged: bool,
     mut command_sender: Signal<Option<Sender<RuntimeCommand>>>,
     mut status_receiver: Signal<Option<Receiver<(String, bool)>>>,
     mut status: Signal<String>,
 ) {
+    if !acknowledged {
+        status.set(
+            "Review the keyboard-monitoring privacy notice and confirm before starting."
+                .to_string(),
+        );
+        return;
+    }
     if command_sender.read().is_some() {
         return;
     }
@@ -251,11 +259,30 @@ fn start_runtime(
                 let _ = status_tx.send(("Keyboard sounds stopped.".to_string(), false));
             }
             Err(error) => {
-                let _ =
-                    status_tx.send((format!("Could not run keyboard sounds: {error:#}"), false));
+                let detail = format!("Could not run keyboard sounds: {error:#}");
+                let message = if detail.contains("keyboard input permission")
+                    || detail.contains("could not start keyboard input")
+                {
+                    format!("{detail}. {}", permission_guidance())
+                } else {
+                    detail
+                };
+                let _ = status_tx.send((message, false));
             }
         }
     });
+}
+
+fn permission_guidance() -> &'static str {
+    if cfg!(target_os = "macos") {
+        "On macOS, open System Settings > Privacy & Security > Input Monitoring, enable PATINGOG, then quit and reopen the app."
+    } else if cfg!(target_os = "windows") {
+        "On Windows, run PATINGOG in a normal interactive desktop session. Secure desktop screens are not supported; check security software if the hook is blocked."
+    } else if cfg!(target_os = "linux") {
+        "On Linux, grant your user access to the required /dev/input/event* devices through your distribution's input group or udev policy, then sign out and back in. Do not make input devices world-writable."
+    } else {
+        "Check the platform input permissions and device access required by your operating system."
+    }
 }
 
 fn stop_runtime(
@@ -352,6 +379,7 @@ fn App() -> Element {
     let mut command_sender = use_signal(|| None::<Sender<RuntimeCommand>>);
     let mut status_receiver = use_signal(|| None::<Receiver<(String, bool)>>);
     let mut is_running = use_signal(|| false);
+    let mut privacy_acknowledged = use_signal(|| false);
     let mut selection_motion = use_signal(|| 1.0_f64);
     let mut favorites_only = use_signal(|| false);
     let mut custom_packs = use_signal(Vec::<CustomSoundPack>::new);
@@ -388,6 +416,7 @@ fn App() -> Element {
         } else if start_id.as_ref().is_some_and(|id| event.id == *id) {
             start_runtime(
                 settings.read().clone(),
+                privacy_acknowledged(),
                 command_sender,
                 status_receiver,
                 status,
@@ -948,7 +977,7 @@ fn App() -> Element {
                                 class: "control-button",
                                 onclick: move |_| {
                                     audio_diagnostic.set("Starting audio output...".to_string());
-                                    start_runtime(settings.read().clone(), command_sender, status_receiver, status);
+                                    start_runtime(settings.read().clone(), privacy_acknowledged(), command_sender, status_receiver, status);
                                 },
                                 "Retry session"
                             }
@@ -956,8 +985,24 @@ fn App() -> Element {
                     }
                 }
                 div { class: "notice",
-                    strong { "Privacy-first keyboard monitoring" }
-                    p { "Monitoring starts only after you press Start. PATINGOG receives only key press and release actions; it never reads typed characters, key identities, or text. Sound profile changes apply immediately while the engine is active. Volume and mute changes apply immediately. Closing this window hides PATINGOG in the system tray; use the tray menu to reopen it or quit." }
+                    strong { "Before you enable keyboard sounds" }
+                    p { "PATINGOG needs operating-system-level keyboard event access so it can react to key presses and releases. This is used only to trigger sounds. The app's input adapters forward press/release actions and do not read characters, key identities, scan codes, or typed text. Input events are not saved or sent over the network." }
+                    p { "{permission_guidance()}" }
+                    p { "Monitoring remains off until you confirm here and choose Start. You can stop it at any time in this window or from the system tray. Closing the window only hides the app; it does not stop an active session." }
+                    button {
+                        class: "device-refresh-button",
+                        disabled: is_running() || command_sender.read().is_some(),
+                        onclick: move |_| {
+                            let acknowledged = !privacy_acknowledged();
+                            privacy_acknowledged.set(acknowledged);
+                            status.set(if acknowledged {
+                                "Privacy notice acknowledged. Keyboard monitoring is still stopped until you press Start.".to_string()
+                            } else {
+                                "Confirmation cleared. Keyboard monitoring cannot start until you confirm again.".to_string()
+                            });
+                        },
+                        if privacy_acknowledged() { "Privacy notice acknowledged" } else { "I understand — allow keyboard monitoring" }
+                    }
                 }
                 div { class: "runtime-controls",
                     if is_running() {
@@ -980,11 +1025,11 @@ fn App() -> Element {
                     } else {
                         button {
                             class: "control-button",
-                            disabled: command_sender.read().is_some(),
+                            disabled: command_sender.read().is_some() || !privacy_acknowledged(),
                             onclick: move |_| {
-                                start_runtime(settings.read().clone(), command_sender, status_receiver, status);
+                                start_runtime(settings.read().clone(), privacy_acknowledged(), command_sender, status_receiver, status);
                             },
-                            if command_sender.read().is_some() { "Starting..." } else { "Start keyboard sounds" }
+                            if command_sender.read().is_some() { "Starting..." } else if !privacy_acknowledged() { "Review privacy notice first" } else { "Start keyboard sounds" }
                         }
                     }
                 }
