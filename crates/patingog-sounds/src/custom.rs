@@ -252,9 +252,7 @@ impl SoundPackAsset {
         );
         ensure!(
             self.sha256.len() == 64
-                && self.sha256.bytes().all(|byte| {
-                    byte.is_ascii_hexdigit() && !byte.is_ascii_uppercase()
-                }),
+                && self.sha256.bytes().all(|byte| { byte.is_ascii_hexdigit() && !byte.is_ascii_uppercase() }),
             "asset SHA-256 must be 64 lowercase hexadecimal characters"
         );
         ensure!(
@@ -543,8 +541,10 @@ mod tests {
         );
         assert!(super::SoundPackArchiveManifest::parse(&invalid_digest).is_err());
 
-        let oversized =
-            VALID_ASSET_MANIFEST.replace("\"size_bytes\": 12000", "\"size_bytes\": 131073");
+        let oversized = VALID_ASSET_MANIFEST.replace(
+            "\"size_bytes\": 12000",
+            "\"size_bytes\": 131073",
+        );
         assert!(super::SoundPackArchiveManifest::parse(&oversized).is_err());
     }
 
