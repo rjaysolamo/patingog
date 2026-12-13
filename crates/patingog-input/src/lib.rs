@@ -21,7 +21,9 @@ impl InputEventSender {
     /// A full queue drops the new event. Backends should not block an OS
     /// keyboard callback while waiting for the audio consumer.
     pub fn try_send(&self, action: KeyAction) -> Result<()> {
-        self.sender.try_send(action).context("failed to queue keyboard action")
+        self.sender
+            .try_send(action)
+            .context("failed to queue keyboard action")
     }
 }
 
@@ -34,17 +36,23 @@ pub struct InputEventReceiver {
 impl InputEventReceiver {
     /// Waits for the next action.
     pub fn recv(&self) -> Result<KeyAction> {
-        self.receiver.recv().context("input event channel disconnected")
+        self.receiver
+            .recv()
+            .context("input event channel disconnected")
     }
 
     /// Waits up to the supplied duration for the next action.
     pub fn recv_timeout(&self, timeout: Duration) -> Result<KeyAction> {
-        self.receiver.recv_timeout(timeout).context("input event receive timed out or disconnected")
+        self.receiver
+            .recv_timeout(timeout)
+            .context("input event receive timed out or disconnected")
     }
 
     /// Receives an action only when one is immediately available.
     pub fn try_recv(&self) -> Result<KeyAction> {
-        self.receiver.try_recv().context("no input event is currently available")
+        self.receiver
+            .try_recv()
+            .context("no input event is currently available")
     }
 }
 
@@ -103,7 +111,11 @@ mod tests {
         let mut dropped = 0;
 
         for index in 0..OFFERED {
-            let action = if index % 2 == 0 { KeyAction::Press } else { KeyAction::Release };
+            let action = if index % 2 == 0 {
+                KeyAction::Press
+            } else {
+                KeyAction::Release
+            };
             if sender.try_send(action).is_ok() {
                 accepted += 1;
             } else {
