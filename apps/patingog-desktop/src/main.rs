@@ -208,7 +208,10 @@ fn start_runtime(
     mut status: Signal<String>,
 ) {
     if !acknowledged {
-        status.set("Review the keyboard-monitoring privacy notice and confirm before starting.".to_string());
+        status.set(
+            "Review the keyboard-monitoring privacy notice and confirm before starting."
+                .to_string(),
+        );
         return;
     }
     if command_sender.read().is_some() {
@@ -922,10 +925,11 @@ fn App() -> Element {
                     p { "Monitoring remains off until you confirm here and choose Start. You can stop it at any time in this window or from the system tray. Closing the window only hides the app; it does not stop an active session." }
                     button {
                         class: "device-refresh-button",
-                        disabled: is_running(),
+                        disabled: is_running() || command_sender.read().is_some(),
                         onclick: move |_| {
-                            privacy_acknowledged.set(!privacy_acknowledged());
-                            status.set(if privacy_acknowledged() {
+                            let acknowledged = !privacy_acknowledged();
+                            privacy_acknowledged.set(acknowledged);
+                            status.set(if acknowledged {
                                 "Privacy notice acknowledged. Keyboard monitoring is still stopped until you press Start.".to_string()
                             } else {
                                 "Confirmation cleared. Keyboard monitoring cannot start until you confirm again.".to_string()
