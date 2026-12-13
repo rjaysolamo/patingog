@@ -379,7 +379,6 @@ fn start_keyboard_input(
     status_receiver: Signal<Option<Receiver<(String, bool)>>>,
     status_sender: Signal<Option<Sender<(String, bool)>>>,
     mut keyboard_stop_sender: Signal<Option<Sender<()>>>,
-    mouse_stop_sender: Signal<Option<Sender<()>>>,
     mut status: Signal<String>,
 ) {
     if !acknowledged {
@@ -468,7 +467,6 @@ fn start_mouse_input(
     status_receiver: Signal<Option<Receiver<(String, bool)>>>,
     status_sender: Signal<Option<Sender<(String, bool)>>>,
     mut mouse_stop_sender: Signal<Option<Sender<()>>>,
-    keyboard_stop_sender: Signal<Option<Sender<()>>>,
     mut status: Signal<String>,
 ) {
     if !acknowledged {
@@ -740,7 +738,6 @@ fn App() -> Element {
                 status_receiver,
                 status_sender,
                 keyboard_stop_sender,
-                mouse_stop_sender,
                 status,
             );
         } else if stop_id.as_ref().is_some_and(|id| event.id == *id) {
@@ -1403,7 +1400,7 @@ fn App() -> Element {
                                 class: "control-button",
                                 onclick: move |_| {
                                     audio_diagnostic.set("Starting audio output...".to_string());
-                                    start_keyboard_input(settings.read().clone(), privacy_acknowledged(), command_sender, status_receiver, status_sender, keyboard_stop_sender, mouse_stop_sender, status);
+                                    start_keyboard_input(settings.read().clone(), privacy_acknowledged(), command_sender, status_receiver, status_sender, keyboard_stop_sender, status);
                                 },
                                 "Retry session"
                             }
