@@ -2,7 +2,7 @@
 
 ## Snapshot and scope
 
-This is a repository-tree inventory of tracked media files, not a legal opinion or proof of ownership. It was prepared against the `main` tree at commit `eff91336f9d66ba54d1a4417b09a20bd44139396` (2026-12-13). The recursive Git tree was complete (`truncated: false`).
+This is a repository-tree inventory of tracked media files, not a legal opinion or proof of ownership. It was prepared against the complete `main` tree at commit `859a2d7cd7098daf22a630321aad1ac8481a3b69` (2026-12-14), after the logo restoration in PR #110. The recursive Git tree was complete (`truncated: false`).
 
 The scan covered tracked image, audio, video, font, and icon file extensions and inspected the tracked `assets/` directory. It does not detect media embedded in source code, files fetched at build time, untracked local files, or assets added after this snapshot.
 
@@ -13,7 +13,7 @@ The scan covered tracked image, audio, video, font, and icon file extensions and
 | `assets/patingog.jpeg` | JPEG image | 75,891 bytes | Not recorded in repository metadata | **Unverified — maintainer review required** |
 | `assets/patingog-logo.svg` | SVG vector logo | 3850 bytes | Recovered from closed, unmerged branding PR #71; original project-branded vector artwork, but creator/rights record is not present in repository metadata | **Unverified — maintainer review required** |
 
-The repository also contains `assets/switch-recordings/README.md`, which reserves that directory for recordings with verified provenance. It states that no audio assets are currently bundled. The SVG logo was restored after the original snapshot from closed PR #71. No tracked WAV, MP3, OGG, or FLAC audio assets, video, or font files were found in the current tree.
+The repository also contains `assets/switch-recordings/README.md`, which reserves that directory for recordings with verified provenance. It states that no audio assets are currently bundled. The SVG logo from closed PR #71 is included in this snapshot; its creator and redistribution rights remain unverified. No tracked WAV, MP3, OGG, or FLAC audio assets, video, or font files were found in the current tree.
 
 ## Required follow-up for image assets
 
