@@ -562,4 +562,48 @@ mod tests {
         let unknown_version = VALID_ASSET_MANIFEST.replace("\"version\": 2", "\"version\": 3");
         assert!(super::SoundPackArchiveManifest::parse(&unknown_version).is_err());
     }
+
+    #[test]
+    fn rejects_aggregate_asset_size_above_pack_limit() -> anyhow::Result<()> {
+        let mut manifest: serde_json::Value = serde_json::from_str(VALID_ASSET_MANIFEST)?;
+        let assets = manifest
+            .get_mut("assets")
+            .and_then(serde_json::Value::as_array_mut)
+            .ok_or_else(|| anyhow::anyhow!("asset manifest must contain an array"))?;
+        let template = assets
+            .first()
+            .cloned()
+            .ok_or_else(|| anyhow::anyhow!("asset manifest must contain an asset"))?;
+        assets.clear();
+
+        for index in 0..5 {
+            let mut asset = template.clone();
+            asset["path"] = serde_json::Value::String(format!("assets/sample-{index}.wav"));
+            asset["size_bytes"] = serde_json::Value::from(super::MAX_PACK_ASSET_BYTES);
+            assets.push(asset);
+        }
+
+        let json = serde_json::to_string(&manifest)?;
+        assert!(super::SoundPackArchiveManifest::parse(&json).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn rejects_invalid_asset_format_duration_rate_and_required_metadata() {
+        for (from, to) in [
+            ("\"format\": \"wav_pcm16_mono\"", "\"format\": \"mp3\""),
+            ("\"duration_ms\": 120", "\"duration_ms\": 0"),
+            ("\"sample_rate_hz\": 48000", "\"sample_rate_hz\": 7999"),
+            ("\"size_bytes\": 12000", "\"size_bytes\": 0"),
+            ("\"attribution\": \"Recorded by Example Contributor\"", "\"attribution\": \" \""),
+            ("\"source\": \"https://example.invalid/recording\"", "\"source\": \" \""),
+        ] {
+            let json = VALID_ASSET_MANIFEST.replace(from, to);
+            assert!(
+                super::SoundPackArchiveManifest::parse(&json).is_err(),
+                "manifest unexpectedly accepted replacement: {to}"
+            );
+        }
+    }
+
 }
