@@ -15,11 +15,34 @@ pub struct PlatformMouseInput {
 impl PlatformMouseInput {
     /// Creates a stopped mouse manager around the selected platform backend.
     #[must_use]
+    /// Creates a stopped manager for the current operating system.
+    ///
+    /// No device is enumerated, no hook is installed, and no permission is
+    /// requested until the caller explicitly invokes `start`.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::with_backend(platform_mouse_backend())
+    }
+
     pub fn with_backend(backend: Box<dyn MouseInputBackend>) -> Self {
         Self {
             backend,
             active: false,
         }
+    }
+
+    /// Opens the macOS Input Monitoring settings if mouse permission is missing.
+    ///
+    /// On other platforms, permission is checked by the native adapter at start.
+    pub fn request_permission(&self) -> Result<()> {
+        #[cfg(target_os = "macos")]
+        ensure!(
+            patingog_macos_input::MacOsMouseInputBackend::request_permission()
+                .context("failed to open macOS Input Monitoring settings")?,
+            "enable PATINGOG in System Settings > Privacy & Security > Input Monitoring, then press Start again"
+        );
+
+        Ok(())
     }
 
     /// Starts mouse monitoring after explicit user opt-in.
@@ -64,6 +87,46 @@ impl Drop for PlatformMouseInput {
             let _ = self.backend.stop();
             self.active = false;
         }
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn platform_mouse_backend() -> Box<dyn MouseInputBackend> {
+    Box::new(patingog_macos_input::MacOsMouseInputBackend::new())
+}
+
+#[cfg(target_os = "windows")]
+fn platform_mouse_backend() -> Box<dyn MouseInputBackend> {
+    Box::new(patingog_windows_input::WindowsMouseInputBackend::new())
+}
+
+#[cfg(target_os = "linux")]
+fn platform_mouse_backend() -> Box<dyn MouseInputBackend> {
+    Box::new(patingog_linux_input::LinuxMouseInputBackend::new())
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
+fn platform_mouse_backend() -> Box<dyn MouseInputBackend> {
+    Box::new(UnsupportedMouseInputBackend)
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
+struct UnsupportedMouseInputBackend;
+
+#[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
+impl MouseInputBackend for UnsupportedMouseInputBackend {
+    fn start(&mut self, _events: MouseInputEventSender) -> Result<()> {
+        anyhow::bail!("PATINGOG mouse input is unsupported on this operating system")
+    }
+
+    fn stop(&mut self) -> Result<()> {
+        Ok(())
+    }
+}
+
+impl Default for PlatformMouseInput {
+    fn default() -> Self {
+        Self::new()
     }
 }
 
