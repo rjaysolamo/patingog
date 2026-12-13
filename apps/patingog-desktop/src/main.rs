@@ -221,25 +221,26 @@ fn start_runtime(
     thread::spawn(move || {
         let mut input = PlatformInput::new();
         let result = (|| -> Result<()> {
+            let samples = load_preloaded_samples()
+                .context("could not load the configured sample library")?;
             input
                 .request_permission()
                 .context("keyboard input permission was not granted")?;
             let receiver = input.start(256).context("could not start keyboard input")?;
-            let runtime_result = match load_preloaded_samples() {
-                Ok(Some(samples)) => AudioEventLoop::new_with_output_device_and_design_and_samples(
+            let runtime_result = match samples {
+                Some(samples) => AudioEventLoop::new_with_output_device_and_design_and_samples(
                     receiver,
                     selected.profile.audio_profile(),
                     selected.output_device.as_deref(),
                     selected.sound_design.into(),
                     &samples,
                 ),
-                Ok(None) => AudioEventLoop::new_with_output_device_and_design(
+                None => AudioEventLoop::new_with_output_device_and_design(
                     receiver,
                     selected.profile.audio_profile(),
                     selected.output_device.as_deref(),
                     selected.sound_design.into(),
                 ),
-                Err(error) => Err(error),
             }
             .context("could not initialize keyboard sound playback")
             .and_then(|runtime| {
