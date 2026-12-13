@@ -143,7 +143,7 @@ pub fn export_archive(
 /// Imports and validates a bounded ZIP archive entirely in memory.
 ///
 /// Only stored, unencrypted regular files are accepted. Directories, symlinks,
-/// ZIP64 entries, duplicate names, undeclared paths, and extra files are rejected.
+/// Duplicate names, undeclared paths, and extra files are rejected.
 /// No archive path is ever written to the filesystem.
 pub fn import_archive(bytes: &[u8]) -> Result<ImportedSoundPackArchive> {
     ensure!(
