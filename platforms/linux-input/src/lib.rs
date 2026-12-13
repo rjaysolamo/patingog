@@ -303,7 +303,7 @@ mod platform {
     }
 
     fn discover_devices(mut devices: Vec<(PathBuf, Device)>) -> Result<Vec<(PathBuf, Device)>> {
-        for (path, device) in enumerate() {
+        for (path, mut device) in enumerate() {
             let has_pointer_axes = device.supported_relative_axes().is_some_and(|axes| {
                 axes.contains(RelativeAxisCode::REL_X) || axes.contains(RelativeAxisCode::REL_Y)
             });
