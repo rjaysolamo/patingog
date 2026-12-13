@@ -1,24 +1,27 @@
 # Open-source license and distribution policy
 
-## Decision status
+## Source-code license decision
 
-**Maintainer approval required.** This document records a proposed policy for review; it is not a license grant and does not replace a canonical `LICENSE` file.
+**Approved: MIT OR Apache-2.0.**
 
-### Proposed source-code license
+PATINGOG-authored source code is dual-licensed. Each recipient may choose either the MIT License or Apache License, Version 2.0, at their option. The complete license texts are provided in [LICENSE-MIT](../LICENSE-MIT) and [LICENSE-APACHE](../LICENSE-APACHE).
 
-Use **MIT OR Apache-2.0** for PATINGOG-authored Rust source code, documentation, and code examples, subject to a dependency-license compatibility review and explicit maintainer approval.
+The root Cargo workspace declares `license = "MIT OR Apache-2.0"`, and each publishable workspace package inherits that value through `license.workspace = true`. The README and contribution guide identify the same terms.
 
-This dual-license choice is common in the Rust ecosystem and gives downstream users a permissive option while retaining the Apache-2.0 patent grant. It must not be applied retroactively to contributions or third-party material without confirming the relevant rights.
+This decision applies to PATINGOG-authored source code and project documentation. It does not automatically relicense third-party contributions whose authors have not granted the necessary rights, nor does it apply to third-party material or assets with separate terms. Contributions must be submitted under the repository's stated terms or clearly identify an exception before inclusion. This policy is not a substitute for confirming rights to existing contributions.
 
-After approval, the repository should:
+## Dependency compatibility audit
 
-1. Add complete, canonical MIT and Apache-2.0 license texts (or the project's approved dual-license representation) at the repository root.
-2. Set `license = "MIT OR Apache-2.0"` in every publishable Cargo package manifest. Keep non-publishable application manifests consistent where useful.
-3. Add a clear license statement and link in the README.
-4. Verify that the package metadata, license files, and README all agree.
-5. Review all direct and transitive dependency licenses using the lockfile and package metadata; record exceptions or incompatibilities before release.
+The CI dependency metadata inventory reports SPDX license expressions and license-file metadata for third-party packages in the locked root Cargo workspace. It fails when a dependency has neither metadata field.
 
-No license file or Cargo license field is added by this proposal because the maintainer has not yet approved the decision.
+That inventory is a screening tool, not a compatibility determination. The following work remains before release:
+
+- Review direct and transitive dependency licenses for compatibility with the project's distribution model.
+- Extend reproducible inventory coverage to standalone manifests under `platforms/*-input`, `platforms/input-manager`, and `apps/*`.
+- Record and resolve any dependencies with missing, ambiguous, or incompatible terms.
+- Re-run the review when dependency versions change.
+
+Do not claim that dependency compatibility is fully certified solely because the metadata inventory passes.
 
 ## Sound recordings and other non-code assets
 
@@ -48,19 +51,22 @@ PATINGOG's intended distribution policy is:
 - Official release artifacts may be provided as a convenience; users can also build from source using the documented Rust toolchain.
 - Optional hosting or community services, if ever introduced, must not make the core local application dependent on a paid service.
 
-The README already describes PATINGOG as free and open source and documents local Cargo commands. Keep those statements accurate as the project evolves; do not imply that every third-party asset is freely redistributable.
+Do not imply that every third-party asset is freely redistributable merely because PATINGOG's source code is dual-licensed.
 
 ## Contributions
 
-Contributors must submit work they created or are authorized to contribute. By submitting a contribution, contributors confirm that they have the rights necessary for the project to distribute it under the repository's approved terms. A contribution must not include third-party code, recordings, artwork, fonts, or other assets without compatible licensing and attribution information.
+Contributors must submit work they created or are authorized to contribute. By intentionally submitting a contribution for inclusion, contributors offer that contribution under MIT OR Apache-2.0, unless they clearly state otherwise at submission. Contributions must not include third-party code, recordings, artwork, fonts, or other assets without compatible licensing and attribution information.
 
-Before enabling a formal Developer Certificate of Origin or Contributor License Agreement, the maintainer should choose and document that process explicitly. This proposal does not silently impose either one.
+This repository does not currently impose a separate Developer Certificate of Origin or Contributor License Agreement. The maintainer should adopt one only through an explicit, documented decision.
 
 ## Release checklist
 
-- [ ] Maintainer approves the source-code license choice.
-- [ ] Canonical license files are added and match all Cargo metadata and README statements.
-- [ ] Direct and transitive dependency license compatibility is reviewed.
+- [x] Maintainer selected MIT OR Apache-2.0 for PATINGOG-authored source code.
+- [x] Canonical MIT and Apache-2.0 license texts added.
+- [x] Root workspace and publishable package metadata aligned with the license choice.
+- [x] README and contribution guide updated.
+- [ ] Direct and transitive dependency license compatibility reviewed.
+- [ ] Standalone manifest dependency inventory coverage completed.
 - [ ] Every bundled non-code asset has verified provenance and redistribution rights.
 - [ ] No unlicensed or proprietary sound recordings are included.
 - [ ] Build and core local use do not require an account, subscription, or paid service.
@@ -68,4 +74,4 @@ Before enabling a formal Developer Certificate of Origin or Contributor License 
 
 ## Scope and disclaimer
 
-This is a project policy proposal, not legal advice. It does not certify that existing dependencies or assets are license-compatible. The maintainer must approve the license choice and complete the dependency and asset audits before the project claims that the repository has finalized its licensing policy.
+This document records the project's licensing policy; it is not legal advice and does not certify that existing dependencies, contributions, or assets are license-compatible. The source-code license choice is finalized, while dependency and asset audits remain open.
