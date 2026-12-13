@@ -325,11 +325,20 @@ fn create_tray_menu() -> Result<TrayMenu> {
 fn start_runtime(
     selected: Settings,
     mut command_sender: Signal<Option<SyncSender<RuntimeCommand>>>,
+    acknowledged: bool,
+    mut command_sender: Signal<Option<Sender<RuntimeCommand>>>,
     mut status_receiver: Signal<Option<Receiver<(String, bool)>>>,
     mut status: Signal<String>,
     mut design_updates_signal: Signal<Option<SoundDesignUpdates>>,
     mut shutdown_signal: Signal<Option<Arc<AtomicBool>>>,
 ) {
+    if !acknowledged {
+        status.set(
+            "Review the keyboard-monitoring privacy notice and confirm before starting."
+                .to_string(),
+        );
+        return;
+    }
     if command_sender.read().is_some() {
         return;
     }
@@ -381,11 +390,30 @@ fn start_runtime(
                 let _ = status_tx.send(("Keyboard sounds stopped.".to_string(), false));
             }
             Err(error) => {
-                let _ =
-                    status_tx.send((format!("Could not run keyboard sounds: {error:#}"), false));
+                let detail = format!("Could not run keyboard sounds: {error:#}");
+                let message = if detail.contains("keyboard input permission")
+                    || detail.contains("could not start keyboard input")
+                {
+                    format!("{detail}. {}", permission_guidance())
+                } else {
+                    detail
+                };
+                let _ = status_tx.send((message, false));
             }
         }
     });
+}
+
+fn permission_guidance() -> &'static str {
+    if cfg!(target_os = "macos") {
+        "On macOS, open System Settings > Privacy & Security > Input Monitoring, enable PATINGOG, then quit and reopen the app."
+    } else if cfg!(target_os = "windows") {
+        "On Windows, run PATINGOG in a normal interactive desktop session. Secure desktop screens are not supported; check security software if the hook is blocked."
+    } else if cfg!(target_os = "linux") {
+        "On Linux, grant your user access to the required /dev/input/event* devices through your distribution's input group or udev policy, then sign out and back in. Do not make input devices world-writable."
+    } else {
+        "Check the platform input permissions and device access required by your operating system."
+    }
 }
 
 fn stop_runtime(
@@ -487,6 +515,7 @@ fn App() -> Element {
     let mut shutdown_signal = use_signal(|| None::<Arc<AtomicBool>>);
     let mut status_receiver = use_signal(|| None::<Receiver<(String, bool)>>);
     let mut is_running = use_signal(|| false);
+    let mut privacy_acknowledged = use_signal(|| false);
     let mut selection_motion = use_signal(|| 1.0_f64);
     let mut favorites_only = use_signal(|| false);
     let mut custom_packs = use_signal(Vec::<CustomSoundPack>::new);
@@ -525,6 +554,7 @@ fn App() -> Element {
         } else if start_id.as_ref().is_some_and(|id| event.id == *id) {
             start_runtime(
                 settings.read().clone(),
+                privacy_acknowledged(),
                 command_sender,
                 status_receiver,
                 status,
@@ -668,6 +698,52 @@ fn App() -> Element {
                     }
                     span { class: "version", "EARLY ACCESS" }
                 }
+                div { class: "panel keyboard-visualizer",
+                    div { class: "panel-heading",
+                        div {
+                            h2 { "Keyboard visualizer" }
+                            p { "A privacy-safe overview of your keyboard and sound setup." }
+                        }
+                        span { class: if is_running() { "visualizer-status live" } else { "visualizer-status" },
+                            "{visualizer_status(is_running(), command_sender.read().is_some() && !is_running())}"
+                        }
+                    }
+                    div {
+                        class: "keyboard-layout",
+                        role: "img",
+                        aria_label: "Decorative keyboard layout. No key identities, typed characters, or physical key activity are displayed.",
+                        div { class: "keyboard-row",
+                            for key in ["Esc", "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "-", "=", "Backspace"] {
+                                span { class: "keycap", "{key}" }
+                            }
+                        }
+                        div { class: "keyboard-row offset-one",
+                            for key in ["Tab", "Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P", "[", "]", "\\"] {
+                                span { class: "keycap", "{key}" }
+                            }
+                        }
+                        div { class: "keyboard-row offset-two",
+                            for key in ["Caps", "A", "S", "D", "F", "G", "H", "J", "K", "L", ";", "'", "Enter"] {
+                                span { class: "keycap", "{key}" }
+                            }
+                        }
+                        div { class: "keyboard-row offset-three",
+                            for key in ["Shift", "Z", "X", "C", "V", "B", "N", "M", ",", ".", "/", "Shift"] {
+                                span { class: "keycap", "{key}" }
+                            }
+                        }
+                        div { class: "keyboard-row offset-four",
+                            for key in ["Ctrl", "Fn", "Alt", "Space", "Alt", "Menu", "Ctrl"] {
+                                span { class: if key == "Space" { "keycap spacebar" } else { "keycap" }, if key == "Space" { "SPACE" } else { "{key}" } }
+                            }
+                        }
+                    }
+                    div { class: "visualizer-caption",
+                        span { "SELECTED SOUND" }
+                        strong { "{current.profile.sound_pack().name()}" }
+                        span { "POSITION FEEDBACK DISABLED" }
+                    }
+                }
                 div { class: "panel",
                     div { class: "panel-heading",
                         div {
@@ -768,6 +844,7 @@ fn App() -> Element {
                         min: "0",
                         max: "{MAX_VOLUME}",
                         value: "{current.volume}",
+                        aria_label: "Keyboard sound volume",
                         oninput: move |event| {
                             if let Ok(value) = event.value().parse::<u8>() {
                                 let volume = value.min(MAX_VOLUME);
@@ -814,6 +891,8 @@ fn App() -> Element {
                             strong { "{current_design.pitch_percent}%" }
                             input { r#type: "range", min: "50", max: "200", step: "1",
                                 value: "{current_design.pitch_percent}",
+                                value: "{current.sound_design.pitch_percent}",
+                                aria_label: "Sound pitch",
                                 oninput: move |event| if let Ok(value) = event.value().parse::<u16>() {
                                     { let design = { let mut current = settings.write(); let profile = current.profile; let mut design = sound_design_for(&current, profile); design.pitch_percent = value.clamp(50, 200); set_profile_sound_design(&mut current, profile, design); design }; publish_sound_design(design_updates, command_sender, design.into()); }
                                 }
@@ -825,6 +904,8 @@ fn App() -> Element {
                             strong { "{current_design.attack_ms} ms" }
                             input { r#type: "range", min: "0", max: "100", step: "1",
                                 value: "{current_design.attack_ms}",
+                                value: "{current.sound_design.attack_ms}",
+                                aria_label: "Sound attack duration",
                                 oninput: move |event| if let Ok(value) = event.value().parse::<u16>() {
                                     { let design = { let mut current = settings.write(); let profile = current.profile; let mut design = sound_design_for(&current, profile); design.attack_ms = value.min(100); set_profile_sound_design(&mut current, profile, design); design }; publish_sound_design(design_updates, command_sender, design.into()); }
                                 }
@@ -836,6 +917,8 @@ fn App() -> Element {
                             strong { "{current_design.decay_ms} ms" }
                             input { r#type: "range", min: "0", max: "100", step: "1",
                                 value: "{current_design.decay_ms}",
+                                value: "{current.sound_design.decay_ms}",
+                                aria_label: "Sound decay duration",
                                 oninput: move |event| if let Ok(value) = event.value().parse::<u16>() {
                                     { let design = { let mut current = settings.write(); let profile = current.profile; let mut design = sound_design_for(&current, profile); design.decay_ms = value.min(100); set_profile_sound_design(&mut current, profile, design); design }; publish_sound_design(design_updates, command_sender, design.into()); }
                                 }
@@ -847,6 +930,8 @@ fn App() -> Element {
                             strong { "{current_design.sustain_percent}%" }
                             input { r#type: "range", min: "0", max: "100", step: "1",
                                 value: "{current_design.sustain_percent}",
+                                value: "{current.sound_design.sustain_percent}",
+                                aria_label: "Sound sustain level",
                                 oninput: move |event| if let Ok(value) = event.value().parse::<u8>() {
                                     { let design = { let mut current = settings.write(); let profile = current.profile; let mut design = sound_design_for(&current, profile); design.sustain_percent = value.min(100); set_profile_sound_design(&mut current, profile, design); design }; publish_sound_design(design_updates, command_sender, design.into()); }
                                 }
@@ -858,6 +943,8 @@ fn App() -> Element {
                             strong { "{current_design.release_ms} ms" }
                             input { r#type: "range", min: "0", max: "100", step: "1",
                                 value: "{current_design.release_ms}",
+                                value: "{current.sound_design.release_ms}",
+                                aria_label: "Sound release duration",
                                 oninput: move |event| if let Ok(value) = event.value().parse::<u16>() {
                                     { let design = { let mut current = settings.write(); let profile = current.profile; let mut design = sound_design_for(&current, profile); design.release_ms = value.min(100); set_profile_sound_design(&mut current, profile, design); design }; publish_sound_design(design_updates, command_sender, design.into()); }
                                 }
@@ -890,6 +977,7 @@ fn App() -> Element {
                                     let mut current = settings.write();
                                     let profile = current.profile;
                                     reset_sound_design(&mut current, profile);
+                                    reset_sound_design(&mut current);
                                     current.clone()
                                 };
                                 publish_sound_design(design_updates, command_sender, sound_design_for(&updated, updated.profile).into());
@@ -976,6 +1064,7 @@ fn App() -> Element {
                             r#type: "text",
                             class: "pack-path-input",
                             placeholder: "Absolute path to a .json manifest",
+                            aria_label: "Custom sound pack manifest file path",
                             value: "{import_manifest_path}",
                             oninput: move |event| import_manifest_path.set(event.value()),
                         }
@@ -1011,6 +1100,7 @@ fn App() -> Element {
                             r#type: "text",
                             class: "pack-path-input",
                             placeholder: "Absolute destination path for export",
+                            aria_label: "Custom sound pack export destination path",
                             value: "{export_manifest_path}",
                             oninput: move |event| export_manifest_path.set(event.value()),
                         }
@@ -1043,6 +1133,7 @@ fn App() -> Element {
                     }
                     select {
                         class: "device-select",
+                        aria_label: "Audio output device",
                         value: current.output_device.as_deref().unwrap_or(""),
                         onchange: move |event| {
                             let value = event.value();
@@ -1108,6 +1199,7 @@ fn App() -> Element {
                                 onclick: move |_| {
                                     audio_diagnostic.set("Starting audio output...".to_string());
                                     start_runtime(settings.read().clone(), command_sender, status_receiver, status, design_updates, shutdown_signal);
+                                    start_runtime(settings.read().clone(), privacy_acknowledged(), command_sender, status_receiver, status);
                                 },
                                 "Retry session"
                             }
@@ -1115,8 +1207,24 @@ fn App() -> Element {
                     }
                 }
                 div { class: "notice",
-                    strong { "Privacy-first keyboard monitoring" }
-                    p { "Monitoring starts only after you press Start. PATINGOG receives only key press and release actions; it never reads typed characters, key identities, or text. Sound profile changes apply immediately while the engine is active. Volume and mute changes apply immediately. Closing this window hides PATINGOG in the system tray; use the tray menu to reopen it or quit." }
+                    strong { "Before you enable keyboard sounds" }
+                    p { "PATINGOG needs operating-system-level keyboard event access so it can react to key presses and releases. This is used only to trigger sounds. The app's input adapters forward press/release actions and do not read characters, key identities, scan codes, or typed text. Input events are not saved or sent over the network." }
+                    p { "{permission_guidance()}" }
+                    p { "Monitoring remains off until you confirm here and choose Start. You can stop it at any time in this window or from the system tray. Closing the window only hides the app; it does not stop an active session." }
+                    button {
+                        class: "device-refresh-button",
+                        disabled: is_running() || command_sender.read().is_some(),
+                        onclick: move |_| {
+                            let acknowledged = !privacy_acknowledged();
+                            privacy_acknowledged.set(acknowledged);
+                            status.set(if acknowledged {
+                                "Privacy notice acknowledged. Keyboard monitoring is still stopped until you press Start.".to_string()
+                            } else {
+                                "Confirmation cleared. Keyboard monitoring cannot start until you confirm again.".to_string()
+                            });
+                        },
+                        if privacy_acknowledged() { "Privacy notice acknowledged" } else { "I understand — allow keyboard monitoring" }
+                    }
                 }
                 div { class: "runtime-controls",
                     if is_running() {
@@ -1139,16 +1247,17 @@ fn App() -> Element {
                     } else {
                         button {
                             class: "control-button",
-                            disabled: command_sender.read().is_some(),
+                            disabled: command_sender.read().is_some() || !privacy_acknowledged(),
                             onclick: move |_| {
                                 start_runtime(settings.read().clone(), command_sender, status_receiver, status, design_updates, shutdown_signal);
+                                start_runtime(settings.read().clone(), privacy_acknowledged(), command_sender, status_receiver, status);
                             },
-                            if command_sender.read().is_some() { "Starting..." } else { "Start keyboard sounds" }
+                            if command_sender.read().is_some() { "Starting..." } else if !privacy_acknowledged() { "Review privacy notice first" } else { "Start keyboard sounds" }
                         }
                     }
                 }
                 footer {
-                    p { class: "status", "{status()}" }
+                    p { class: "status", role: "status", aria_live: "polite", "{status()}" }
                     button {
                         class: "save-button",
                         onclick: move |_| match save_settings(settings.read().clone()) {
@@ -1394,6 +1503,7 @@ fn SoundCard(
         div { class: "profile-card-wrap",
             button {
                 class: if selected { "profile-card selected" } else { "profile-card" },
+                aria_pressed: selected,
                 style: "{style}",
                 onclick: move |event| onclick.call(event),
                 span { class: "profile-visual",
@@ -1409,7 +1519,8 @@ fn SoundCard(
             }
             button {
                 class: if favorited { "favorite-button active" } else { "favorite-button" },
-                title: if favorited { "Remove from favorites" } else { "Add to favorites" },
+                aria_label: if favorited { "Remove {title} from favorites" } else { "Add {title} to favorites" },
+                aria_pressed: favorited,
                 onclick: move |event| onfavorite.call(event),
                 if favorited { "★" } else { "☆" }
             }
@@ -1466,6 +1577,7 @@ mod favorite_tests {
 
         assert_eq!(
             super::sound_design_for(&settings, settings.profile),
+            super::sound_design_for(&settings, profile),
             super::SoundDesignSettings::default()
         );
     }
@@ -1489,6 +1601,9 @@ mod favorite_tests {
             super::sound_design_for(&settings, super::SwitchProfile::Clicky),
             super::SoundDesignSettings::default()
         );
+        super::reset_sound_design(&mut settings);
+
+        assert_eq!(settings.sound_design, super::SoundDesignSettings::default());
     }
 
     #[test]
@@ -1533,7 +1648,7 @@ body { margin: 0; background: #101319; color: #edf0f5; font-family: Inter, -appl
 .panel:nth-of-type(3) { animation-delay: 160ms; }
 @keyframes panel-enter { from { opacity: 0; transform: translateY(16px) scale(.985); } to { opacity: 1; transform: translateY(0) scale(1); } }
 button { -webkit-tap-highlight-color: transparent; }
-button:focus-visible, input:focus-visible { outline: 2px solid var(--theme-accent); outline-offset: 3px; }
+button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid #d7f0a4; outline-offset: 3px; }
 .app-shell { min-height: 100vh; display: grid; grid-template-columns: 220px 1fr; }
 .sidebar { background: #151a22; border-right: 1px solid #282f3a; padding: 30px 22px; display: flex; flex-direction: column; }
 .brand-lockup { display: flex; align-items: center; gap: 12px; min-width: 0; margin-bottom: 28px; }
@@ -1604,6 +1719,22 @@ footer { margin-top: 24px; }
 .save-button { padding: 11px 16px; border: 0; border-radius: 9px; color: #151a22; background: var(--theme-accent); font-weight: 800; cursor: pointer; box-shadow: 0 5px 18px color-mix(in srgb, var(--theme-accent) 16%, transparent); transition: transform 180ms ease, box-shadow 180ms ease, filter 180ms ease; }
 @media (max-width: 680px) { .app-shell { grid-template-columns: 1fr; } .sidebar { display: none; } .content { padding: 28px 18px; } .profiles { grid-template-columns: 1fr; } header { align-items: flex-start; } footer { align-items: flex-start; flex-direction: column; } .creator-credit { margin-left: 0; } }
 
+.keyboard-visualizer { overflow: hidden; }
+.keyboard-layout { display: grid; gap: 7px; margin: 22px auto 16px; max-width: 690px; }
+.keyboard-row { display: flex; justify-content: center; gap: 6px; min-width: 0; }
+.keyboard-row.offset-one { padding-left: 18px; }
+.keyboard-row.offset-two { padding-left: 30px; }
+.keyboard-row.offset-three { padding-left: 42px; }
+.keyboard-row.offset-four { padding-left: 54px; }
+.keycap { display: grid; place-items: center; flex: 1 1 0; min-width: 0; min-height: 35px; padding: 0 4px; color: #cbd4e1; background: linear-gradient(180deg, #303a49, #202834); border: 1px solid #465265; border-bottom-width: 3px; border-radius: 6px; font-size: 9px; font-weight: 750; }
+.keycap:first-child, .keycap:last-child { flex-grow: 1.5; }
+.keycap.spacebar { flex-grow: 5; }
+.visualizer-status { flex: 0 0 auto; padding: 6px 9px; color: #aab3c0; border: 1px solid #465265; border-radius: 6px; font-size: 9px; font-weight: 800; letter-spacing: .8px; }
+.visualizer-status.live { color: #a9e0b6; border-color: #477958; }
+.visualizer-caption { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; color: #929cab; font-size: 9px; letter-spacing: .8px; }
+.visualizer-caption strong { margin-right: auto; color: var(--theme-accent); font-size: 11px; letter-spacing: 0; }
+@media (max-width: 680px) { .keyboard-layout { gap: 5px; } .keyboard-row { gap: 3px; } .keycap { min-height: 28px; padding: 0 2px; font-size: 7px; } .keyboard-row.offset-one { padding-left: 9px; } .keyboard-row.offset-two { padding-left: 15px; } .keyboard-row.offset-three { padding-left: 21px; } .keyboard-row.offset-four { padding-left: 27px; } }
+@media (prefers-reduced-motion: reduce) { .keycap { transition: none; } }
 .selected-preview { margin-top: 22px; padding: 24px 26px; border-radius: 15px; border: 1px solid color-mix(in srgb, var(--theme-accent) 34%, var(--theme-border)); background: radial-gradient(ellipse at 80% 50%, color-mix(in srgb, var(--theme-accent) 18%, transparent), transparent 58%), linear-gradient(125deg, #151e29, #121923 70%); display: flex; align-items: center; justify-content: space-between; gap: 28px; min-height: 142px; overflow: hidden; box-shadow: inset 0 1px 0 rgba(255,255,255,.035), 0 12px 30px rgba(0,0,0,.13); animation: preview-breathe 5s ease-in-out infinite alternate; }
 @keyframes preview-breathe { from { box-shadow: inset 0 1px 0 rgba(255,255,255,.025), 0 12px 30px rgba(0,0,0,.13); } to { box-shadow: inset 0 1px 0 rgba(255,255,255,.05), 0 14px 38px color-mix(in srgb, var(--theme-accent) 9%, transparent); } }
 .selected-preview-copy { min-width: 0; }
@@ -1643,6 +1774,16 @@ footer { margin-top: 24px; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; transition-duration: .01ms !important; } }
 "#;
 
+fn visualizer_status(is_running: bool, is_starting: bool) -> &'static str {
+    if is_running {
+        "MONITORING"
+    } else if is_starting {
+        "STARTING"
+    } else {
+        "STOPPED"
+    }
+}
+
 fn audio_engine_state(is_running: bool, is_starting: bool, diagnostic: &str) -> &'static str {
     if diagnostic.starts_with("Recovering audio output") {
         "Recovering"
@@ -1672,8 +1813,15 @@ mod tests {
 
     use super::{
         DEFAULT_VOLUME, Settings, SoundDesignSettings, SwitchProfile, audio_engine_state,
-        output_device_state,
+        output_device_state, visualizer_status,
     };
+
+    #[test]
+    fn visualizer_status_tracks_only_monitoring_lifecycle() {
+        assert_eq!(visualizer_status(false, false), "STOPPED");
+        assert_eq!(visualizer_status(false, true), "STARTING");
+        assert_eq!(visualizer_status(true, false), "MONITORING");
+    }
 
     #[test]
     fn audio_engine_state_reports_runtime_transitions() {
