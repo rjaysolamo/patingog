@@ -177,7 +177,6 @@ impl Default for Settings {
             output_device: None,
             favorites: Vec::new(),
             sound_design: SoundDesignSettings::default(),
-                profile_sound_designs: BTreeMap::new(),
             profile_sound_designs: BTreeMap::new(),
         }
     }
@@ -745,7 +744,7 @@ fn App() -> Element {
                                     selected.profile.audio_profile(),
                                     selected.volume,
                                     selected.output_device.as_deref(),
-                                    selected.sound_design.into(),
+                                    sound_design_for(&selected, selected.profile).into(),
                                 ) {
                                     Ok(()) => status.set("Designed sound preview played.".to_string()),
                                     Err(error) => status.set(format!("Could not preview sound design: {error:#}")),
@@ -1155,7 +1154,7 @@ fn select_profile(
         profile.audio_profile(),
         selected.volume,
         selected.output_device.as_deref(),
-        selected.sound_design.into(),
+        sound_design_for(&selected, selected.profile).into(),
     ) {
         Ok(()) => status.set(format!("Previewing {} sound.", profile.sound_pack().name())),
         Err(error) => status.set(format!("Could not preview sound: {error:#}")),
@@ -1251,7 +1250,7 @@ mod favorite_tests {
             release_ms: 80,
         };
 
-        super::reset_sound_design(&mut settings);
+        super::reset_sound_design(&mut settings, settings.profile);
 
         assert_eq!(super::sound_design_for(&settings, settings.profile), super::SoundDesignSettings::default());
     }
@@ -1507,7 +1506,7 @@ mod tests {
                 output_device: None,
                 favorites: Vec::new(),
                 sound_design: SoundDesignSettings::default(),
-                profile_sound_designs: BTreeMap::new(),
+            profile_sound_designs: BTreeMap::new(),
             }
         );
     }
