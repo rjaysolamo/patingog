@@ -685,7 +685,7 @@ fn App() -> Element {
                             input { r#type: "range", min: "50", max: "200", step: "1",
                                 value: "{current_design.pitch_percent}",
                                 oninput: move |event| if let Ok(value) = event.value().parse::<u16>() {
-                                    { let mut current = settings.write(); let mut design = sound_design_for(&current, current.profile); design.pitch_percent = value.clamp(50, 200); set_profile_sound_design(&mut current, current.profile, design); }
+                                    { let mut current = settings.write(); let profile = current.profile; let mut design = sound_design_for(&current, profile); design.pitch_percent = value.clamp(50, 200); set_profile_sound_design(&mut current, profile, design); }
                                 }
                             }
                             small { "50% – 200% · lower is deeper" }
@@ -696,7 +696,7 @@ fn App() -> Element {
                             input { r#type: "range", min: "0", max: "100", step: "1",
                                 value: "{current_design.attack_ms}",
                                 oninput: move |event| if let Ok(value) = event.value().parse::<u16>() {
-                                    { let mut current = settings.write(); let mut design = sound_design_for(&current, current.profile); design.attack_ms = value.min(100); set_profile_sound_design(&mut current, current.profile, design); }
+                                    { let mut current = settings.write(); let profile = current.profile; let mut design = sound_design_for(&current, profile); design.attack_ms = value.min(100); set_profile_sound_design(&mut current, profile, design); }
                                 }
                             }
                             small { "0 – 100 ms · time to reach peak" }
@@ -707,7 +707,7 @@ fn App() -> Element {
                             input { r#type: "range", min: "0", max: "100", step: "1",
                                 value: "{current_design.decay_ms}",
                                 oninput: move |event| if let Ok(value) = event.value().parse::<u16>() {
-                                    { let mut current = settings.write(); let mut design = sound_design_for(&current, current.profile); design.decay_ms = value.min(100); set_profile_sound_design(&mut current, current.profile, design); }
+                                    { let mut current = settings.write(); let profile = current.profile; let mut design = sound_design_for(&current, profile); design.decay_ms = value.min(100); set_profile_sound_design(&mut current, profile, design); }
                                 }
                             }
                             small { "0 – 100 ms · fall to sustain level" }
@@ -718,7 +718,7 @@ fn App() -> Element {
                             input { r#type: "range", min: "0", max: "100", step: "1",
                                 value: "{current_design.sustain_percent}",
                                 oninput: move |event| if let Ok(value) = event.value().parse::<u8>() {
-                                    { let mut current = settings.write(); let mut design = sound_design_for(&current, current.profile); design.sustain_percent = value.min(100); set_profile_sound_design(&mut current, current.profile, design); }
+                                    { let mut current = settings.write(); let profile = current.profile; let mut design = sound_design_for(&current, profile); design.sustain_percent = value.min(100); set_profile_sound_design(&mut current, profile, design); }
                                 }
                             }
                             small { "0 – 100% · held amplitude" }
@@ -729,7 +729,7 @@ fn App() -> Element {
                             input { r#type: "range", min: "0", max: "100", step: "1",
                                 value: "{current_design.release_ms}",
                                 oninput: move |event| if let Ok(value) = event.value().parse::<u16>() {
-                                    { let mut current = settings.write(); let mut design = sound_design_for(&current, current.profile); design.release_ms = value.min(100); set_profile_sound_design(&mut current, current.profile, design); }
+                                    { let mut current = settings.write(); let profile = current.profile; let mut design = sound_design_for(&current, profile); design.release_ms = value.min(100); set_profile_sound_design(&mut current, profile, design); }
                                 }
                             }
                             small { "0 – 100 ms · fade-out duration" }
