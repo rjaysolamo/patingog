@@ -195,19 +195,31 @@ mod platform {
         fn maps_only_primary_and_secondary_mouse_button_events() {
             assert_eq!(
                 mouse_action_for_type(CGEventType::LeftMouseDown),
-                Some(MouseAction { button: MouseButton::Primary, action: KeyAction::Press })
+                Some(MouseAction {
+                    button: MouseButton::Primary,
+                    action: KeyAction::Press
+                })
             );
             assert_eq!(
                 mouse_action_for_type(CGEventType::LeftMouseUp),
-                Some(MouseAction { button: MouseButton::Primary, action: KeyAction::Release })
+                Some(MouseAction {
+                    button: MouseButton::Primary,
+                    action: KeyAction::Release
+                })
             );
             assert_eq!(
                 mouse_action_for_type(CGEventType::RightMouseDown),
-                Some(MouseAction { button: MouseButton::Secondary, action: KeyAction::Press })
+                Some(MouseAction {
+                    button: MouseButton::Secondary,
+                    action: KeyAction::Press
+                })
             );
             assert_eq!(
                 mouse_action_for_type(CGEventType::RightMouseUp),
-                Some(MouseAction { button: MouseButton::Secondary, action: KeyAction::Release })
+                Some(MouseAction {
+                    button: MouseButton::Secondary,
+                    action: KeyAction::Release
+                })
             );
         }
 
@@ -406,8 +418,8 @@ mod platform {
 #[cfg(not(target_os = "macos"))]
 mod platform {
     use anyhow::{Result, bail};
-    use patingog_input::{InputBackend, InputEventSender};
     use patingog_input::mouse::{MouseInputBackend, MouseInputEventSender};
+    use patingog_input::{InputBackend, InputEventSender};
 
     /// macOS-only keyboard input adapter.
     pub struct MacOsInputBackend;
