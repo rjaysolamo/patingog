@@ -77,7 +77,6 @@ drops the new action rather than stalling an operating-system input callback.
 Performance work must preserve the privacy contract: no characters, key
 identities, or typed text are recorded or transmitted.
 
-
 ## Local audio runtime counters
 
 `AudioOutput::diagnostics()` exposes a point-in-time local snapshot of:
