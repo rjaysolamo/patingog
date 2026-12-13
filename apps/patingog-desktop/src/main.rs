@@ -105,7 +105,6 @@ fn reset_sound_design(settings: &mut Settings, profile: SwitchProfile) {
     set_profile_sound_design(settings, profile, SoundDesignSettings::default());
 }
 
-#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[derive(Clone, Debug, Deserialize, Serialize)]
 struct SoundDesignPreset {
     version: u8,
@@ -151,6 +150,7 @@ fn import_sound_design_preset(path: &Path) -> Result<SoundDesignPreset> {
     Ok(preset)
 }
 
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 struct Settings {
     profile: SwitchProfile,
     volume: u8,
@@ -1598,6 +1598,34 @@ mod tests {
             "Unavailable"
         );
         assert_eq!(output_device_state(None, &[]), "No output devices found");
+    }
+
+    #[test]
+    fn sound_design_preset_rejects_out_of_range_values() {
+        let invalid = super::SoundDesignSettings {
+            pitch_percent: 201,
+            ..super::SoundDesignSettings::default()
+        };
+        assert!(super::validate_sound_design(invalid).is_err());
+    }
+
+    #[test]
+    fn sound_design_preset_accepts_default_values() {
+        assert!(super::validate_sound_design(super::SoundDesignSettings::default()).is_ok());
+    }
+
+    #[test]
+    fn sound_design_preset_round_trips_json() -> anyhow::Result<()> {
+        let preset = super::SoundDesignPreset {
+            version: 1,
+            profile: super::SwitchProfile::Thock,
+            design: super::SoundDesignSettings::default(),
+        };
+        let encoded = serde_json::to_vec(&preset)?;
+        let decoded: super::SoundDesignPreset = serde_json::from_slice(&encoded)?;
+        assert_eq!(decoded.profile, super::SwitchProfile::Thock);
+        assert_eq!(decoded.design, preset.design);
+        Ok(())
     }
 
     #[test]
