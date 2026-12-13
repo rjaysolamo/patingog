@@ -1484,7 +1484,7 @@ fn App() -> Element {
                         button {
                             class: "control-button",
                             disabled: !privacy_acknowledged(),
-                            onclick: move |_| start_keyboard_input(settings.read().clone(), privacy_acknowledged(), command_sender, status_receiver, status_sender, keyboard_stop_sender, mouse_stop_sender, status),
+                            onclick: move |_| start_keyboard_input(settings.read().clone(), privacy_acknowledged(), command_sender, status_receiver, status_sender, keyboard_stop_sender, status),
                             "Start keyboard sounds"
                         }
                     }
