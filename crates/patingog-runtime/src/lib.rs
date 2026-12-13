@@ -56,7 +56,7 @@ pub fn preview_sound_on_device_with_design(
 
 /// Consumes input actions and schedules their matching sounds.
 pub struct AudioEventLoop {
-    receiver: InputEventReceiver,
+    receiver: Option<InputEventReceiver>,
     output: AudioOutput,
 }
 
@@ -89,12 +89,29 @@ impl AudioEventLoop {
     ) -> Result<Self> {
         let output = AudioOutput::new_for_device_with_design(profile, device_name, sound_design)
             .context("failed to initialize PATINGOG audio")?;
-        Ok(Self { receiver, output })
+        Ok(Self { receiver: Some(receiver), output })
+    }
+
+    /// Initializes an audio engine that accepts actions through runtime commands only.
+    ///
+    /// This is used when a non-keyboard input source, such as mouse clicks, is
+    /// active without keyboard monitoring.
+    pub fn new_command_only_with_output_device_and_design(
+        profile: SwitchProfile,
+        device_name: Option<&str>,
+        sound_design: SoundDesign,
+    ) -> Result<Self> {
+        let output = AudioOutput::new_for_device_with_design(profile, device_name, sound_design)
+            .context("failed to initialize PATINGOG audio")?;
+        Ok(Self { receiver: None, output })
     }
 
     /// Plays input actions until the input channel is disconnected.
     pub fn run(self) -> Result<()> {
-        consume_events_with_recovery(self.receiver, self.output)
+        let Some(receiver) = self.receiver else {
+            bail!("command-only audio runtime requires run_with_commands")
+        };
+        consume_events_with_recovery(receiver, self.output)
     }
 
     /// Applies live controls and plays input actions until shutdown is requested.
@@ -261,7 +278,7 @@ fn consume_events_until_with_recovery(
 }
 
 fn consume_audio_events_with_commands(
-    receiver: InputEventReceiver,
+    receiver: Option<InputEventReceiver>,
     commands: Receiver<RuntimeCommand>,
     mut output: AudioOutput,
     status: Option<Sender<(String, bool)>>,
@@ -291,26 +308,30 @@ fn consume_audio_events_with_commands(
             Err(TryRecvError::Empty) => {}
         }
         recover_if_needed(&mut output, &mut attempts, &mut retry_at, status.as_ref())?;
-        match receiver.recv_timeout(Duration::from_millis(25)) {
-            Ok(action) => trigger_or_recover(
-                &mut output,
-                action,
-                &mut attempts,
-                &mut retry_at,
-                status.as_ref(),
-            )?,
-            Err(error)
-                if error
-                    .downcast_ref::<RecvTimeoutError>()
-                    .is_some_and(|kind| *kind == RecvTimeoutError::Timeout) => {}
-            Err(error)
-                if error
-                    .downcast_ref::<RecvTimeoutError>()
-                    .is_some_and(|kind| *kind == RecvTimeoutError::Disconnected) =>
-            {
-                return Ok(());
+        if let Some(receiver) = receiver.as_ref() {
+            match receiver.recv_timeout(Duration::from_millis(5)) {
+                Ok(action) => trigger_or_recover(
+                    &mut output,
+                    action,
+                    &mut attempts,
+                    &mut retry_at,
+                    status.as_ref(),
+                )?,
+                Err(error)
+                    if error
+                        .downcast_ref::<RecvTimeoutError>()
+                        .is_some_and(|kind| *kind == RecvTimeoutError::Timeout) => {}
+                Err(error)
+                    if error
+                        .downcast_ref::<RecvTimeoutError>()
+                        .is_some_and(|kind| *kind == RecvTimeoutError::Disconnected) =>
+                {
+                    return Ok(());
+                }
+                Err(error) => return Err(error).context("failed to receive keyboard action"),
             }
-            Err(error) => return Err(error).context("failed to receive keyboard action"),
+        } else {
+            thread::sleep(Duration::from_millis(5));
         }
     }
 }
