@@ -91,6 +91,7 @@ mod tests {
     use super::{MouseAction, MouseButton, mouse_event_channel};
     use anyhow::Result;
     use patingog_core::KeyAction;
+    use std::time::Duration;
 
     #[test]
     fn transports_only_normalized_primary_and_secondary_actions() -> Result<()> {
