@@ -525,6 +525,52 @@ fn App() -> Element {
                     }
                     span { class: "version", "EARLY ACCESS" }
                 }
+                div { class: "panel keyboard-visualizer",
+                    div { class: "panel-heading",
+                        div {
+                            h2 { "Keyboard visualizer" }
+                            p { "A privacy-safe overview of your keyboard and sound setup." }
+                        }
+                        span { class: if is_running() { "visualizer-status live" } else { "visualizer-status" },
+                            "{visualizer_status(is_running(), command_sender.read().is_some() && !is_running())}"
+                        }
+                    }
+                    div {
+                        class: "keyboard-layout",
+                        role: "img",
+                        aria_label: "Decorative keyboard layout. No key identities, typed characters, or physical key activity are displayed.",
+                        div { class: "keyboard-row",
+                            for key in ["Esc", "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "-", "=", "Backspace"] {
+                                span { class: "keycap", "{key}" }
+                            }
+                        }
+                        div { class: "keyboard-row offset-one",
+                            for key in ["Tab", "Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P", "[", "]", "\\"] {
+                                span { class: "keycap", "{key}" }
+                            }
+                        }
+                        div { class: "keyboard-row offset-two",
+                            for key in ["Caps", "A", "S", "D", "F", "G", "H", "J", "K", "L", ";", "'", "Enter"] {
+                                span { class: "keycap", "{key}" }
+                            }
+                        }
+                        div { class: "keyboard-row offset-three",
+                            for key in ["Shift", "Z", "X", "C", "V", "B", "N", "M", ",", ".", "/", "Shift"] {
+                                span { class: "keycap", "{key}" }
+                            }
+                        }
+                        div { class: "keyboard-row offset-four",
+                            for key in ["Ctrl", "Fn", "Alt", "Space", "Alt", "Menu", "Ctrl"] {
+                                span { class: if key == "Space" { "keycap spacebar" } else { "keycap" }, if key == "Space" { "SPACE" } else { "{key}" } }
+                            }
+                        }
+                    }
+                    div { class: "visualizer-caption",
+                        span { "SELECTED SOUND" }
+                        strong { "{current.profile.sound_pack().name()}" }
+                        span { "POSITION FEEDBACK DISABLED" }
+                    }
+                }
                 div { class: "panel",
                     div { class: "panel-heading",
                         div {
@@ -1357,6 +1403,22 @@ footer { margin-top: 24px; }
 .save-button { padding: 11px 16px; border: 0; border-radius: 9px; color: #151a22; background: var(--theme-accent); font-weight: 800; cursor: pointer; box-shadow: 0 5px 18px color-mix(in srgb, var(--theme-accent) 16%, transparent); transition: transform 180ms ease, box-shadow 180ms ease, filter 180ms ease; }
 @media (max-width: 680px) { .app-shell { grid-template-columns: 1fr; } .sidebar { display: none; } .content { padding: 28px 18px; } .profiles { grid-template-columns: 1fr; } header { align-items: flex-start; } footer { align-items: flex-start; flex-direction: column; } .creator-credit { margin-left: 0; } }
 
+.keyboard-visualizer { overflow: hidden; }
+.keyboard-layout { display: grid; gap: 7px; margin: 22px auto 16px; max-width: 690px; }
+.keyboard-row { display: flex; justify-content: center; gap: 6px; min-width: 0; }
+.keyboard-row.offset-one { padding-left: 18px; }
+.keyboard-row.offset-two { padding-left: 30px; }
+.keyboard-row.offset-three { padding-left: 42px; }
+.keyboard-row.offset-four { padding-left: 54px; }
+.keycap { display: grid; place-items: center; flex: 1 1 0; min-width: 0; min-height: 35px; padding: 0 4px; color: #cbd4e1; background: linear-gradient(180deg, #303a49, #202834); border: 1px solid #465265; border-bottom-width: 3px; border-radius: 6px; font-size: 9px; font-weight: 750; }
+.keycap:first-child, .keycap:last-child { flex-grow: 1.5; }
+.keycap.spacebar { flex-grow: 5; }
+.visualizer-status { flex: 0 0 auto; padding: 6px 9px; color: #aab3c0; border: 1px solid #465265; border-radius: 6px; font-size: 9px; font-weight: 800; letter-spacing: .8px; }
+.visualizer-status.live { color: #a9e0b6; border-color: #477958; }
+.visualizer-caption { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; color: #929cab; font-size: 9px; letter-spacing: .8px; }
+.visualizer-caption strong { margin-right: auto; color: var(--theme-accent); font-size: 11px; letter-spacing: 0; }
+@media (max-width: 680px) { .keyboard-layout { gap: 5px; } .keyboard-row { gap: 3px; } .keycap { min-height: 28px; padding: 0 2px; font-size: 7px; } .keyboard-row.offset-one { padding-left: 9px; } .keyboard-row.offset-two { padding-left: 15px; } .keyboard-row.offset-three { padding-left: 21px; } .keyboard-row.offset-four { padding-left: 27px; } }
+@media (prefers-reduced-motion: reduce) { .keycap { transition: none; } }
 .selected-preview { margin-top: 22px; padding: 24px 26px; border-radius: 15px; border: 1px solid color-mix(in srgb, var(--theme-accent) 34%, var(--theme-border)); background: radial-gradient(ellipse at 80% 50%, color-mix(in srgb, var(--theme-accent) 18%, transparent), transparent 58%), linear-gradient(125deg, #151e29, #121923 70%); display: flex; align-items: center; justify-content: space-between; gap: 28px; min-height: 142px; overflow: hidden; box-shadow: inset 0 1px 0 rgba(255,255,255,.035), 0 12px 30px rgba(0,0,0,.13); animation: preview-breathe 5s ease-in-out infinite alternate; }
 @keyframes preview-breathe { from { box-shadow: inset 0 1px 0 rgba(255,255,255,.025), 0 12px 30px rgba(0,0,0,.13); } to { box-shadow: inset 0 1px 0 rgba(255,255,255,.05), 0 14px 38px color-mix(in srgb, var(--theme-accent) 9%, transparent); } }
 .selected-preview-copy { min-width: 0; }
@@ -1396,6 +1458,16 @@ footer { margin-top: 24px; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; transition-duration: .01ms !important; } }
 "#;
 
+fn visualizer_status(is_running: bool, is_starting: bool) -> &'static str {
+    if is_running {
+        "MONITORING"
+    } else if is_starting {
+        "STARTING"
+    } else {
+        "STOPPED"
+    }
+}
+
 fn audio_engine_state(is_running: bool, is_starting: bool, diagnostic: &str) -> &'static str {
     if diagnostic.starts_with("Recovering audio output") {
         "Recovering"
@@ -1423,8 +1495,15 @@ fn output_device_state(selected: Option<&str>, devices: &[String]) -> &'static s
 mod tests {
     use super::{
         DEFAULT_VOLUME, Settings, SoundDesignSettings, SwitchProfile, audio_engine_state,
-        output_device_state,
+        output_device_state, visualizer_status,
     };
+
+    #[test]
+    fn visualizer_status_tracks_only_monitoring_lifecycle() {
+        assert_eq!(visualizer_status(false, false), "STOPPED");
+        assert_eq!(visualizer_status(false, true), "STARTING");
+        assert_eq!(visualizer_status(true, false), "MONITORING");
+    }
 
     #[test]
     fn audio_engine_state_reports_runtime_transitions() {
