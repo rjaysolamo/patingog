@@ -456,7 +456,7 @@ mod tests {
         fs::remove_file(path)?;
         Ok(())
     }
-}
+
     #[test]
     fn validates_asset_manifest_with_license_and_provenance() -> anyhow::Result<()> {
         let manifest = super::SoundPackArchiveManifest::parse(VALID_ASSET_MANIFEST)?;
@@ -510,4 +510,4 @@ mod tests {
         let unknown_version = VALID_ASSET_MANIFEST.replace("\"version\": 2", "\"version\": 3");
         assert!(super::SoundPackArchiveManifest::parse(&unknown_version).is_err());
     }
-
+}
