@@ -1,0 +1,24 @@
+name: Cargo lockfile preview
+
+on:
+  pull_request:
+    paths:
+      - "**/Cargo.toml"
+      - "Cargo.lock"
+
+permissions:
+  contents: read
+
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Resolve dependencies and verify workspace build
+        run: cargo check --workspace --all-targets
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cargo-lockfile-preview
+          path: Cargo.lock
+          if-no-files-found: error
