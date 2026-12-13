@@ -188,7 +188,7 @@ mod platform {
     #[cfg(test)]
     mod tests {
         use super::{action_for_value, is_keyboard_device};
-        use evdev::{AttributeSet, KeyCode}; 
+        use evdev::{AttributeSet, KeyCode};
         use patingog_core::KeyAction;
 
         #[test]
