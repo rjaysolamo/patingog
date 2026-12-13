@@ -549,9 +549,7 @@ fn start_mouse_input(
 }
 
 fn stop_keyboard_input(
-    mut keyboard_stop_sender: Signal<Option<Sender<()>>>,
-    mouse_stop_sender: Signal<Option<Sender<()>>>,
-    command_sender: Signal<Option<Sender<RuntimeCommand>>>,
+    keyboard_stop_sender: Signal<Option<Sender<()>>>,
     mut status: Signal<String>,
 ) {
     if let Some(sender) = keyboard_stop_sender.read().as_ref().cloned() {
@@ -561,9 +559,7 @@ fn stop_keyboard_input(
 }
 
 fn stop_mouse_input(
-    mut mouse_stop_sender: Signal<Option<Sender<()>>>,
-    keyboard_stop_sender: Signal<Option<Sender<()>>>,
-    command_sender: Signal<Option<Sender<RuntimeCommand>>>,
+    mouse_stop_sender: Signal<Option<Sender<()>>>,
     mut status: Signal<String>,
 ) {
     if let Some(sender) = mouse_stop_sender.read().as_ref().cloned() {
