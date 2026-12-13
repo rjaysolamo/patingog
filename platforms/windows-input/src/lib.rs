@@ -406,19 +406,31 @@ mod platform {
         fn maps_only_primary_and_secondary_mouse_button_messages() {
             assert_eq!(
                 mouse_action_for_message(WM_LBUTTONDOWN),
-                Some(MouseAction { button: MouseButton::Primary, action: KeyAction::Press })
+                Some(MouseAction {
+                    button: MouseButton::Primary,
+                    action: KeyAction::Press
+                })
             );
             assert_eq!(
                 mouse_action_for_message(WM_LBUTTONUP),
-                Some(MouseAction { button: MouseButton::Primary, action: KeyAction::Release })
+                Some(MouseAction {
+                    button: MouseButton::Primary,
+                    action: KeyAction::Release
+                })
             );
             assert_eq!(
                 mouse_action_for_message(WM_RBUTTONDOWN),
-                Some(MouseAction { button: MouseButton::Secondary, action: KeyAction::Press })
+                Some(MouseAction {
+                    button: MouseButton::Secondary,
+                    action: KeyAction::Press
+                })
             );
             assert_eq!(
                 mouse_action_for_message(WM_RBUTTONUP),
-                Some(MouseAction { button: MouseButton::Secondary, action: KeyAction::Release })
+                Some(MouseAction {
+                    button: MouseButton::Secondary,
+                    action: KeyAction::Release
+                })
             );
         }
 
@@ -445,8 +457,8 @@ mod platform {
 #[cfg(not(windows))]
 mod platform {
     use anyhow::{Result, bail};
-    use patingog_input::{InputBackend, InputEventSender};
     use patingog_input::mouse::{MouseInputBackend, MouseInputEventSender};
+    use patingog_input::{InputBackend, InputEventSender};
 
     /// Windows-only keyboard input adapter.
     pub struct WindowsInputBackend;
