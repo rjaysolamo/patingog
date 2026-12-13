@@ -75,12 +75,14 @@ The audio callback must remain allocation-free, lock-free, and free of blocking
 I/O and logging. Input delivery remains bounded and non-blocking; a full queue
 drops the new action rather than stalling an operating-system input callback.
 The desktop bridges independent keyboard and mouse workers through a
-separate runtime command queue with a fixed capacity of 256. Those worker
+separate runtime command queue with a fixed capacity of 256. Input worker
 threads may wait for command-queue capacity; native input callbacks never
-write to this queue and remain non-blocking. If the runtime falls behind, the
-worker-side bounded input channel eventually fills and drops new events rather
-than allowing memory use to grow without limit. The runtime drains queued
-commands before its next bounded wait.
+write to this queue and remain non-blocking. UI controls use non-blocking
+`try_send` and report a full queue rather than freezing the interface;
+shutdown delivery is delegated to a helper thread. If the runtime falls behind,
+the worker-side bounded input channel eventually fills and drops new events
+rather than allowing memory use to grow without limit. The runtime drains
+queued commands before its next bounded wait.
 
 Performance work must preserve the privacy contract: no characters, key
 identities, or typed text are recorded or transmitted.
