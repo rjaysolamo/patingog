@@ -130,7 +130,7 @@ impl SoundDesignUpdates {
         Ok(())
     }
 
-    fn load(&self) -> SoundDesign {
+    pub fn current(&self) -> SoundDesign {
         **self.0.load()
     }
 }
