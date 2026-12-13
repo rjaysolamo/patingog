@@ -528,7 +528,7 @@ fn App() -> Element {
                             p { "A privacy-safe overview of your keyboard and sound setup." }
                         }
                         span { class: if is_running() { "visualizer-status live" } else { "visualizer-status" },
-                            if is_running() { "MONITORING" } else if engine_state == "Starting" { "STARTING" } else { "STOPPED" }
+                            "{visualizer_status(is_running(), engine_state == \"Starting\")}"
                         }
                     }
                     div {
@@ -1420,6 +1420,16 @@ footer { margin-top: 24px; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; transition-duration: .01ms !important; } }
 "#;
 
+fn visualizer_status(is_running: bool, is_starting: bool) -> &'static str {
+    if is_running {
+        "MONITORING"
+    } else if is_starting {
+        "STARTING"
+    } else {
+        "STOPPED"
+    }
+}
+
 fn audio_engine_state(is_running: bool, is_starting: bool, diagnostic: &str) -> &'static str {
     if diagnostic.starts_with("Recovering audio output") {
         "Recovering"
@@ -1447,8 +1457,15 @@ fn output_device_state(selected: Option<&str>, devices: &[String]) -> &'static s
 mod tests {
     use super::{
         DEFAULT_VOLUME, Settings, SoundDesignSettings, SwitchProfile, audio_engine_state,
-        output_device_state,
+        output_device_state, visualizer_status,
     };
+
+    #[test]
+    fn visualizer_status_tracks_only_monitoring_lifecycle() {
+        assert_eq!(visualizer_status(false, false), "STOPPED");
+        assert_eq!(visualizer_status(false, true), "STARTING");
+        assert_eq!(visualizer_status(true, false), "MONITORING");
+    }
 
     #[test]
     fn audio_engine_state_reports_runtime_transitions() {
