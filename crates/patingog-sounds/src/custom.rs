@@ -793,7 +793,6 @@ mod tests {
         Ok(())
     }
 
-
     fn asset_for_wav(wav: &[u8]) -> anyhow::Result<super::SoundPackAsset> {
         let json = VALID_ASSET_MANIFEST
             .replace(
