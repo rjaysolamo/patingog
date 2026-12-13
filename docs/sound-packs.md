@@ -127,4 +127,3 @@ The ZIP is a transport container only. It cannot contain executable content, scr
 8. Keep import offline. The `source` field is provenance metadata only and must never trigger a network request.
 
 An archive that fails any step must leave the existing sound-pack store unchanged. The importer must not execute or load code from a pack. These checks are requirements for the future importer, not claims about functionality currently present.
-
