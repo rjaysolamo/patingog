@@ -2,7 +2,7 @@
 
 PATINGOG's first custom-pack format supports **named synthesis presets**. A pack supplies a user-facing name and description and selects one of the built-in synthesis profiles. It does not contain executable code or arbitrary audio files.
 
-This deliberately keeps custom presets on the existing bounded synthesis path. User-provided WAV decoding and arbitrary audio assets are not part of manifest version 1.
+This deliberately keeps custom presets on the existing bounded synthesis path. Version 1 is a single JSON manifest, not a ZIP/archive format. User-provided WAV decoding and arbitrary audio assets are not part of manifest version 1, so there are no embedded assets or asset-license records in this version. A future asset-bearing version must define per-file license, attribution, and provenance metadata before it can accept audio files.
 
 ## Manifest format
 
