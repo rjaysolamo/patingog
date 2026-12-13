@@ -100,8 +100,7 @@ The asset-bearing version 2 manifest is intended to be packaged in a ZIP contain
 
 ```text
 manifest.json
-assets/
-  <asset-name>.wav
+assets/<asset-name>.wav
 ```
 
 The ZIP is a transport container only. It cannot contain executable content, scripts, nested archives, symbolic links, or arbitrary extra files. Until an importer is implemented, this layout is a specification proposal and must not be described in the UI as supported.
@@ -114,7 +113,7 @@ The ZIP is a transport container only. It cannot contain executable content, scr
 - Uncompressed manifest size: at most 16 KiB.
 - Combined uncompressed asset size: at most 512 KiB, with each asset at most 128 KiB.
 - ZIP64, encrypted entries, unsupported compression methods, duplicate names, and entries with Unix symlink or non-regular file types are rejected.
-- Only ZIP `store` and `deflate` compression methods are candidates for support; the implementation must enforce an output-size ceiling while streaming decompression rather than trusting central-directory sizes.
+- Only ZIP compression methods `store` (0) and `deflate` (8) are allowed. The implementation must enforce an output-size ceiling while streaming decompression rather than trusting central-directory sizes.
 
 ### Import validation order
 
