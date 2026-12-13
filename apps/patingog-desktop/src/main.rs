@@ -842,6 +842,14 @@ fn App() -> Element {
                     || message.starts_with("Audio runtime failed:")
                 {
                     is_running.set(false);
+                    if let Some(sender) = keyboard_stop_sender.read().as_ref().cloned() {
+                        let _ = sender.send(());
+                    }
+                    if let Some(sender) = mouse_stop_sender.read().as_ref().cloned() {
+                        let _ = sender.send(());
+                    }
+                    keyboard_stop_sender.set(None);
+                    mouse_stop_sender.set(None);
                     command_sender.set(None);
                     status_receiver.set(None);
                     status_sender.set(None);
