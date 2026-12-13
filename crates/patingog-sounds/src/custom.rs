@@ -246,6 +246,23 @@ mod tests {
         assert!(CustomSoundPack::parse(&" ".repeat(MAX_MANIFEST_BYTES + 1)).is_err());
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn rejects_symlink_manifest_files() -> anyhow::Result<()> {
+        use std::os::unix::fs::symlink;
+
+        let target = temporary_path();
+        let link = temporary_path();
+        fs::write(&target, VALID)?;
+        symlink(&target, &link)?;
+
+        assert!(CustomSoundPack::read(&link).is_err());
+
+        fs::remove_file(link)?;
+        fs::remove_file(target)?;
+        Ok(())
+    }
+
     #[test]
     fn writes_new_file_and_refuses_to_overwrite() -> anyhow::Result<()> {
         let path = temporary_path();
