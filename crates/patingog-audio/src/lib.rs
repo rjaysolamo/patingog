@@ -452,6 +452,25 @@ mod tests {
     }
 
     #[test]
+    fn profile_sample_snapshots_swap_without_mutating_existing_readers() -> Result<()> {
+        let initial = render_profiles(44_100, SoundDesign::default())?;
+        let bank = super::VoiceBank::new(&initial, SwitchProfile::Clicky);
+        let previous = bank.profiles.load_full();
+        let changed = render_profiles(
+            44_100,
+            SoundDesign {
+                pitch_percent: 150,
+                ..SoundDesign::default()
+            },
+        )?;
+        let retired = bank.profiles.swap(Arc::new(super::ProfileSamples::new(&changed)));
+        let current = bank.profiles.load_full();
+        assert_eq!(retired.press[SwitchProfile::Clicky.index()].len(), previous.press[SwitchProfile::Clicky.index()].len());
+        assert_ne!(current.press[SwitchProfile::Clicky.index()].len(), previous.press[SwitchProfile::Clicky.index()].len());
+        Ok(())
+    }
+
+    #[test]
     fn volume_gain_is_bounded_and_silent_at_zero() {
         assert_eq!(super::apply_volume(1.0, 0.0), 0.0);
         assert!(super::apply_volume(0.5, 0.5).abs() < OUTPUT_CEILING);
