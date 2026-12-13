@@ -52,7 +52,7 @@ jobs:
             echo
             echo 'Package | Version | SPDX license | License file'
             echo '--- | --- | --- | ---'
-            awk -F '\t' '{ printf "%s | %s | %s | %s\\n", $1, $2, ($3 == "" ? "MISSING" : $3), ($4 == "" ? "—" : $4) }' "$RUNNER_TEMP/dependency-licenses.tsv"
+            awk -F '\t' '{ printf "%s | %s | %s | %s\n", $1, $2, ($3 == "" ? "MISSING" : $3), ($4 == "" ? "—" : $4) }' "$RUNNER_TEMP/dependency-licenses.tsv"
           } >> "$GITHUB_STEP_SUMMARY"
           if awk -F '\t' '$3 == "" && $4 == "" { missing = 1; print "Missing license metadata: " $1 " " $2 } END { exit !missing }' "$RUNNER_TEMP/dependency-licenses.tsv"; then
             echo "Every locked third-party package must declare a license or license file." >&2
