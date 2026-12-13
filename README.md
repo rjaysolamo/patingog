@@ -99,6 +99,7 @@ PATINGOG must never capture or reconstruct typed text. Input adapters emit only 
 - [Custom sound-pack manifests](docs/sound-packs.md)
 - [Sound designer](docs/sound-designer.md)
 - [Development setup](docs/development.md)
+- [Offline audio benchmark](docs/offline-audio-benchmark.md)
 - [Input manager usage](platforms/input-manager/README.md)
 - [CI/CD and releases](docs/ci-cd.md)
 - [Contributing](CONTRIBUTING.md)
