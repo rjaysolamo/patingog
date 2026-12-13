@@ -74,5 +74,7 @@ values that were not measured.
 The audio callback must remain allocation-free, lock-free, and free of blocking
 I/O and logging. Input delivery remains bounded and non-blocking; a full queue
 drops the new action rather than stalling an operating-system input callback.
+Keyboard and mouse receivers expose only an aggregate dropped-action count;
+the counter contains no event identity, button identity, timestamp, or history.
 Performance work must preserve the privacy contract: no characters, key
 identities, or typed text are recorded or transmitted.
