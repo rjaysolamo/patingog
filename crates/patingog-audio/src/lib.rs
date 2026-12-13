@@ -837,6 +837,13 @@ mod tests {
             p95,
             maximum
         );
+        println!(
+            "audio counters: triggers={} voice_overwrites={} callbacks={} rendered_frames={}",
+            bank.trigger_count.load(Ordering::Relaxed),
+            bank.dropped_trigger_count.load(Ordering::Relaxed),
+            bank.callback_count.load(Ordering::Relaxed),
+            bank.rendered_frames.load(Ordering::Relaxed)
+        );
 
         Ok(())
     }
