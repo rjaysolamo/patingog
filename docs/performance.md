@@ -76,3 +76,17 @@ I/O and logging. Input delivery remains bounded and non-blocking; a full queue
 drops the new action rather than stalling an operating-system input callback.
 Performance work must preserve the privacy contract: no characters, key
 identities, or typed text are recorded or transmitted.
+
+
+## Local audio runtime counters
+
+`AudioOutput::diagnostics()` exposes a point-in-time local snapshot of:
+
+- accepted trigger calls;
+- voice-pool overwrites when a new trigger replaces an active voice;
+- audio callback invocations and rendered output frames;
+- whether CPAL has reported a stream error.
+
+The counters are in-process only. They do not record key identities, input history, or typed content, and they are not transmitted. Callback counters use relaxed atomic increments; they do not allocate, lock, log, or perform I/O.
+
+These counters do **not** measure callback execution duration or prove the absence of hardware underruns. Use an external profiler and device-specific loopback/diagnostic tooling for those measurements. Voice-pool overwrites are not the same as bounded input-queue drops; record both separately when profiling a full session.
