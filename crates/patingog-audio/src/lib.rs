@@ -1,6 +1,8 @@
 //! Low-latency audio output for PATINGOG.
 
 use std::sync::Arc;
+
+use arc_swap::ArcSwap;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use anyhow::{Context, Result, bail, ensure};
@@ -25,9 +27,22 @@ struct Voice {
     state: AtomicUsize,
 }
 
-struct VoiceBank {
+struct ProfileSamples {
     press: Vec<Arc<[f32]>>,
     release: Vec<Arc<[f32]>>,
+}
+
+impl ProfileSamples {
+    fn new(profiles: &[(AudioBuffer, AudioBuffer)]) -> Self {
+        Self {
+            press: profiles.iter().map(|(press, _)| Arc::from(press.samples())).collect(),
+            release: profiles.iter().map(|(_, release)| Arc::from(release.samples())).collect(),
+        }
+    }
+}
+
+struct VoiceBank {
+    profiles: ArcSwap<ProfileSamples>,
     active_profile: AtomicUsize,
     voices: [Voice; VOICE_COUNT],
     next_voice: AtomicUsize,
@@ -38,14 +53,7 @@ struct VoiceBank {
 impl VoiceBank {
     fn new(profiles: &[(AudioBuffer, AudioBuffer)], active_profile: SwitchProfile) -> Self {
         Self {
-            press: profiles
-                .iter()
-                .map(|(press, _)| Arc::from(press.samples()))
-                .collect(),
-            release: profiles
-                .iter()
-                .map(|(_, release)| Arc::from(release.samples()))
-                .collect(),
+            profiles: ArcSwap::from_pointee(ProfileSamples::new(profiles)),
             active_profile: AtomicUsize::new(active_profile.index()),
             voices: std::array::from_fn(|_| Voice {
                 state: AtomicUsize::new(0),
@@ -104,12 +112,36 @@ fn render_profiles(
 ///
 /// Construct this once and call trigger for key press/release events. The audio
 /// callback performs no allocation, locking, file I/O, or blocking.
+/// Latest requested sound design shared safely with the audio runtime.
+/// Updates are lock-free for readers and are rendered outside the audio callback.
+#[derive(Clone)]
+pub struct SoundDesignUpdates(Arc<ArcSwap<SoundDesign>>);
+
+impl SoundDesignUpdates {
+    /// Creates a shared design value initialized to the supplied settings.
+    pub fn new(design: SoundDesign) -> Self {
+        Self(Arc::new(ArcSwap::from_pointee(design)))
+    }
+
+    /// Publishes the latest validated design without waiting for the audio thread.
+    pub fn update(&self, design: SoundDesign) -> Result<()> {
+        design.validate()?;
+        self.0.store(Arc::new(design));
+        Ok(())
+    }
+
+    fn load(&self) -> SoundDesign {
+        **self.0.load()
+    }
+}
+
 pub struct AudioOutput {
     _stream: Stream,
     voices: Arc<VoiceBank>,
     stream_error: Arc<AtomicBool>,
     selected_device: Option<String>,
     sound_design: SoundDesign,
+    sample_rate: u32,
 }
 
 impl AudioOutput {
@@ -182,6 +214,7 @@ impl AudioOutput {
             stream_error,
             selected_device: device_name.map(str::to_owned),
             sound_design,
+            sample_rate,
         })
     }
 
@@ -195,6 +228,21 @@ impl AudioOutput {
             .volume
             .store(usize::from(volume), Ordering::Release);
         Ok(())
+    }
+
+    /// Re-renders all profile samples and atomically publishes them to the callback.
+    /// Rendering and reclamation happen on the caller thread, never in the callback.
+    pub fn set_sound_design(&mut self, sound_design: SoundDesign) -> Result<()> {
+        sound_design.validate()?;
+        let profiles = render_profiles(self.sample_rate, sound_design)?;
+        self.voices.profiles.store(Arc::new(ProfileSamples::new(&profiles)));
+        self.sound_design = sound_design;
+        Ok(())
+    }
+
+    /// Returns the currently rendered sound design.
+    pub fn sound_design(&self) -> SoundDesign {
+        self.sound_design
     }
 
     /// Changes the active sound profile without restarting the audio stream.
@@ -278,6 +326,7 @@ fn write_output<T>(output: &mut [T], channels: usize, voices: &VoiceBank, curren
 where
     T: Sample + FromSample<f32>,
 {
+    let profiles = voices.profiles.load();
     for frame in output.chunks_mut(channels) {
         let mut mixed = 0.0_f32;
         for voice in &voices.voices {
@@ -290,9 +339,9 @@ where
             let profile = (state >> 1) & 0b1_1111;
             let sample_index = (state >> 6) - 1;
             let samples = if action_bit == 1 {
-                &voices.release[profile]
+                &profiles.release[profile]
             } else {
-                &voices.press[profile]
+                &profiles.press[profile]
             };
             if let Some(sample) = samples.get(sample_index) {
                 mixed += sample;
