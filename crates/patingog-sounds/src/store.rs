@@ -272,12 +272,10 @@ fn write_new_atomic(destination: &Path, bytes: &[u8], id: &str) -> Result<()> {
         return Err(error);
     }
 
-    if let Err(error) = fs::remove_file(&temporary)
-        .with_context(|| format!("could not remove temporary file {}", temporary.display()))
-    {
-        let _ = fs::remove_file(destination);
-        return Err(error);
-    }
+    // The destination is already atomically installed. A failed cleanup may
+    // leave an ignored temporary hard link, but must not roll back or remove a
+    // destination that another process could have replaced.
+    let _ = fs::remove_file(&temporary);
     Ok(())
 }
 
