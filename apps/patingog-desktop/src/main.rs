@@ -1461,7 +1461,7 @@ fn App() -> Element {
                     if keyboard_stop_sender.read().is_some() {
                         button {
                             class: "control-button stop",
-                            onclick: move |_| stop_keyboard_input(keyboard_stop_sender, mouse_stop_sender, command_sender, status),
+                            onclick: move |_| stop_keyboard_input(keyboard_stop_sender, status),
                             "Stop keyboard sounds"
                         }
                     } else {
