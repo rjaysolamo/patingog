@@ -114,13 +114,14 @@ The ZIP is a transport container only. It cannot contain executable content, scr
 - Compressed archive size: at most 1 MiB.
 - Uncompressed manifest size: at most 16 KiB.
 - Combined uncompressed asset size: at most 512 KiB, with each asset at most 128 KiB.
-- ZIP64, encrypted entries, duplicate names, and entries with Unix symlink or non-regular file types are rejected.
+- Encrypted entries, duplicate names, and entries with Unix symlink or non-regular file types are rejected.
+- Both central-directory sizes and streamed entry lengths are checked against the strict manifest and asset limits.
 - Only ZIP compression method `store` (0) is currently accepted. Deflate (8) is deliberately disabled to keep the archive reader small and avoid decompression-bomb exposure.
 
 ### Import validation order
 
 1. Reject an archive byte buffer or source file that is empty or exceeds the compressed-size limit. File-based import checks the source with `symlink_metadata` and does not follow a symlink.
-2. Inspect the central directory and reject unsupported ZIP features, duplicate entry names, non-ASCII or unexpected entry paths, absolute paths, backslashes, traversal components, and non-regular entries.
+2. Inspect the central directory and reject encrypted entries, duplicate entry names, non-ASCII or unexpected entry paths, absolute paths, backslashes, traversal components, and non-regular entries.
 3. Require exactly one root `manifest.json`; parse it with the version 2 validator and enforce the manifest byte limit.
 4. Require a one-to-one match between declared asset paths and archive entries. Reject missing assets, undeclared extra entries, duplicate paths, and case-folding collisions.
 5. Read each stored asset into a bounded in-memory buffer. Enforce the per-file size limit and compare the actual byte count with the central-directory size; aggregate size is also bounded by the validated manifest declarations.
@@ -129,7 +130,6 @@ The ZIP is a transport container only. It cannot contain executable content, scr
 8. Keep import offline. The `source` field is provenance metadata only and must never trigger a network request.
 
 An archive that fails any step must leave the existing sound-pack store unchanged. The importer must not execute or load code from a pack. These checks describe the current library-level codec and storage boundary. Desktop UI integration, WAV decoding/playback, and physical-device testing remain outstanding.
-
 
 ### Current library API
 
