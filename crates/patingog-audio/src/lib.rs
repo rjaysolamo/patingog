@@ -734,9 +734,11 @@ mod tests {
             black_box(&output);
         }
 
-        assert!(output
-            .iter()
-            .all(|sample| sample.is_finite() && sample.abs() <= OUTPUT_CEILING));
+        assert!(
+            output
+                .iter()
+                .all(|sample| sample.is_finite() && sample.abs() <= OUTPUT_CEILING)
+        );
 
         elapsed_ns.sort_unstable();
         let median = elapsed_ns[MEASURED_EVENTS / 2];
@@ -757,5 +759,4 @@ mod tests {
 
         Ok(())
     }
-
 }
