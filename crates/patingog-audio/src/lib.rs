@@ -39,15 +39,62 @@ struct VoiceBank {
 
 impl VoiceBank {
     fn new(profiles: &[(AudioBuffer, AudioBuffer)], active_profile: SwitchProfile) -> Self {
+        let press = profiles
+            .iter()
+            .map(|(press, _)| Arc::from(press.samples()))
+            .collect();
+        let release = profiles
+            .iter()
+            .map(|(_, release)| Arc::from(release.samples()))
+            .collect();
+        Self::from_samples(press, release, active_profile)
+    }
+
+    fn with_sample_overrides(
+        samples: &[(AudioBuffer, AudioBuffer)],
+        active_profile: SwitchProfile,
+        sample_rate: u32,
+    ) -> Result<Self> {
+        ensure!(
+            samples.len() == SwitchProfile::ALL.len(),
+            "sample overrides must provide press and release audio for every switch profile"
+        );
+        for (index, (press, release)) in samples.iter().enumerate() {
+            ensure!(
+                !press.is_empty() && !release.is_empty(),
+                "sample override for {:?} contains empty audio",
+                SwitchProfile::ALL[index]
+            );
+            ensure!(
+                press.sample_rate() == sample_rate && release.sample_rate() == sample_rate,
+                "sample override for {:?} must use the output sample rate ({sample_rate} Hz)",
+                SwitchProfile::ALL[index]
+            );
+            ensure!(
+                press.samples().iter().chain(release.samples()).all(|sample| sample.is_finite() && (-1.0..=1.0).contains(sample)),
+                "sample override for {:?} contains invalid audio values",
+                SwitchProfile::ALL[index]
+            );
+        }
+        let press = samples
+            .iter()
+            .map(|(press, _)| Arc::from(press.samples()))
+            .collect();
+        let release = samples
+            .iter()
+            .map(|(_, release)| Arc::from(release.samples()))
+            .collect();
+        Ok(Self::from_samples(press, release, active_profile))
+    }
+
+    fn from_samples(
+        press: Vec<Arc<[f32]>>,
+        release: Vec<Arc<[f32]>>,
+        active_profile: SwitchProfile,
+    ) -> Self {
         Self {
-            press: profiles
-                .iter()
-                .map(|(press, _)| Arc::from(press.samples()))
-                .collect(),
-            release: profiles
-                .iter()
-                .map(|(_, release)| Arc::from(release.samples()))
-                .collect(),
+            press,
+            release,
             active_profile: AtomicUsize::new(active_profile.index()),
             voices: std::array::from_fn(|_| Voice {
                 state: AtomicUsize::new(0),
@@ -131,6 +178,29 @@ impl AudioOutput {
         device_name: Option<&str>,
         sound_design: SoundDesign,
     ) -> Result<Self> {
+        Self::new_for_device_internal(profile, device_name, sound_design, None)
+    }
+
+    /// Opens an output device using preloaded press/release sample pairs for every profile.
+    ///
+    /// Samples must already be decoded at the device's output sample rate. This method
+    /// copies them into shared playback storage before the stream starts; no decoding,
+    /// allocation, or file access occurs in the audio callback.
+    pub fn new_for_device_with_samples(
+        profile: SwitchProfile,
+        device_name: Option<&str>,
+        sound_design: SoundDesign,
+        samples: &[(AudioBuffer, AudioBuffer)],
+    ) -> Result<Self> {
+        Self::new_for_device_internal(profile, device_name, sound_design, Some(samples))
+    }
+
+    fn new_for_device_internal(
+        profile: SwitchProfile,
+        device_name: Option<&str>,
+        sound_design: SoundDesign,
+        sample_overrides: Option<&[(AudioBuffer, AudioBuffer)]>,
+    ) -> Result<Self> {
         sound_design.validate()?;
         let host = cpal::default_host();
         let device = match device_name {
@@ -149,7 +219,10 @@ impl AudioOutput {
         let config: StreamConfig = supported.into();
         let sample_rate = config.sample_rate;
         let profiles = render_profiles(sample_rate, sound_design)?;
-        let voices = Arc::new(VoiceBank::new(&profiles, profile));
+        let voices = Arc::new(match sample_overrides {
+            Some(samples) => VoiceBank::with_sample_overrides(samples, profile, sample_rate)?,
+            None => VoiceBank::new(&profiles, profile),
+        });
         let stream_error = Arc::new(AtomicBool::new(false));
         let channels = usize::from(config.channels).max(1);
         let stream = match supported.sample_format() {
