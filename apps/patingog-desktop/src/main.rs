@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::mpsc::{self, Receiver, SyncSender};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -13,7 +13,7 @@ use dioxus::prelude::*;
 use directories::ProjectDirs;
 use katang_easing::Ease;
 use katang_style::{StyleTransition, Theme, TransitionSpec};
-use patingog_audio::{DEFAULT_VOLUME, MAX_VOLUME, output_devices};
+use patingog_audio::{DEFAULT_VOLUME, MAX_VOLUME, SoundDesignUpdates, output_devices};
 use patingog_core::{SoundDesign, SwitchProfile as AudioProfile};
 use patingog_input_manager::PlatformInput;
 use patingog_runtime::{AudioEventLoop, RuntimeCommand};
@@ -268,18 +268,21 @@ fn create_tray_menu() -> Result<TrayMenu> {
 
 fn start_runtime(
     selected: Settings,
-    mut command_sender: Signal<Option<Sender<RuntimeCommand>>>,
+    mut command_sender: Signal<Option<SyncSender<RuntimeCommand>>>,
     mut status_receiver: Signal<Option<Receiver<(String, bool)>>>,
     mut status: Signal<String>,
+    mut design_updates_signal: Signal<Option<SoundDesignUpdates>>,
 ) {
     if command_sender.read().is_some() {
         return;
     }
 
-    let (command_tx, command_rx) = mpsc::channel();
+    let (command_tx, command_rx) = mpsc::sync_channel(32);
     let (status_tx, status_rx) = mpsc::channel();
-    let _ = command_tx.send(RuntimeCommand::SetVolume(selected.volume));
-    let _ = command_tx.send(RuntimeCommand::SetMuted(selected.muted));
+    let _ = command_tx.try_send(RuntimeCommand::SetVolume(selected.volume));
+    let _ = command_tx.try_send(RuntimeCommand::SetMuted(selected.muted));
+    let design_updates = SoundDesignUpdates::new(sound_design_for(&selected, selected.profile).into());
+    design_updates_signal.set(Some(design_updates.clone()));
     command_sender.set(Some(command_tx));
     status_receiver.set(Some(status_rx));
     status.set("Starting keyboard sounds...".to_string());
@@ -300,7 +303,7 @@ fn start_runtime(
             .context("could not initialize keyboard sound playback")
             .and_then(|runtime| {
                 let _ = status_tx.send(("Keyboard sounds are active.".to_string(), true));
-                runtime.run_with_commands_and_status(command_rx, status_tx.clone())
+                runtime.run_with_commands_and_status_and_design_updates(command_rx, status_tx.clone(), design_updates.clone())
             });
             let stop_result = input.stop().context("failed to stop keyboard input");
             runtime_result?;
@@ -321,11 +324,11 @@ fn start_runtime(
 }
 
 fn stop_runtime(
-    command_sender: Signal<Option<Sender<RuntimeCommand>>>,
+    command_sender: Signal<Option<SyncSender<RuntimeCommand>>>,
     mut status: Signal<String>,
 ) {
     if let Some(sender) = command_sender.read().as_ref() {
-        let _ = sender.send(RuntimeCommand::Shutdown);
+        let _ = sender.try_send(RuntimeCommand::Shutdown);
         status.set("Stopping keyboard sounds...".to_string());
     }
 }
@@ -411,7 +414,8 @@ fn App() -> Element {
     let mut status = use_signal(|| "Keyboard sounds are stopped.".to_string());
     let mut audio_diagnostic = use_signal(|| "No audio errors reported.".to_string());
     let mut available_devices = use_signal(Vec::<String>::new);
-    let mut command_sender = use_signal(|| None::<Sender<RuntimeCommand>>);
+    let mut command_sender = use_signal(|| None::<SyncSender<RuntimeCommand>>);
+    let mut design_updates = use_signal(|| None::<SoundDesignUpdates>);
     let mut status_receiver = use_signal(|| None::<Receiver<(String, bool)>>);
     let mut is_running = use_signal(|| false);
     let mut selection_motion = use_signal(|| 1.0_f64);
@@ -622,7 +626,7 @@ fn App() -> Element {
                     }
                     div { class: "profiles",
                         if !favorites_only() || current.favorites.contains(&SwitchProfile::Linear) {
-                            SoundCard { title: "Linear", description: "Smooth and soft", selected: current.profile == SwitchProfile::Linear, favorited: current.favorites.contains(&SwitchProfile::Linear), motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::Linear, settings, command_sender, status, selection_transition, selection_motion), onfavorite: move |_| toggle_favorite(SwitchProfile::Linear, settings, status) }
+                            SoundCard { title: "Linear", description: "Smooth and soft", selected: current.profile == SwitchProfile::Linear, favorited: current.favorites.contains(&SwitchProfile::Linear), motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::Linear, settings, command_sender, status, selection_transition, selection_motion, design_updates), onfavorite: move |_| toggle_favorite(SwitchProfile::Linear, settings, status) }
                         }
                         if !favorites_only() || current.favorites.contains(&SwitchProfile::Tactile) {
                             SoundCard { title: "Brown Switch", description: "Gentle tactile bump", selected: current.profile == SwitchProfile::Tactile, favorited: current.favorites.contains(&SwitchProfile::Tactile), motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::Tactile, settings, command_sender, status, selection_transition, selection_motion), onfavorite: move |_| toggle_favorite(SwitchProfile::Tactile, settings, status) }
@@ -695,7 +699,7 @@ fn App() -> Element {
                                 let volume = value.min(MAX_VOLUME);
                                 settings.write().volume = volume;
                                 if let Some(sender) = command_sender.read().as_ref() {
-                                    let _ = sender.send(RuntimeCommand::SetVolume(volume));
+                                    let _ = sender.try_send(RuntimeCommand::SetVolume(volume));
                                 }
                             }
                         }
@@ -712,7 +716,7 @@ fn App() -> Element {
                                 let muted = event.checked();
                                 settings.write().muted = muted;
                                 if let Some(sender) = command_sender.read().as_ref() {
-                                    let _ = sender.send(RuntimeCommand::SetMuted(muted));
+                                    let _ = sender.try_send(RuntimeCommand::SetMuted(muted));
                                 }
                             },
                         }
@@ -1025,7 +1029,7 @@ fn App() -> Element {
                                 class: "control-button",
                                 onclick: move |_| {
                                     audio_diagnostic.set("Starting audio output...".to_string());
-                                    start_runtime(settings.read().clone(), command_sender, status_receiver, status);
+                                    start_runtime(settings.read().clone(), command_sender, status_receiver, status, design_updates);
                                 },
                                 "Retry session"
                             }
@@ -1042,7 +1046,7 @@ fn App() -> Element {
                             class: "control-button",
                             onclick: move |_| {
                                 if let Some(sender) = command_sender.read().as_ref() {
-                                    let _ = sender.send(RuntimeCommand::TestSound);
+                                    let _ = sender.try_send(RuntimeCommand::TestSound);
                                 }
                             },
                             "Test sound"
@@ -1059,7 +1063,7 @@ fn App() -> Element {
                             class: "control-button",
                             disabled: command_sender.read().is_some(),
                             onclick: move |_| {
-                                start_runtime(settings.read().clone(), command_sender, status_receiver, status);
+                                start_runtime(settings.read().clone(), command_sender, status_receiver, status, design_updates);
                             },
                             if command_sender.read().is_some() { "Starting..." } else { "Start keyboard sounds" }
                         }
@@ -1242,18 +1246,27 @@ fn CustomPackCard(
     }
 }
 
+fn publish_sound_design(updates: Signal<Option<SoundDesignUpdates>>, design: SoundDesign) {
+    if let Some(updates) = updates.read().as_ref() {
+        let _ = updates.update(design);
+    }
+}
+
 fn select_profile(
     profile: SwitchProfile,
     mut settings: Signal<Settings>,
-    command_sender: Signal<Option<Sender<RuntimeCommand>>>,
+    command_sender: Signal<Option<SyncSender<RuntimeCommand>>>,
     mut status: Signal<String>,
+    design_updates: Signal<Option<SoundDesignUpdates>>,
     mut selection_transition: Signal<Option<(StyleTransition<f64>, Instant)>>,
     mut selection_motion: Signal<f64>,
 ) {
     settings.write().profile = profile;
     if let Some(sender) = command_sender.read().as_ref() {
-        let _ = sender.send(RuntimeCommand::SetProfile(profile.audio_profile()));
+        let _ = sender.try_send(RuntimeCommand::SetProfile(profile.audio_profile()));
     }
+    let selected_design = sound_design_for(&settings.read(), profile);
+    publish_sound_design(design_updates, selected_design.into());
     let mut transition =
         StyleTransition::new(0.0_f64, 1.0, TransitionSpec::new(520.0, Ease::InOutCubic));
     transition.play(0.0);
