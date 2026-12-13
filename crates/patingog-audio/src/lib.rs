@@ -179,13 +179,14 @@ impl AudioOutput {
         let supported = device
             .default_output_config()
             .context("cannot read audio device configuration")?;
+        let sample_format = supported.sample_format();
         let config: StreamConfig = supported.into();
         let sample_rate = config.sample_rate;
         let profiles = render_profiles(sample_rate, sound_design)?;
         let voices = Arc::new(VoiceBank::new(&profiles, profile));
         let stream_error = Arc::new(AtomicBool::new(false));
         let channels = usize::from(config.channels).max(1);
-        let stream = match supported.sample_format() {
+        let stream = match sample_format {
             SampleFormat::F32 => build_stream::<f32>(
                 &device,
                 &config,
