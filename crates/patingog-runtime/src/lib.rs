@@ -89,7 +89,10 @@ impl AudioEventLoop {
     ) -> Result<Self> {
         let output = AudioOutput::new_for_device_with_design(profile, device_name, sound_design)
             .context("failed to initialize PATINGOG audio")?;
-        Ok(Self { receiver: Some(receiver), output })
+        Ok(Self {
+            receiver: Some(receiver),
+            output,
+        })
     }
 
     /// Initializes an audio engine that accepts actions through runtime commands only.
@@ -103,7 +106,10 @@ impl AudioEventLoop {
     ) -> Result<Self> {
         let output = AudioOutput::new_for_device_with_design(profile, device_name, sound_design)
             .context("failed to initialize PATINGOG audio")?;
-        Ok(Self { receiver: None, output })
+        Ok(Self {
+            receiver: None,
+            output,
+        })
     }
 
     /// Plays input actions until the input channel is disconnected.
@@ -135,7 +141,10 @@ impl AudioEventLoop {
     /// Keeping this loop on the thread that creates the audio stream is
     /// required by CoreAudio, whose CPAL stream is not Send on macOS.
     pub fn run_until_shutdown(self, shutdown: Receiver<()>) -> Result<()> {
-        consume_events_until_with_recovery(self.receiver, shutdown, self.output)
+        let receiver = self
+            .receiver
+            .context("keyboard input receiver is unavailable for this runtime")?;
+        consume_events_until_with_recovery(receiver, shutdown, self.output)
     }
 }
 
