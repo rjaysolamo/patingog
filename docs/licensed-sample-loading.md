@@ -15,7 +15,6 @@ This loader does not bundle recordings, assert their provenance, or replace synt
 
 `AudioOutput::new_for_device_with_samples` accepts one press/release `AudioBuffer` pair for every `SwitchProfile::ALL` entry. Buffers must be non-empty, finite, normalized to [-1.0, 1.0], and already match the selected device's output sample rate. Validation and shared-buffer preparation happen before CPAL starts. The existing synthesized constructor remains unchanged and is still the default. The sample API currently replaces all profiles as a set; per-profile fallback and asset provenance remain future work.
 
-
 ## Desktop sample library
 
 The desktop app looks for an optional `samples/` directory in the PATINGOG application configuration directory. It expects a complete press/release pair for every built-in profile, using the stable profile names from `SwitchProfile::as_str()`:
