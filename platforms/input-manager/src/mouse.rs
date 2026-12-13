@@ -4,7 +4,7 @@
 //! The application must call `start` only after a separate user opt-in.
 
 use anyhow::{Context, Result, ensure};
-use patingog_input::{MouseInputBackend, MouseInputEventReceiver, mouse_event_channel};
+use patingog_input::mouse::{MouseInputBackend, MouseInputEventReceiver, mouse_event_channel};
 
 /// Owns one mouse backend without affecting keyboard input.
 pub struct PlatformMouseInput {
