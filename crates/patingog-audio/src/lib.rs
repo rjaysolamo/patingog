@@ -108,11 +108,8 @@ fn render_profiles(
     Ok(profiles)
 }
 
-/// Persistent system audio output with a small lock-free sound voice pool.
-///
-/// Construct this once and call trigger for key press/release events. The audio
-/// callback performs no allocation, locking, file I/O, or blocking.
 /// Latest requested sound design shared safely with the audio runtime.
+///
 /// Updates are lock-free for readers and are rendered outside the audio callback.
 #[derive(Clone)]
 pub struct SoundDesignUpdates(Arc<ArcSwap<SoundDesign>>);
@@ -135,6 +132,10 @@ impl SoundDesignUpdates {
     }
 }
 
+/// Persistent system audio output with a small lock-free sound voice pool.
+///
+/// Construct this once and call trigger for key press/release events. The audio
+/// callback performs no allocation, locking, file I/O, or blocking.
 pub struct AudioOutput {
     _stream: Stream,
     voices: Arc<VoiceBank>,
