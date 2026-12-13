@@ -2,7 +2,7 @@
 
 #[cfg(test)]
 use std::sync::mpsc::RecvError;
-use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, SyncSender, TryRecvError, sync_channel};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender, SyncSender, TryRecvError};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -31,7 +31,7 @@ pub const RUNTIME_COMMAND_CAPACITY: usize = 256;
 
 /// Creates the bounded command queue shared by independent input workers.
 pub fn runtime_command_channel() -> (SyncSender<RuntimeCommand>, Receiver<RuntimeCommand>) {
-    sync_channel(RUNTIME_COMMAND_CAPACITY)
+    mpsc::sync_channel(RUNTIME_COMMAND_CAPACITY)
 }
 
 /// Plays a short sound preview without starting keyboard monitoring.
