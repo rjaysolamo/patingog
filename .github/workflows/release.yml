@@ -155,6 +155,12 @@ jobs:
           checksum_entries="$(wc -l < SHA256SUMS)"
           test "$actual_files" -eq "$expected_files"
           test "$checksum_entries" -eq "$expected_files"
+          test -f patingog-cli-linux
+          test -f patingog-cli-macos
+          test -f patingog-cli-windows.exe
+          test "$(find . -maxdepth 1 -type f -name '*.deb' | wc -l)" -eq 1
+          test "$(find . -maxdepth 1 -type f -name '*.msi' | wc -l)" -eq 1
+          test "$(find . -maxdepth 1 -type f -name '*.dmg' | wc -l)" -eq 1
           sha256sum --check SHA256SUMS
       - name: Generate signed artifact provenance
         uses: actions/attest@v4
