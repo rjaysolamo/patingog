@@ -144,7 +144,12 @@ fn import_sound_design_preset(path: &Path) -> Result<SoundDesignPreset> {
     ensure!(metadata.len() <= MAX_SOUND_DESIGN_PRESET_BYTES, "sound design preset is too large");
     let content = fs::read(path).with_context(|| format!("could not read {}", path.display()))?;
     ensure!(content.len() as u64 <= MAX_SOUND_DESIGN_PRESET_BYTES, "sound design preset is too large");
-    let preset: SoundDesignPreset = serde_json::from_slice(&content).context("invalid sound design preset JSON")?;
+    parse_sound_design_preset(&content)
+}
+
+fn parse_sound_design_preset(content: &[u8]) -> Result<SoundDesignPreset> {
+    ensure!(content.len() as u64 <= MAX_SOUND_DESIGN_PRESET_BYTES, "sound design preset is too large");
+    let preset: SoundDesignPreset = serde_json::from_slice(content).context("invalid sound design preset JSON")?;
     ensure!(preset.version == 1, "unsupported sound design preset version");
     validate_sound_design(preset.design)?;
     Ok(preset)
@@ -1607,6 +1612,19 @@ mod tests {
             ..super::SoundDesignSettings::default()
         };
         assert!(super::validate_sound_design(invalid).is_err());
+    }
+
+    #[test]
+    fn sound_design_preset_rejects_unknown_versions() -> anyhow::Result<()> {
+        let content = br#"{"version":2,"profile":"Thock","design":{"pitch_percent":100,"attack_ms":0,"decay_ms":0,"sustain_percent":100,"release_ms":0}}"#;
+        assert!(super::parse_sound_design_preset(content).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn sound_design_preset_rejects_oversized_documents() {
+        let content = vec![b' '; super::MAX_SOUND_DESIGN_PRESET_BYTES as usize + 1];
+        assert!(super::parse_sound_design_preset(&content).is_err());
     }
 
     #[test]
