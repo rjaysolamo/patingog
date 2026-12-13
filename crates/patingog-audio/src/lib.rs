@@ -172,10 +172,15 @@ fn render_profiles(
 /// counts voice-pool overwrites, not operating-system or input-queue drops.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct AudioDiagnostics {
+    /// Number of accepted calls to the audio trigger method.
     pub trigger_count: usize,
+    /// Number of triggers that replaced a voice which was still active.
     pub dropped_triggers: usize,
+    /// Number of audio callback invocations observed by the stream.
     pub callback_count: usize,
+    /// Total output frames rendered by the callback.
     pub rendered_frames: usize,
+    /// Whether CPAL has reported a stream error.
     pub stream_error: bool,
 }
 
@@ -451,6 +456,7 @@ mod tests {
     use super::{
         DEFAULT_VOLUME, MAX_VOLUME, OUTPUT_CEILING, VOICE_COUNT, VoiceBank, render_profiles,
     };
+    use anyhow::Result;
     use patingog_core::{AudioBuffer, KeyAction, SoundDesign, SwitchProfile, render_key_sound};
     use std::sync::atomic::Ordering;
 
@@ -467,9 +473,8 @@ mod tests {
     }
 
     #[test]
-    fn diagnostics_count_triggered_actions_and_voice_pool_overwrites() {
-        let profiles = render_profiles(44_100, SoundDesign::default())
-            .expect("built-in profiles should render for a diagnostics test");
+    fn diagnostics_count_triggered_actions_and_voice_pool_overwrites() -> Result<()> {
+        let profiles = render_profiles(44_100, SoundDesign::default())?;
         let bank = VoiceBank::new(&profiles, SwitchProfile::Clicky);
 
         for index in 0..(VOICE_COUNT + 2) {
@@ -481,16 +486,13 @@ mod tests {
         }
 
         assert_eq!(bank.trigger_count.load(Ordering::Relaxed), VOICE_COUNT + 2);
-        assert_eq!(
-            bank.dropped_trigger_count.load(Ordering::Relaxed),
-            2
-        );
+        assert_eq!(bank.dropped_trigger_count.load(Ordering::Relaxed), 2);
+        Ok(())
     }
 
     #[test]
-    fn diagnostics_count_rendered_callbacks_and_frames() {
-        let profiles = render_profiles(44_100, SoundDesign::default())
-            .expect("built-in profiles should render for a diagnostics test");
+    fn diagnostics_count_rendered_callbacks_and_frames() -> Result<()> {
+        let profiles = render_profiles(44_100, SoundDesign::default())?;
         let bank = VoiceBank::new(&profiles, SwitchProfile::Clicky);
         let mut output = [0.0_f32; 16];
         let mut gain = 0.0_f32;
@@ -500,6 +502,7 @@ mod tests {
 
         assert_eq!(bank.callback_count.load(Ordering::Relaxed), 2);
         assert_eq!(bank.rendered_frames.load(Ordering::Relaxed), 16);
+        Ok(())
     }
 
     #[test]
