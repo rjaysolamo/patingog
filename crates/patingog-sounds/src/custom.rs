@@ -852,6 +852,10 @@ mod tests {
                 &format!("\"size_bytes\": {}", wav.len()),
             )
             .replace("\"sample_rate_hz\": 48000", "\"sample_rate_hz\": 8000")
+            .replace(
+                "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                &sha256_hex(&wav),
+            )
             .replace("\"duration_ms\": 120", "\"duration_ms\": 118");
         let wrong_duration_manifest = super::SoundPackArchiveManifest::parse(&wrong_duration)?;
         assert!(
