@@ -155,6 +155,7 @@ mod tests {
 
         sender.try_send(first)?;
         assert!(sender.try_send(second).is_err());
+        assert_eq!(receiver.dropped_count(), 1);
         assert_eq!(receiver.try_recv()?, first);
         Ok(())
     }
