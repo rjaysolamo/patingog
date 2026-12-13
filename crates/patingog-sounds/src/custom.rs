@@ -592,10 +592,19 @@ mod tests {
         assert_eq!(manifest.description(), "A pack with one licensed sample");
         assert_eq!(manifest.audio_profile()?.as_str(), "thock");
         assert_eq!(manifest.assets()[0].license(), "CC-BY-4.0");
-        assert_eq!(manifest.assets()[0].attribution(), "Recorded by Example Contributor");
-        assert_eq!(manifest.assets()[0].source(), "https://example.invalid/recording");
+        assert_eq!(
+            manifest.assets()[0].attribution(),
+            "Recorded by Example Contributor"
+        );
+        assert_eq!(
+            manifest.assets()[0].source(),
+            "https://example.invalid/recording"
+        );
         assert_eq!(manifest.assets()[0].path(), "assets/thock-press.wav");
-        assert_eq!(manifest.assets()[0].format(), super::SoundPackAssetFormat::WavPcm16Mono);
+        assert_eq!(
+            manifest.assets()[0].format(),
+            super::SoundPackAssetFormat::WavPcm16Mono
+        );
         assert_eq!(manifest.assets()[0].size_bytes(), 12_000);
         assert_eq!(manifest.assets()[0].duration_ms(), 120);
         assert_eq!(manifest.assets()[0].sample_rate_hz(), 48_000);
