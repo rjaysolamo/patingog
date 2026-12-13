@@ -2,7 +2,9 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, SyncSender};
+use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -272,6 +274,7 @@ fn start_runtime(
     mut status_receiver: Signal<Option<Receiver<(String, bool)>>>,
     mut status: Signal<String>,
     mut design_updates_signal: Signal<Option<SoundDesignUpdates>>,
+    mut shutdown_signal: Signal<Option<Arc<AtomicBool>>>,
 ) {
     if command_sender.read().is_some() {
         return;
@@ -283,6 +286,8 @@ fn start_runtime(
     let _ = command_tx.try_send(RuntimeCommand::SetMuted(selected.muted));
     let design_updates = SoundDesignUpdates::new(sound_design_for(&selected, selected.profile).into());
     design_updates_signal.set(Some(design_updates.clone()));
+    let shutdown = Arc::new(AtomicBool::new(false));
+    shutdown_signal.set(Some(Arc::clone(&shutdown)));
     command_sender.set(Some(command_tx));
     status_receiver.set(Some(status_rx));
     status.set("Starting keyboard sounds...".to_string());
@@ -303,7 +308,7 @@ fn start_runtime(
             .context("could not initialize keyboard sound playback")
             .and_then(|runtime| {
                 let _ = status_tx.send(("Keyboard sounds are active.".to_string(), true));
-                runtime.run_with_commands_and_status_and_design_updates(command_rx, status_tx.clone(), design_updates.clone())
+                runtime.run_with_commands_and_status_and_design_updates(command_rx, status_tx.clone(), design_updates.clone(), shutdown)
             });
             let stop_result = input.stop().context("failed to stop keyboard input");
             runtime_result?;
@@ -325,10 +330,13 @@ fn start_runtime(
 
 fn stop_runtime(
     command_sender: Signal<Option<SyncSender<RuntimeCommand>>>,
+    shutdown_signal: Signal<Option<Arc<AtomicBool>>>,
     mut status: Signal<String>,
 ) {
-    if let Some(sender) = command_sender.read().as_ref() {
-        let _ = sender.try_send(RuntimeCommand::Shutdown);
+    if command_sender.read().is_some() {
+        if let Some(shutdown) = shutdown_signal.read().as_ref() {
+            shutdown.store(true, Ordering::Release);
+        }
         status.set("Stopping keyboard sounds...".to_string());
     }
 }
@@ -416,6 +424,7 @@ fn App() -> Element {
     let mut available_devices = use_signal(Vec::<String>::new);
     let mut command_sender = use_signal(|| None::<SyncSender<RuntimeCommand>>);
     let mut design_updates = use_signal(|| None::<SoundDesignUpdates>);
+    let mut shutdown_signal = use_signal(|| None::<Arc<AtomicBool>>);
     let mut status_receiver = use_signal(|| None::<Receiver<(String, bool)>>);
     let mut is_running = use_signal(|| false);
     let mut selection_motion = use_signal(|| 1.0_f64);
@@ -460,9 +469,10 @@ fn App() -> Element {
                 status_receiver,
                 status,
                 design_updates,
+                shutdown_signal,
             );
         } else if stop_id.as_ref().is_some_and(|id| event.id == *id) {
-            stop_runtime(command_sender, status);
+            stop_runtime(command_sender, shutdown_signal, status);
         }
     });
 
@@ -520,6 +530,7 @@ fn App() -> Element {
                 if !running {
                     command_sender.set(None);
                     design_updates.set(None);
+                    shutdown_signal.set(None);
                     status_receiver.set(None);
                 }
             }
@@ -1036,7 +1047,7 @@ fn App() -> Element {
                                 class: "control-button",
                                 onclick: move |_| {
                                     audio_diagnostic.set("Starting audio output...".to_string());
-                                    start_runtime(settings.read().clone(), command_sender, status_receiver, status, design_updates);
+                                    start_runtime(settings.read().clone(), command_sender, status_receiver, status, design_updates, shutdown_signal);
                                 },
                                 "Retry session"
                             }
