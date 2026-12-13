@@ -55,30 +55,6 @@ mod platform {
         }
     }
 
-    impl LinuxMouseInputBackend {
-        /// Creates a stopped backend.
-        #[must_use]
-        pub const fn new() -> Self {
-            Self
-        }
-    }
-
-    impl Default for LinuxMouseInputBackend {
-        fn default() -> Self {
-            Self::new()
-        }
-    }
-
-    impl MouseInputBackend for LinuxMouseInputBackend {
-        fn start(&mut self, _events: MouseInputEventSender) -> Result<()> {
-            bail!("the PATINGOG Linux mouse input adapter can run only on Linux")
-        }
-
-        fn stop(&mut self) -> Result<()> {
-            Ok(())
-        }
-    }
-
     impl Default for LinuxInputBackend {
         fn default() -> Self {
             Self::new()
@@ -372,9 +348,8 @@ mod platform {
     #[cfg(test)]
     mod tests {
         use super::{action_for_value, is_keyboard_device, mouse_action_for_event};
-        use evdev::{AttributeSet, KeyCode};
+        use evdev::{AttributeSet, EventType, KeyCode};
         use patingog_core::KeyAction;
-        use evdev::{EventType, KeyCode};
         use patingog_input::mouse::{MouseAction, MouseButton};
 
         #[test]
@@ -471,12 +446,37 @@ mod platform {
 mod platform {
     use anyhow::{Result, bail};
     use patingog_input::{InputBackend, InputEventSender};
+    use patingog_input::mouse::{MouseInputBackend, MouseInputEventSender};
 
     /// Linux-only keyboard input adapter.
     pub struct LinuxInputBackend;
 
     /// Linux-only mouse input adapter.
     pub struct LinuxMouseInputBackend;
+
+    impl LinuxMouseInputBackend {
+        /// Creates a stopped backend.
+        #[must_use]
+        pub const fn new() -> Self {
+            Self
+        }
+    }
+
+    impl Default for LinuxMouseInputBackend {
+        fn default() -> Self {
+            Self::new()
+        }
+    }
+
+    impl MouseInputBackend for LinuxMouseInputBackend {
+        fn start(&mut self, _events: MouseInputEventSender) -> Result<()> {
+            bail!("the PATINGOG Linux mouse input adapter can run only on Linux")
+        }
+
+        fn stop(&mut self) -> Result<()> {
+            Ok(())
+        }
+    }
 
     impl LinuxInputBackend {
         /// Creates a stopped backend.
