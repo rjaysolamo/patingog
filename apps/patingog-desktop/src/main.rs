@@ -528,7 +528,7 @@ fn App() -> Element {
                             p { "A privacy-safe overview of your keyboard and sound setup." }
                         }
                         span { class: if is_running() { "visualizer-status live" } else { "visualizer-status" },
-                            "{visualizer_status(is_running(), engine_state == \"Starting\")}"
+                            "{visualizer_status(is_running(), command_sender.read().is_some() && !is_running())}"
                         }
                     }
                     div {
@@ -556,8 +556,8 @@ fn App() -> Element {
                             }
                         }
                         div { class: "keyboard-row offset-four",
-                            for key in ["Ctrl", "Fn", "Alt", " ", "Alt", "Menu", "Ctrl"] {
-                                span { class: if key == " " { "keycap spacebar" } else { "keycap" }, if key == " " { "SPACE" } else { "{key}" } }
+                            for key in ["Ctrl", "Fn", "Alt", "Space", "Alt", "Menu", "Ctrl"] {
+                                span { class: if key == "Space" { "keycap spacebar" } else { "keycap" }, if key == "Space" { "SPACE" } else { "{key}" } }
                             }
                         }
                     }
