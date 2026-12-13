@@ -532,9 +532,11 @@ mod tests {
             black_box(&output);
         }
 
-        assert!(output.iter().all(|sample| {
-            sample.is_finite() && sample.abs() <= OUTPUT_CEILING
-        }));
+        assert!(
+            output
+                .iter()
+                .all(|sample| { sample.is_finite() && sample.abs() <= OUTPUT_CEILING })
+        );
 
         elapsed_ns.sort_unstable();
         let median = elapsed_ns[MEASURED_EVENTS / 2];
@@ -545,7 +547,11 @@ mod tests {
             "offline event-to-buffer benchmark: os={} arch={} profile={} sample_rate_hz=44100 channels={} frames={} events={} median_ns={} p95_ns={} max_ns={}",
             std::env::consts::OS,
             std::env::consts::ARCH,
-            if cfg!(debug_assertions) { "debug" } else { "release" },
+            if cfg!(debug_assertions) {
+                "debug"
+            } else {
+                "release"
+            },
             CHANNELS,
             FRAMES_PER_BUFFER,
             MEASURED_EVENTS,
@@ -555,5 +561,4 @@ mod tests {
         );
         Ok(())
     }
-
 }
