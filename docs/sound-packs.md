@@ -57,6 +57,8 @@ Custom packs never define per-key mappings. They apply only to PATINGOG's generi
 
 The crate also exposes `SoundPackArchiveManifest` for validating the metadata of a future asset-bearing version 2 pack. Version 2 is deliberately separate from the existing version 1 named-preset manifest, so existing local packs remain compatible.
 
+The validated manifest exposes read-only accessors for its pack ID, name, description, resolved built-in profile, and asset list. Each asset exposes its archive-relative path, encoding, declared byte length, duration, sample rate, digest, license, attribution, and provenance reference. These accessors let a future archive reader compare untrusted ZIP entries with validated metadata without making manifest fields mutable. The provenance reference is data only and is never fetched.
+
 A version 2 manifest declares each audio file and its provenance:
 
 ```json
