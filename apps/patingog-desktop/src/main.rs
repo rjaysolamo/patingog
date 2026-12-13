@@ -758,7 +758,8 @@ fn App() -> Element {
                             onclick: move |_| {
                                 let updated = {
                                     let mut current = settings.write();
-                                    reset_sound_design(&mut current, current.profile);
+                                    let profile = current.profile;
+                                    reset_sound_design(&mut current, profile);
                                     current.clone()
                                 };
                                 match save_settings(updated) {
