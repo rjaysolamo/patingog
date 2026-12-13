@@ -28,6 +28,8 @@ pub enum RuntimeCommand {
 /// capacity, but native input callbacks only write to their separate bounded,
 /// non-blocking event channels.
 pub const RUNTIME_COMMAND_CAPACITY: usize = 256;
+/// Maximum commands processed before the runtime checks recovery and input state.
+pub const RUNTIME_COMMAND_BATCH_LIMIT: usize = 64;
 
 /// Creates the bounded command queue shared by independent input workers.
 pub fn runtime_command_channel() -> (SyncSender<RuntimeCommand>, Receiver<RuntimeCommand>) {
@@ -297,7 +299,7 @@ fn consume_audio_events_with_commands(
     let mut attempts = 0;
     let mut retry_at = None;
     loop {
-        loop {
+        for _ in 0..RUNTIME_COMMAND_BATCH_LIMIT {
             let command = match commands.try_recv() {
                 Ok(command) => command,
                 Err(TryRecvError::Empty) => break,
