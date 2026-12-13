@@ -95,6 +95,7 @@ PATINGOG must never capture or reconstruct typed text. Input adapters emit only 
 
 ## Documentation
 
+- [Open-source licensing and distribution policy](docs/open-source-distribution-policy.md) (proposed; maintainer approval pending)
 - [Architecture](docs/architecture.md)
 - [Custom sound-pack manifests](docs/sound-packs.md)
 - [Sound designer](docs/sound-designer.md)
