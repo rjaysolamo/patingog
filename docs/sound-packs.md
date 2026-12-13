@@ -53,7 +53,6 @@ Open the desktop app and use **Custom sound packs** to import, list, preview/sel
 
 Custom packs never define per-key mappings. They apply only to PATINGOG's generic press/release actions. The manifest format cannot carry typed text, key identities, scan codes, scripts, remote URLs, or filesystem asset paths. No pack data is transmitted over the network.
 
-
 ## Asset-bearing manifest version 2 (validation groundwork)
 
 The crate also exposes `SoundPackArchiveManifest` for validating the metadata of a future asset-bearing version 2 pack. Version 2 is deliberately separate from the existing version 1 named-preset manifest, so existing local packs remain compatible.
