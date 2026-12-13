@@ -193,6 +193,20 @@ pub enum SoundPackAssetFormat {
     WavPcm16Mono,
 }
 
+/// Caller-supplied metadata used to construct one validated audio asset.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct SoundPackAssetDescriptor {
+    pub path: String,
+    pub format: SoundPackAssetFormat,
+    pub size_bytes: u32,
+    pub duration_ms: u16,
+    pub sample_rate_hz: u32,
+    pub sha256: String,
+    pub license: String,
+    pub attribution: String,
+    pub source: String,
+}
+
 /// Validated metadata for one audio asset in an asset-bearing pack.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
