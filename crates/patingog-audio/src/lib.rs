@@ -628,4 +628,62 @@ mod tests {
 
         Ok(())
     }
+
+    #[test]
+    fn duplicates_mono_audio_across_every_output_channel() -> anyhow::Result<()> {
+        let profiles = SwitchProfile::ALL
+            .into_iter()
+            .map(|profile| {
+                Ok((
+                    render_key_sound(profile, KeyAction::Press, 44_100)?,
+                    render_key_sound(profile, KeyAction::Release, 44_100)?,
+                ))
+            })
+            .collect::<anyhow::Result<Vec<_>>>()?;
+        let bank = VoiceBank::new(&profiles, SwitchProfile::Clicky);
+        bank.trigger(KeyAction::Press);
+
+        let mut output = [0.0_f32; 8];
+        let mut gain = 0.0_f32;
+        super::write_output(&mut output, 2, &bank, &mut gain);
+
+        for frame in output.chunks_exact(2) {
+            assert_eq!(frame[0], frame[1]);
+            assert!(frame[0].is_finite());
+            assert!(frame[0].abs() <= OUTPUT_CEILING);
+        }
+        assert!(output.iter().any(|sample| *sample != 0.0));
+        Ok(())
+    }
+
+    #[test]
+    fn rapid_triggers_keep_rendered_samples_finite_and_bounded() -> anyhow::Result<()> {
+        let profiles = SwitchProfile::ALL
+            .into_iter()
+            .map(|profile| {
+                Ok((
+                    render_key_sound(profile, KeyAction::Press, 44_100)?,
+                    render_key_sound(profile, KeyAction::Release, 44_100)?,
+                ))
+            })
+            .collect::<anyhow::Result<Vec<_>>>()?;
+        let bank = VoiceBank::new(&profiles, SwitchProfile::TakTaTak);
+        let mut output = [0.0_f32; 512];
+        let mut gain = 0.0_f32;
+
+        for index in 0..10_000 {
+            bank.trigger(if index % 2 == 0 {
+                KeyAction::Press
+            } else {
+                KeyAction::Release
+            });
+            super::write_output(&mut output, 2, &bank, &mut gain);
+            assert!(
+                output
+                    .iter()
+                    .all(|sample| { sample.is_finite() && sample.abs() <= OUTPUT_CEILING })
+            );
+        }
+        Ok(())
+    }
 }
