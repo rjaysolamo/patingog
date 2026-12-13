@@ -272,8 +272,12 @@ fn write_new_atomic(destination: &Path, bytes: &[u8], id: &str) -> Result<()> {
         return Err(error);
     }
 
-    fs::remove_file(&temporary)
-        .with_context(|| format!("could not remove temporary file {}", temporary.display()))?;
+    if let Err(error) = fs::remove_file(&temporary)
+        .with_context(|| format!("could not remove temporary file {}", temporary.display()))
+    {
+        let _ = fs::remove_file(destination);
+        return Err(error);
+    }
     Ok(())
 }
 
