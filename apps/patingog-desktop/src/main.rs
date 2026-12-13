@@ -1814,6 +1814,8 @@ input[type=range] { width: 100%; margin-top: 28px; accent-color: var(--theme-acc
 .pack-import-row, .pack-export-row { display: flex; gap: 10px; margin-top: 18px; }
 .pack-path-input { flex: 1; min-width: 0; padding: 11px 13px; color: #edf0f5; background: #1d2430; border: 1px solid #303a49; border-radius: 8px; font: inherit; font-size: 11px; }
 .pack-help { margin: 10px 0 0; color: #929cab; font-size: 10px; line-height: 1.5; }
+.pack-archive-section { margin-top: 24px; padding-top: 20px; border-top: 1px solid #303a49; }
+.pack-archive-section h3 { margin: 0; color: #edf0f5; font-size: 13px; }
 .custom-pack-list { display: grid; gap: 10px; margin-top: 18px; }
 .custom-pack-item { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 15px; background: #1a212c; border: 1px solid #303a49; border-radius: 10px; }
 .custom-pack-copy { display: flex; min-width: 0; flex-direction: column; gap: 5px; }
