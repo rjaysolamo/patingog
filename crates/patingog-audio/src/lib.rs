@@ -35,8 +35,14 @@ struct ProfileSamples {
 impl ProfileSamples {
     fn new(profiles: &[(AudioBuffer, AudioBuffer)]) -> Self {
         Self {
-            press: profiles.iter().map(|(press, _)| Arc::from(press.samples())).collect(),
-            release: profiles.iter().map(|(_, release)| Arc::from(release.samples())).collect(),
+            press: profiles
+                .iter()
+                .map(|(press, _)| Arc::from(press.samples()))
+                .collect(),
+            release: profiles
+                .iter()
+                .map(|(_, release)| Arc::from(release.samples()))
+                .collect(),
         }
     }
 }
@@ -240,9 +246,13 @@ impl AudioOutput {
     pub fn set_sound_design(&mut self, sound_design: SoundDesign) -> Result<()> {
         sound_design.validate()?;
         let profiles = render_profiles(self.sample_rate, sound_design)?;
-        let previous = self.voices.profiles.swap(Arc::new(ProfileSamples::new(&profiles)));
+        let previous = self
+            .voices
+            .profiles
+            .swap(Arc::new(ProfileSamples::new(&profiles)));
         self.retired_profiles.push(previous);
-        self.retired_profiles.retain(|snapshot| Arc::strong_count(snapshot) > 1);
+        self.retired_profiles
+            .retain(|snapshot| Arc::strong_count(snapshot) > 1);
         self.sound_design = sound_design;
         Ok(())
     }
@@ -466,10 +476,18 @@ mod tests {
                 ..SoundDesign::default()
             },
         )?;
-        let retired = bank.profiles.swap(Arc::new(super::ProfileSamples::new(&changed)));
+        let retired = bank
+            .profiles
+            .swap(Arc::new(super::ProfileSamples::new(&changed)));
         let current = bank.profiles.load_full();
-        assert_eq!(retired.press[SwitchProfile::Clicky.index()].len(), previous.press[SwitchProfile::Clicky.index()].len());
-        assert_ne!(current.press[SwitchProfile::Clicky.index()].len(), previous.press[SwitchProfile::Clicky.index()].len());
+        assert_eq!(
+            retired.press[SwitchProfile::Clicky.index()].len(),
+            previous.press[SwitchProfile::Clicky.index()].len()
+        );
+        assert_ne!(
+            current.press[SwitchProfile::Clicky.index()].len(),
+            previous.press[SwitchProfile::Clicky.index()].len()
+        );
         Ok(())
     }
 
