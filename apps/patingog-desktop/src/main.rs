@@ -613,6 +613,7 @@ fn App() -> Element {
     let current = settings.read().clone();
     let current_design = sound_design_for(&current, current.profile);
     let packs = custom_packs.read().clone();
+    let archives = archive_packs.read().clone();
     let devices = available_devices.read().clone();
     let selected_device_missing = current
         .output_device
@@ -1089,7 +1090,7 @@ fn App() -> Element {
                                 h3 { "Licensed audio archives" }
                                 p { "Import and manage validated version 2 ZIP packs." }
                             }
-                            span { class: "diagnostic-state", "{archive_packs.len()} ARCHIVES" }
+                            span { class: "diagnostic-state", "{archives.len()} ARCHIVES" }
                         }
                         div { class: "pack-import-row",
                             input {
@@ -1111,7 +1112,7 @@ fn App() -> Element {
                             div { class: "empty-favorites", "No licensed audio archives installed." }
                         } else {
                             div { class: "custom-pack-list",
-                                for archive in archive_packs {
+                                for archive in archives {
                                     SoundPackArchiveCard {
                                         archive: archive,
                                         onexport: move |id| {
