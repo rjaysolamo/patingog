@@ -1,5 +1,7 @@
 //! Low-latency audio output for PATINGOG.
 
+pub mod sample;
+
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
