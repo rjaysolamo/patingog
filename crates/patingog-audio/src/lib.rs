@@ -127,6 +127,7 @@ impl SoundDesignUpdates {
         Ok(())
     }
 
+    /// Reads the latest requested design snapshot.
     pub fn current(&self) -> SoundDesign {
         **self.0.load()
     }
