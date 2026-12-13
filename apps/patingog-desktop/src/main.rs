@@ -106,6 +106,51 @@ fn reset_sound_design(settings: &mut Settings, profile: SwitchProfile) {
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
+struct SoundDesignPreset {
+    version: u8,
+    profile: SwitchProfile,
+    design: SoundDesignSettings,
+}
+
+const MAX_SOUND_DESIGN_PRESET_BYTES: u64 = 4 * 1024;
+
+fn validate_sound_design(design: SoundDesignSettings) -> Result<()> {
+    ensure!((50..=200).contains(&design.pitch_percent), "pitch must be between 50 and 200 percent");
+    ensure!(design.attack_ms <= 100, "attack must be at most 100 ms");
+    ensure!(design.decay_ms <= 100, "decay must be at most 100 ms");
+    ensure!(design.sustain_percent <= 100, "sustain must be at most 100 percent");
+    ensure!(design.release_ms <= 100, "release must be at most 100 ms");
+    Ok(())
+}
+
+fn export_sound_design_preset(path: &Path, profile: SwitchProfile, design: SoundDesignSettings) -> Result<()> {
+    ensure!(path.is_absolute(), "preset export path must be absolute");
+    validate_sound_design(design)?;
+    let parent = path.parent().context("preset path has no parent directory")?;
+    fs::create_dir_all(parent).with_context(|| format!("could not create {}", parent.display()))?;
+    let preset = SoundDesignPreset { version: 1, profile, design };
+    let content = serde_json::to_vec_pretty(&preset).context("could not serialize sound design preset")?;
+    ensure!(content.len() as u64 <= MAX_SOUND_DESIGN_PRESET_BYTES, "sound design preset is too large");
+    let mut file = fs::OpenOptions::new().write(true).create_new(true).open(path)
+        .with_context(|| format!("could not create {} (existing files are not overwritten)", path.display()))?;
+    use std::io::Write;
+    file.write_all(&content).with_context(|| format!("could not write {}", path.display()))
+}
+
+fn import_sound_design_preset(path: &Path) -> Result<SoundDesignPreset> {
+    ensure!(path.is_absolute(), "preset import path must be absolute");
+    let metadata = fs::symlink_metadata(path).with_context(|| format!("could not inspect {}", path.display()))?;
+    ensure!(metadata.file_type().is_file(), "preset source must be a regular, non-symlink file");
+    ensure!(metadata.len() <= MAX_SOUND_DESIGN_PRESET_BYTES, "sound design preset is too large");
+    let content = fs::read(path).with_context(|| format!("could not read {}", path.display()))?;
+    ensure!(content.len() as u64 <= MAX_SOUND_DESIGN_PRESET_BYTES, "sound design preset is too large");
+    let preset: SoundDesignPreset = serde_json::from_slice(&content).context("invalid sound design preset JSON")?;
+    ensure!(preset.version == 1, "unsupported sound design preset version");
+    validate_sound_design(preset.design)?;
+    Ok(preset)
+}
+
 struct Settings {
     profile: SwitchProfile,
     volume: u8,
@@ -369,6 +414,8 @@ fn App() -> Element {
     let mut custom_packs = use_signal(Vec::<CustomSoundPack>::new);
     let mut import_manifest_path = use_signal(String::new);
     let mut export_manifest_path = use_signal(String::new);
+    let mut import_design_path = use_signal(String::new);
+    let mut export_design_path = use_signal(String::new);
     let mut selection_transition = use_signal(|| None::<(StyleTransition<f64>, Instant)>);
     let tray = use_hook(|| {
         create_tray_menu()
@@ -769,7 +816,64 @@ fn App() -> Element {
                             },
                             "Reset design"
                         }
-                        p { class: "designer-note", "Designed settings apply to previews and the next keyboard session. Stop and restart monitoring to apply edits made during an active session; synthesis is pre-rendered before audio playback." }
+                        div { class: "pack-import-row",
+                            input {
+                                r#type: "text",
+                                class: "pack-path-input",
+                                aria_label: "Sound design preset JSON file path",
+                                placeholder: "Absolute path to a sound-design.json preset",
+                                value: "{import_design_path}",
+                                oninput: move |event| import_design_path.set(event.value()),
+                            }
+                            button {
+                                class: "device-refresh-button",
+                                onclick: move |_| {
+                                    let result = import_sound_design_preset(Path::new(&import_design_path.read().clone()));
+                                    match result {
+                                        Ok(preset) => {
+                                            let mut updated = settings.read().clone();
+                                            set_profile_sound_design(&mut updated, preset.profile, preset.design);
+                                            match save_settings(updated.clone()) {
+                                                Ok(()) => {
+                                                    settings.set(updated);
+                                                    status.set(format!("Imported sound design for {}.", preset.profile.sound_pack().name()));
+                                                }
+                                                Err(error) => status.set(format!("Preset validated but preferences could not be saved: {error:#}")),
+                                            }
+                                        }
+                                        Err(error) => status.set(format!("Could not import sound design preset: {error:#}")),
+                                    }
+                                },
+                                "Import preset"
+                            }
+                        }
+                        div { class: "pack-export-row",
+                            input {
+                                r#type: "text",
+                                class: "pack-path-input",
+                                aria_label: "Sound design preset export destination",
+                                placeholder: "Absolute new-file path for preset export",
+                                value: "{export_design_path}",
+                                oninput: move |event| export_design_path.set(event.value()),
+                            }
+                            button {
+                                class: "device-refresh-button",
+                                onclick: move |_| {
+                                    let selected = settings.read().clone();
+                                    let profile = selected.profile;
+                                    match export_sound_design_preset(
+                                        Path::new(&export_design_path.read().clone()),
+                                        profile,
+                                        sound_design_for(&selected, profile),
+                                    ) {
+                                        Ok(()) => status.set(format!("Exported sound design preset for {}.", profile.sound_pack().name())),
+                                        Err(error) => status.set(format!("Could not export sound design preset: {error:#}")),
+                                    }
+                                },
+                                "Export preset"
+                            }
+                        }
+                        p { class: "designer-note", "Presets contain only one profile's pitch and ADSR values. Import validates the version and ranges before saving. Export never overwrites an existing file. Stop and restart monitoring to apply edits made during an active session." }
                     }
                 }
                 div { class: "panel",
