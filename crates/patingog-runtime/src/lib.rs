@@ -18,6 +18,8 @@ pub enum RuntimeCommand {
     SetMuted(bool),
     SetProfile(SwitchProfile),
     TestSound,
+    /// Plays one normalized action supplied by an additional input source.
+    TriggerAction(KeyAction),
     Shutdown,
 }
 
@@ -272,6 +274,13 @@ fn consume_audio_events_with_commands(
             Ok(RuntimeCommand::SetVolume(volume)) => output.set_volume(volume)?,
             Ok(RuntimeCommand::SetMuted(muted)) => output.set_muted(muted),
             Ok(RuntimeCommand::SetProfile(profile)) => output.set_profile(profile),
+            Ok(RuntimeCommand::TriggerAction(action)) => trigger_or_recover(
+                &mut output,
+                action,
+                &mut attempts,
+                &mut retry_at,
+                status.as_ref(),
+            )?,
             Ok(RuntimeCommand::TestSound) => trigger_or_recover(
                 &mut output,
                 KeyAction::Press,
@@ -330,6 +339,9 @@ fn consume_events_with_commands(
     loop {
         match commands.try_recv() {
             Ok(RuntimeCommand::Shutdown) | Err(TryRecvError::Disconnected) => return Ok(()),
+            Ok(RuntimeCommand::TriggerAction(action)) => {
+                trigger(action).context("failed to play additional input action")?
+            }
             Ok(command) => update(command).context("failed to update audio settings")?,
             Err(TryRecvError::Empty) => {}
         }
@@ -477,6 +489,29 @@ mod tests {
                 RuntimeCommand::SetMuted(true),
             ]
         );
+        Ok(())
+    }
+
+    #[test]
+    fn forwards_additional_input_action_commands_to_audio() -> Result<()> {
+        let (_sender, receiver) = event_channel(1);
+        let (command_sender, command_receiver) = mpsc::channel();
+        command_sender.send(RuntimeCommand::TriggerAction(KeyAction::Press))?;
+        command_sender.send(RuntimeCommand::TriggerAction(KeyAction::Release))?;
+        command_sender.send(RuntimeCommand::Shutdown)?;
+
+        let mut actions = Vec::new();
+        consume_events_with_commands(
+            receiver,
+            command_receiver,
+            |action| {
+                actions.push(action);
+                Ok(())
+            },
+            |_| Ok(()),
+        )?;
+
+        assert_eq!(actions, [KeyAction::Press, KeyAction::Release]);
         Ok(())
     }
 
