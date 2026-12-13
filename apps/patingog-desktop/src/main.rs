@@ -1461,7 +1461,8 @@ mod favorite_tests {
             ..super::Settings::default()
         };
 
-        super::reset_sound_design(&mut settings, settings.profile);
+        let profile = settings.profile;
+        super::reset_sound_design(&mut settings, profile);
 
         assert_eq!(
             super::sound_design_for(&settings, settings.profile),
