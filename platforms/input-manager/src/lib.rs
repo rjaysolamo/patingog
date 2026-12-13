@@ -1,3 +1,5 @@
+pub mod mouse;
+
 //! Unified lifecycle for PATINGOG's native keyboard input adapters.
 //!
 //! This crate starts only when the application explicitly calls start. Its
