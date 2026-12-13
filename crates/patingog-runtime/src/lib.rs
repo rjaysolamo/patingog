@@ -17,6 +17,7 @@ pub enum RuntimeCommand {
     SetVolume(u8),
     SetMuted(bool),
     SetProfile(SwitchProfile),
+    RefreshSoundDesign,
     TestSound,
     Shutdown,
 }
@@ -292,6 +293,7 @@ fn consume_audio_events_with_commands(
                 Ok(RuntimeCommand::SetVolume(volume)) => output.set_volume(volume)?,
                 Ok(RuntimeCommand::SetMuted(muted)) => output.set_muted(muted),
                 Ok(RuntimeCommand::SetProfile(profile)) => output.set_profile(profile),
+                Ok(RuntimeCommand::RefreshSoundDesign) => {},
                 Ok(RuntimeCommand::TestSound) => trigger_or_recover(
                     &mut output,
                     KeyAction::Press,
