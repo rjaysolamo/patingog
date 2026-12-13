@@ -621,7 +621,7 @@ fn App() -> Element {
                         min: "0",
                         max: "{MAX_VOLUME}",
                         value: "{current.volume}",
-                        aria_label: "Keyboard sound volume",
+                        aria-label: "Keyboard sound volume",
                         oninput: move |event| {
                             if let Ok(value) = event.value().parse::<u8>() {
                                 let volume = value.min(MAX_VOLUME);
@@ -668,7 +668,7 @@ fn App() -> Element {
                             strong { "{current.sound_design.pitch_percent}%" }
                             input { r#type: "range", min: "50", max: "200", step: "1",
                                 value: "{current.sound_design.pitch_percent}",
-                                aria_label: "Sound pitch",
+                                aria-label: "Sound pitch",
                                 oninput: move |event| if let Ok(value) = event.value().parse::<u16>() {
                                     settings.write().sound_design.pitch_percent = value.clamp(50, 200);
                                 }
@@ -680,7 +680,7 @@ fn App() -> Element {
                             strong { "{current.sound_design.attack_ms} ms" }
                             input { r#type: "range", min: "0", max: "100", step: "1",
                                 value: "{current.sound_design.attack_ms}",
-                                aria_label: "Sound attack duration",
+                                aria-label: "Sound attack duration",
                                 oninput: move |event| if let Ok(value) = event.value().parse::<u16>() {
                                     settings.write().sound_design.attack_ms = value.min(100);
                                 }
@@ -692,7 +692,7 @@ fn App() -> Element {
                             strong { "{current.sound_design.decay_ms} ms" }
                             input { r#type: "range", min: "0", max: "100", step: "1",
                                 value: "{current.sound_design.decay_ms}",
-                                aria_label: "Sound decay duration",
+                                aria-label: "Sound decay duration",
                                 oninput: move |event| if let Ok(value) = event.value().parse::<u16>() {
                                     settings.write().sound_design.decay_ms = value.min(100);
                                 }
@@ -704,7 +704,7 @@ fn App() -> Element {
                             strong { "{current.sound_design.sustain_percent}%" }
                             input { r#type: "range", min: "0", max: "100", step: "1",
                                 value: "{current.sound_design.sustain_percent}",
-                                aria_label: "Sound sustain level",
+                                aria-label: "Sound sustain level",
                                 oninput: move |event| if let Ok(value) = event.value().parse::<u8>() {
                                     settings.write().sound_design.sustain_percent = value.min(100);
                                 }
@@ -716,7 +716,7 @@ fn App() -> Element {
                             strong { "{current.sound_design.release_ms} ms" }
                             input { r#type: "range", min: "0", max: "100", step: "1",
                                 value: "{current.sound_design.release_ms}",
-                                aria_label: "Sound release duration",
+                                aria-label: "Sound release duration",
                                 oninput: move |event| if let Ok(value) = event.value().parse::<u16>() {
                                     settings.write().sound_design.release_ms = value.min(100);
                                 }
@@ -757,7 +757,7 @@ fn App() -> Element {
                             r#type: "text",
                             class: "pack-path-input",
                             placeholder: "Absolute path to a .json manifest",
-                            aria_label: "Custom sound pack manifest file path",
+                            aria-label: "Custom sound pack manifest file path",
                             value: "{import_manifest_path}",
                             oninput: move |event| import_manifest_path.set(event.value()),
                         }
@@ -793,7 +793,7 @@ fn App() -> Element {
                             r#type: "text",
                             class: "pack-path-input",
                             placeholder: "Absolute destination path for export",
-                            aria_label: "Custom sound pack export destination path",
+                            aria-label: "Custom sound pack export destination path",
                             value: "{export_manifest_path}",
                             oninput: move |event| export_manifest_path.set(event.value()),
                         }
@@ -826,7 +826,7 @@ fn App() -> Element {
                     }
                     select {
                         class: "device-select",
-                        aria_label: "Audio output device",
+                        aria-label: "Audio output device",
                         value: current.output_device.as_deref().unwrap_or(""),
                         onchange: move |event| {
                             let value = event.value();
@@ -932,7 +932,7 @@ fn App() -> Element {
                     }
                 }
                 footer {
-                    p { class: "status", role: "status", aria_live: "polite", "{status()}" }
+                    p { class: "status", role: "status", aria-live: "polite", "{status()}" }
                     button {
                         class: "save-button",
                         onclick: move |_| match save_settings(settings.read().clone()) {
@@ -1161,7 +1161,7 @@ fn SoundCard(
         div { class: "profile-card-wrap",
             button {
                 class: if selected { "profile-card selected" } else { "profile-card" },
-                aria_pressed: selected,
+                aria-pressed: selected,
                 style: "{style}",
                 onclick: move |event| onclick.call(event),
                 span { class: "profile-visual",
@@ -1177,8 +1177,8 @@ fn SoundCard(
             }
             button {
                 class: if favorited { "favorite-button active" } else { "favorite-button" },
-                aria_label: if favorited { "Remove {title} from favorites" } else { "Add {title} to favorites" },
-                aria_pressed: favorited,
+                aria-label: if favorited { "Remove {title} from favorites" } else { "Add {title} to favorites" },
+                aria-pressed: favorited,
                 onclick: move |event| onfavorite.call(event),
                 if favorited { "★" } else { "☆" }
             }
