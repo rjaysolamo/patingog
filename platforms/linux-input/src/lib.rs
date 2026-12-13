@@ -259,7 +259,7 @@ mod platform {
     }
 
     fn discover_mouse_devices(mut devices: Vec<(PathBuf, Device)>) -> Result<Vec<(PathBuf, Device)>> {
-        for (path, device) in enumerate() {
+        for (path, mut device) in enumerate() {
             let has_mouse_buttons = device
                 .supported_keys()
                 .is_some_and(|keys| keys.contains(KeyCode::BTN_LEFT) || keys.contains(KeyCode::BTN_RIGHT));
