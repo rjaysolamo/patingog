@@ -129,6 +129,7 @@ mod tests {
         let (sender, receiver) = event_channel(1);
         sender.try_send(KeyAction::Press)?;
         assert!(sender.try_send(KeyAction::Release).is_err());
+        assert_eq!(receiver.dropped_count(), 1);
         assert_eq!(receiver.try_recv()?, KeyAction::Press);
         Ok(())
     }
@@ -160,6 +161,7 @@ mod tests {
         }
 
         assert_eq!(accepted, CAPACITY);
+        assert_eq!(receiver.dropped_count(), dropped);
         assert_eq!(received, CAPACITY);
         assert_eq!(accepted + dropped, OFFERED);
         Ok(())
