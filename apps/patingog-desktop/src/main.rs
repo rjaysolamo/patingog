@@ -252,11 +252,15 @@ fn start_runtime(
                 let _ = status_tx.send(("Keyboard sounds stopped.".to_string(), false));
             }
             Err(error) => {
-                let guidance = permission_guidance();
-                let _ = status_tx.send((
-                    format!("Could not run keyboard sounds: {error:#}. {guidance}"),
-                    false,
-                ));
+                let detail = format!("Could not run keyboard sounds: {error:#}");
+                let message = if detail.contains("keyboard input permission")
+                    || detail.contains("could not start keyboard input")
+                {
+                    format!("{detail}. {}", permission_guidance())
+                } else {
+                    detail
+                };
+                let _ = status_tx.send((message, false));
             }
         }
     });
