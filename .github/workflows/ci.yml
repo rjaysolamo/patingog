@@ -30,6 +30,35 @@ jobs:
           config: .markdownlint-cli2.jsonc
           globs: '**/*.md'
 
+  dependency-license-metadata:
+    name: Dependency license metadata
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+      - name: Inventory locked dependency licenses
+        shell: bash
+        run: |
+          cargo metadata --locked --format-version 1 > "$RUNNER_TEMP/cargo-metadata.json"
+          jq -r '
+            .packages[]
+            | select(.source != null)
+            | [.name, .version, (.license // ""), (.license_file // "")]
+            | @tsv
+          ' "$RUNNER_TEMP/cargo-metadata.json" | sort -u > "$RUNNER_TEMP/dependency-licenses.tsv"
+          {
+            echo "### Third-party dependency license metadata"
+            echo
+            echo 'Package | Version | SPDX license | License file'
+            echo '--- | --- | --- | ---'
+            awk -F '\t' '{ printf "%s | %s | %s | %s\n", $1, $2, ($3 == "" ? "MISSING" : $3), ($4 == "" ? "—" : $4) }' "$RUNNER_TEMP/dependency-licenses.tsv"
+          } >> "$GITHUB_STEP_SUMMARY"
+          if awk -F '\t' '$3 == "" && $4 == "" { missing = 1; print "Missing license metadata: " $1 " " $2 } END { exit !missing }' "$RUNNER_TEMP/dependency-licenses.tsv"; then
+            echo "Every locked third-party package must declare a license or license file." >&2
+            exit 1
+          fi
+
   rust:
     name: Rust quality (${{ matrix.os }})
     strategy:
