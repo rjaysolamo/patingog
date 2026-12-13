@@ -51,7 +51,7 @@ Open the desktop app and use **Custom sound packs** to import, list, preview/sel
 
 ## Privacy and security
 
-Custom packs never define per-key mappings. They apply only to PATINGOG's generic press/release actions. The manifest format cannot carry typed text, key identities, scan codes, scripts, remote URLs, or filesystem asset paths. No pack data is transmitted over the network.
+Custom packs never define per-key mappings. They apply only to PATINGOG's generic press/release actions. Version 1 manifests cannot carry typed text, key identities, scan codes, scripts, remote URLs, or filesystem asset paths. The unimportable version 2 validation format may declare only restricted archive-relative WAV paths under `assets/`; it cannot declare absolute paths or choose filesystem destinations. No pack data is transmitted over the network.
 
 ## Asset-bearing manifest version 2 (validation groundwork)
 
