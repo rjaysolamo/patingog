@@ -797,10 +797,10 @@ mod tests {
     fn asset_for_wav(wav: &[u8]) -> anyhow::Result<super::SoundPackAsset> {
         let json = VALID_ASSET_MANIFEST
             .replace(
-                "\\\"size_bytes\\\": 12000",
-                &format!("\\\"size_bytes\\\": {}", wav.len()),
+                r#""size_bytes": 12000"#,
+                &format!(r#""size_bytes": {}"#, wav.len()),
             )
-            .replace("\\\"sample_rate_hz\\\": 48000", "\\\"sample_rate_hz\\\": 8000");
+            .replace(r#""sample_rate_hz": 48000"#, r#""sample_rate_hz": 8000"#);
         let manifest = super::SoundPackArchiveManifest::parse(&json)?;
         manifest
             .assets()
