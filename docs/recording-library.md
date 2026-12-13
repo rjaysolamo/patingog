@@ -4,6 +4,8 @@ PATINGOG may bundle authentic mechanical-switch recordings only when the contrib
 
 ## Recording specification
 
+Use the [recording contribution template](recording-contribution-template.md) for each proposed switch pair. A contribution is incomplete until its provenance, permission evidence, exact license, attribution, and measured audio properties are recorded.
+
 Each switch contribution is a matched pair:
 
 - `down.wav`: one isolated switch press / bottom-out event.
