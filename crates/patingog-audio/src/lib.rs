@@ -3,6 +3,8 @@
 pub mod sample;
 
 use std::sync::Arc;
+
+use arc_swap::ArcSwap;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use anyhow::{Context, Result, bail, ensure};
@@ -27,9 +29,28 @@ struct Voice {
     state: AtomicUsize,
 }
 
-struct VoiceBank {
+struct ProfileSamples {
     press: Vec<Arc<[f32]>>,
     release: Vec<Arc<[f32]>>,
+}
+
+impl ProfileSamples {
+    fn new(profiles: &[(AudioBuffer, AudioBuffer)]) -> Self {
+        Self {
+            press: profiles
+                .iter()
+                .map(|(press, _)| Arc::from(press.samples()))
+                .collect(),
+            release: profiles
+                .iter()
+                .map(|(_, release)| Arc::from(release.samples()))
+                .collect(),
+        }
+    }
+}
+
+struct VoiceBank {
+    profiles: ArcSwap<ProfileSamples>,
     active_profile: AtomicUsize,
     voices: [Voice; VOICE_COUNT],
     next_voice: AtomicUsize,
@@ -97,8 +118,7 @@ impl VoiceBank {
         active_profile: SwitchProfile,
     ) -> Self {
         Self {
-            press,
-            release,
+            profiles: ArcSwap::from_pointee(ProfileSamples { press, release }),
             active_profile: AtomicUsize::new(active_profile.index()),
             voices: std::array::from_fn(|_| Voice {
                 state: AtomicUsize::new(0),
@@ -153,6 +173,31 @@ fn render_profiles(
     Ok(profiles)
 }
 
+/// Latest requested sound design shared safely with the audio runtime.
+///
+/// Updates are lock-free for readers and are rendered outside the audio callback.
+#[derive(Clone)]
+pub struct SoundDesignUpdates(Arc<ArcSwap<SoundDesign>>);
+
+impl SoundDesignUpdates {
+    /// Creates a shared design value initialized to the supplied settings.
+    pub fn new(design: SoundDesign) -> Self {
+        Self(Arc::new(ArcSwap::from_pointee(design)))
+    }
+
+    /// Publishes the latest validated design without waiting for the audio thread.
+    pub fn update(&self, design: SoundDesign) -> Result<()> {
+        design.validate()?;
+        self.0.store(Arc::new(design));
+        Ok(())
+    }
+
+    /// Reads the latest requested design snapshot.
+    pub fn current(&self) -> SoundDesign {
+        **self.0.load()
+    }
+}
+
 /// Persistent system audio output with a small lock-free sound voice pool.
 ///
 /// Construct this once and call trigger for key press/release events. The audio
@@ -163,6 +208,8 @@ pub struct AudioOutput {
     stream_error: Arc<AtomicBool>,
     selected_device: Option<String>,
     sound_design: SoundDesign,
+    sample_rate: u32,
+    retired_profiles: Vec<Arc<ProfileSamples>>,
 }
 
 impl AudioOutput {
@@ -220,6 +267,7 @@ impl AudioOutput {
         let supported = device
             .default_output_config()
             .context("cannot read audio device configuration")?;
+        let sample_format = supported.sample_format();
         let config: StreamConfig = supported.into();
         let sample_rate = config.sample_rate;
         let profiles = render_profiles(sample_rate, sound_design)?;
@@ -229,7 +277,7 @@ impl AudioOutput {
         });
         let stream_error = Arc::new(AtomicBool::new(false));
         let channels = usize::from(config.channels).max(1);
-        let stream = match supported.sample_format() {
+        let stream = match sample_format {
             SampleFormat::F32 => build_stream::<f32>(
                 &device,
                 &config,
@@ -261,6 +309,8 @@ impl AudioOutput {
             stream_error,
             selected_device: device_name.map(str::to_owned),
             sound_design,
+            sample_rate,
+            retired_profiles: Vec::new(),
         })
     }
 
@@ -274,6 +324,27 @@ impl AudioOutput {
             .volume
             .store(usize::from(volume), Ordering::Release);
         Ok(())
+    }
+
+    /// Re-renders all profile samples and atomically publishes them to the callback.
+    /// Rendering and reclamation happen on the caller thread, never in the callback.
+    pub fn set_sound_design(&mut self, sound_design: SoundDesign) -> Result<()> {
+        sound_design.validate()?;
+        let profiles = render_profiles(self.sample_rate, sound_design)?;
+        let previous = self
+            .voices
+            .profiles
+            .swap(Arc::new(ProfileSamples::new(&profiles)));
+        self.retired_profiles.push(previous);
+        self.retired_profiles
+            .retain(|snapshot| Arc::strong_count(snapshot) > 1);
+        self.sound_design = sound_design;
+        Ok(())
+    }
+
+    /// Returns the currently rendered sound design.
+    pub fn sound_design(&self) -> SoundDesign {
+        self.sound_design
     }
 
     /// Changes the active sound profile without restarting the audio stream.
@@ -357,6 +428,7 @@ fn write_output<T>(output: &mut [T], channels: usize, voices: &VoiceBank, curren
 where
     T: Sample + FromSample<f32>,
 {
+    let profiles = voices.profiles.load_full();
     for frame in output.chunks_mut(channels) {
         let mut mixed = 0.0_f32;
         for voice in &voices.voices {
@@ -369,9 +441,9 @@ where
             let profile = (state >> 1) & 0b1_1111;
             let sample_index = (state >> 6) - 1;
             let samples = if action_bit == 1 {
-                &voices.release[profile]
+                &profiles.release[profile]
             } else {
-                &voices.press[profile]
+                &profiles.press[profile]
             };
             if let Some(sample) = samples.get(sample_index) {
                 mixed += sample;
@@ -406,9 +478,12 @@ where
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
     use super::{
         DEFAULT_VOLUME, MAX_VOLUME, OUTPUT_CEILING, VOICE_COUNT, VoiceBank, render_profiles,
     };
+    use anyhow::Result;
     use patingog_core::{AudioBuffer, KeyAction, SoundDesign, SwitchProfile, render_key_sound};
     use std::sync::atomic::Ordering;
 
@@ -428,14 +503,15 @@ mod tests {
     fn accepts_complete_normalized_sample_overrides() -> anyhow::Result<()> {
         let samples = sample_pairs(44_100);
         let bank = VoiceBank::with_sample_overrides(&samples, SwitchProfile::Clicky, 44_100)?;
-        assert_eq!(bank.press.len(), SwitchProfile::ALL.len());
-        assert_eq!(bank.release.len(), SwitchProfile::ALL.len());
+        let profiles = bank.profiles.load();
+        assert_eq!(profiles.press.len(), SwitchProfile::ALL.len());
+        assert_eq!(profiles.release.len(), SwitchProfile::ALL.len());
         assert_eq!(
-            bank.press[SwitchProfile::Clicky.index()].as_ref(),
+            profiles.press[SwitchProfile::Clicky.index()].as_ref(),
             &[0.25, 0.0, -0.25]
         );
         assert_eq!(
-            bank.release[SwitchProfile::Clicky.index()].as_ref(),
+            profiles.release[SwitchProfile::Clicky.index()].as_ref(),
             &[-0.25, 0.0, 0.25]
         );
         Ok(())
@@ -508,6 +584,60 @@ mod tests {
             assert!(output.is_finite());
             assert!(output.abs() <= OUTPUT_CEILING);
         }
+    }
+
+    #[test]
+    fn shared_design_updates_publish_latest_validated_settings() -> Result<()> {
+        let updates = super::SoundDesignUpdates::new(SoundDesign::default());
+        let design = SoundDesign {
+            pitch_percent: 175,
+            attack_ms: 12,
+            decay_ms: 18,
+            sustain_percent: 70,
+            release_ms: 24,
+        };
+        updates.update(design)?;
+        assert_eq!(updates.current(), design);
+        Ok(())
+    }
+
+    #[test]
+    fn invalid_shared_design_update_keeps_previous_settings() -> Result<()> {
+        let updates = super::SoundDesignUpdates::new(SoundDesign::default());
+        let invalid = SoundDesign {
+            pitch_percent: 201,
+            ..SoundDesign::default()
+        };
+        assert!(updates.update(invalid).is_err());
+        assert_eq!(updates.current(), SoundDesign::default());
+        Ok(())
+    }
+
+    #[test]
+    fn profile_sample_snapshots_swap_without_mutating_existing_readers() -> Result<()> {
+        let initial = render_profiles(44_100, SoundDesign::default())?;
+        let bank = super::VoiceBank::new(&initial, SwitchProfile::Clicky);
+        let previous = bank.profiles.load_full();
+        let changed = render_profiles(
+            44_100,
+            SoundDesign {
+                pitch_percent: 150,
+                ..SoundDesign::default()
+            },
+        )?;
+        let retired = bank
+            .profiles
+            .swap(Arc::new(super::ProfileSamples::new(&changed)));
+        let current = bank.profiles.load_full();
+        assert_eq!(
+            retired.press[SwitchProfile::Clicky.index()].len(),
+            previous.press[SwitchProfile::Clicky.index()].len()
+        );
+        assert_ne!(
+            current.press[SwitchProfile::Clicky.index()].len(),
+            previous.press[SwitchProfile::Clicky.index()].len()
+        );
+        Ok(())
     }
 
     #[test]

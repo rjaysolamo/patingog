@@ -2,7 +2,9 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{self, Receiver, SyncSender};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -13,7 +15,7 @@ use dioxus::prelude::*;
 use directories::ProjectDirs;
 use katang_easing::Ease;
 use katang_style::{StyleTransition, Theme, TransitionSpec};
-use patingog_audio::{DEFAULT_VOLUME, MAX_VOLUME, output_devices};
+use patingog_audio::{DEFAULT_VOLUME, MAX_VOLUME, SoundDesignUpdates, output_devices};
 use patingog_core::{SoundDesign, SwitchProfile as AudioProfile};
 use patingog_input_manager::PlatformInput;
 use patingog_runtime::{AudioEventLoop, RuntimeCommand};
@@ -323,9 +325,11 @@ fn create_tray_menu() -> Result<TrayMenu> {
 fn start_runtime(
     selected: Settings,
     acknowledged: bool,
-    mut command_sender: Signal<Option<Sender<RuntimeCommand>>>,
+    mut command_sender: Signal<Option<SyncSender<RuntimeCommand>>>,
     mut status_receiver: Signal<Option<Receiver<(String, bool)>>>,
     mut status: Signal<String>,
+    mut design_updates_signal: Signal<Option<SoundDesignUpdates>>,
+    mut shutdown_signal: Signal<Option<Arc<AtomicBool>>>,
 ) {
     if !acknowledged {
         status.set(
@@ -338,10 +342,15 @@ fn start_runtime(
         return;
     }
 
-    let (command_tx, command_rx) = mpsc::channel();
+    let (command_tx, command_rx) = mpsc::sync_channel(32);
     let (status_tx, status_rx) = mpsc::channel();
-    let _ = command_tx.send(RuntimeCommand::SetVolume(selected.volume));
-    let _ = command_tx.send(RuntimeCommand::SetMuted(selected.muted));
+    let _ = command_tx.try_send(RuntimeCommand::SetVolume(selected.volume));
+    let _ = command_tx.try_send(RuntimeCommand::SetMuted(selected.muted));
+    let design_updates =
+        SoundDesignUpdates::new(sound_design_for(&selected, selected.profile).into());
+    design_updates_signal.set(Some(design_updates.clone()));
+    let shutdown = Arc::new(AtomicBool::new(false));
+    shutdown_signal.set(Some(Arc::clone(&shutdown)));
     command_sender.set(Some(command_tx));
     status_receiver.set(Some(status_rx));
     status.set("Starting keyboard sounds...".to_string());
@@ -362,7 +371,12 @@ fn start_runtime(
             .context("could not initialize keyboard sound playback")
             .and_then(|runtime| {
                 let _ = status_tx.send(("Keyboard sounds are active.".to_string(), true));
-                runtime.run_with_commands_and_status(command_rx, status_tx.clone())
+                runtime.run_with_commands_and_status_and_design_updates(
+                    command_rx,
+                    status_tx.clone(),
+                    design_updates.clone(),
+                    shutdown,
+                )
             });
             let stop_result = input.stop().context("failed to stop keyboard input");
             runtime_result?;
@@ -402,11 +416,14 @@ fn permission_guidance() -> &'static str {
 }
 
 fn stop_runtime(
-    command_sender: Signal<Option<Sender<RuntimeCommand>>>,
+    command_sender: Signal<Option<SyncSender<RuntimeCommand>>>,
+    shutdown_signal: Signal<Option<Arc<AtomicBool>>>,
     mut status: Signal<String>,
 ) {
-    if let Some(sender) = command_sender.read().as_ref() {
-        let _ = sender.send(RuntimeCommand::Shutdown);
+    if command_sender.read().is_some() {
+        if let Some(shutdown) = shutdown_signal.read().as_ref() {
+            shutdown.store(true, Ordering::Release);
+        }
         status.set("Stopping keyboard sounds...".to_string());
     }
 }
@@ -492,7 +509,9 @@ fn App() -> Element {
     let mut status = use_signal(|| "Keyboard sounds are stopped.".to_string());
     let mut audio_diagnostic = use_signal(|| "No audio errors reported.".to_string());
     let mut available_devices = use_signal(Vec::<String>::new);
-    let mut command_sender = use_signal(|| None::<Sender<RuntimeCommand>>);
+    let mut command_sender = use_signal(|| None::<SyncSender<RuntimeCommand>>);
+    let mut design_updates = use_signal(|| None::<SoundDesignUpdates>);
+    let mut shutdown_signal = use_signal(|| None::<Arc<AtomicBool>>);
     let mut status_receiver = use_signal(|| None::<Receiver<(String, bool)>>);
     let mut is_running = use_signal(|| false);
     let mut privacy_acknowledged = use_signal(|| false);
@@ -538,9 +557,11 @@ fn App() -> Element {
                 command_sender,
                 status_receiver,
                 status,
+                design_updates,
+                shutdown_signal,
             );
         } else if stop_id.as_ref().is_some_and(|id| event.id == *id) {
-            stop_runtime(command_sender, status);
+            stop_runtime(command_sender, shutdown_signal, status);
         }
     });
 
@@ -588,6 +609,7 @@ fn App() -> Element {
                 if message.starts_with("Recovering audio output")
                     || message == "Audio output recovered."
                     || message == "Keyboard sounds are active."
+                    || message.starts_with("Live sound design")
                     || message.starts_with("Could not run keyboard sounds:")
                 {
                     audio_diagnostic.set(message.clone());
@@ -596,6 +618,8 @@ fn App() -> Element {
                 is_running.set(running);
                 if !running {
                     command_sender.set(None);
+                    design_updates.set(None);
+                    shutdown_signal.set(None);
                     status_receiver.set(None);
                 }
             }
@@ -751,58 +775,58 @@ fn App() -> Element {
                     }
                     div { class: "profiles",
                         if !favorites_only() || current.favorites.contains(&SwitchProfile::Linear) {
-                            SoundCard { title: "Linear", description: "Smooth and soft", selected: current.profile == SwitchProfile::Linear, favorited: current.favorites.contains(&SwitchProfile::Linear), motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::Linear, settings, command_sender, status, selection_transition, selection_motion), onfavorite: move |_| toggle_favorite(SwitchProfile::Linear, settings, status) }
+                            SoundCard { title: "Linear", description: "Smooth and soft", selected: current.profile == SwitchProfile::Linear, favorited: current.favorites.contains(&SwitchProfile::Linear), motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::Linear, settings, command_sender, status, design_updates, selection_transition, selection_motion), onfavorite: move |_| toggle_favorite(SwitchProfile::Linear, settings, status) }
                         }
                         if !favorites_only() || current.favorites.contains(&SwitchProfile::Tactile) {
-                            SoundCard { title: "Brown Switch", description: "Gentle tactile bump", selected: current.profile == SwitchProfile::Tactile, favorited: current.favorites.contains(&SwitchProfile::Tactile), motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::Tactile, settings, command_sender, status, selection_transition, selection_motion), onfavorite: move |_| toggle_favorite(SwitchProfile::Tactile, settings, status) }
+                            SoundCard { title: "Brown Switch", description: "Gentle tactile bump", selected: current.profile == SwitchProfile::Tactile, favorited: current.favorites.contains(&SwitchProfile::Tactile), motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::Tactile, settings, command_sender, status, design_updates, selection_transition, selection_motion), onfavorite: move |_| toggle_favorite(SwitchProfile::Tactile, settings, status) }
                         }
                         if !favorites_only() || current.favorites.contains(&SwitchProfile::Clicky) {
-                            SoundCard { title: "Blue Switch", description: "Sharp mechanical click", selected: current.profile == SwitchProfile::Clicky, favorited: current.favorites.contains(&SwitchProfile::Clicky), motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::Clicky, settings, command_sender, status, selection_transition, selection_motion), onfavorite: move |_| toggle_favorite(SwitchProfile::Clicky, settings, status) }
+                            SoundCard { title: "Blue Switch", description: "Sharp mechanical click", selected: current.profile == SwitchProfile::Clicky, favorited: current.favorites.contains(&SwitchProfile::Clicky), motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::Clicky, settings, command_sender, status, design_updates, selection_transition, selection_motion), onfavorite: move |_| toggle_favorite(SwitchProfile::Clicky, settings, status) }
                         }
                         if !favorites_only() || current.favorites.contains(&SwitchProfile::Creamy) {
-                            SoundCard { title: "Creamy", description: "Rounded, smooth keystrokes", selected: current.profile == SwitchProfile::Creamy, favorited: current.favorites.contains(&SwitchProfile::Creamy), motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::Creamy, settings, command_sender, status, selection_transition, selection_motion), onfavorite: move |_| toggle_favorite(SwitchProfile::Creamy, settings, status) }
+                            SoundCard { title: "Creamy", description: "Rounded, smooth keystrokes", selected: current.profile == SwitchProfile::Creamy, favorited: current.favorites.contains(&SwitchProfile::Creamy), motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::Creamy, settings, command_sender, status, design_updates, selection_transition, selection_motion), onfavorite: move |_| toggle_favorite(SwitchProfile::Creamy, settings, status) }
                         }
                         if !favorites_only() || current.favorites.contains(&SwitchProfile::Thock) {
-                            SoundCard { title: "Thock", description: "Deep, bass-heavy sound", selected: current.profile == SwitchProfile::Thock, favorited: current.favorites.contains(&SwitchProfile::Thock), motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::Thock, settings, command_sender, status, selection_transition, selection_motion), onfavorite: move |_| toggle_favorite(SwitchProfile::Thock, settings, status) }
+                            SoundCard { title: "Thock", description: "Deep, bass-heavy sound", selected: current.profile == SwitchProfile::Thock, favorited: current.favorites.contains(&SwitchProfile::Thock), motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::Thock, settings, command_sender, status, design_updates, selection_transition, selection_motion), onfavorite: move |_| toggle_favorite(SwitchProfile::Thock, settings, status) }
                         }
                         if !favorites_only() || current.favorites.contains(&SwitchProfile::Typewriter) {
-                            SoundCard { title: "Typewriter", description: "Retro, crisp typing", selected: current.profile == SwitchProfile::Typewriter, favorited: current.favorites.contains(&SwitchProfile::Typewriter), motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::Typewriter, settings, command_sender, status, selection_transition, selection_motion), onfavorite: move |_| toggle_favorite(SwitchProfile::Typewriter, settings, status) }
+                            SoundCard { title: "Typewriter", description: "Retro, crisp typing", selected: current.profile == SwitchProfile::Typewriter, favorited: current.favorites.contains(&SwitchProfile::Typewriter), motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::Typewriter, settings, command_sender, status, design_updates, selection_transition, selection_motion), onfavorite: move |_| toggle_favorite(SwitchProfile::Typewriter, settings, status) }
                         }
                         if !favorites_only() || current.favorites.contains(&SwitchProfile::TakTaTak) {
-                            SoundCard { title: "Tak-Ta-Tak", description: "Three rapid, crisp mechanical taps", selected: current.profile == SwitchProfile::TakTaTak, favorited: current.favorites.contains(&SwitchProfile::TakTaTak), motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::TakTaTak, settings, command_sender, status, selection_transition, selection_motion), onfavorite: move |_| toggle_favorite(SwitchProfile::TakTaTak, settings, status) }
+                            SoundCard { title: "Tak-Ta-Tak", description: "Three rapid, crisp mechanical taps", selected: current.profile == SwitchProfile::TakTaTak, favorited: current.favorites.contains(&SwitchProfile::TakTaTak), motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::TakTaTak, settings, command_sender, status, design_updates, selection_transition, selection_motion), onfavorite: move |_| toggle_favorite(SwitchProfile::TakTaTak, settings, status) }
                         }
                         if !favorites_only() || current.favorites.contains(&SwitchProfile::Marble) {
-                            SoundCard { title: "Marble", description: "Rounded, resonant marble-like taps", selected: current.profile == SwitchProfile::Marble, favorited: current.favorites.contains(&SwitchProfile::Marble), motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::Marble, settings, command_sender, status, selection_transition, selection_motion), onfavorite: move |_| toggle_favorite(SwitchProfile::Marble, settings, status) }
+                            SoundCard { title: "Marble", description: "Rounded, resonant marble-like taps", selected: current.profile == SwitchProfile::Marble, favorited: current.favorites.contains(&SwitchProfile::Marble), motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::Marble, settings, command_sender, status, design_updates, selection_transition, selection_motion), onfavorite: move |_| toggle_favorite(SwitchProfile::Marble, settings, status) }
                         }
                         if !favorites_only() || current.favorites.contains(&SwitchProfile::Rain) {
-                            SoundCard { title: "Rain", description: "Soft, fine-grained pattering", selected: current.profile == SwitchProfile::Rain, favorited: current.favorites.contains(&SwitchProfile::Rain), motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::Rain, settings, command_sender, status, selection_transition, selection_motion), onfavorite: move |_| toggle_favorite(SwitchProfile::Rain, settings, status) }
+                            SoundCard { title: "Rain", description: "Soft, fine-grained pattering", selected: current.profile == SwitchProfile::Rain, favorited: current.favorites.contains(&SwitchProfile::Rain), motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::Rain, settings, command_sender, status, design_updates, selection_transition, selection_motion), onfavorite: move |_| toggle_favorite(SwitchProfile::Rain, settings, status) }
                         }
                         if !favorites_only() || current.favorites.contains(&SwitchProfile::Pop) {
-                            SoundCard { title: "Pop", description: "Short, punchy pop with a warm body", selected: current.profile == SwitchProfile::Pop, favorited: current.favorites.contains(&SwitchProfile::Pop), motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::Pop, settings, command_sender, status, selection_transition, selection_motion), onfavorite: move |_| toggle_favorite(SwitchProfile::Pop, settings, status) }
+                            SoundCard { title: "Pop", description: "Short, punchy pop with a warm body", selected: current.profile == SwitchProfile::Pop, favorited: current.favorites.contains(&SwitchProfile::Pop), motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::Pop, settings, command_sender, status, design_updates, selection_transition, selection_motion), onfavorite: move |_| toggle_favorite(SwitchProfile::Pop, settings, status) }
                         }
                         if !favorites_only() || current.favorites.contains(&SwitchProfile::Foam) {
-                            SoundCard { title: "Foam", description: "Quiet, heavily damped keystrokes", selected: current.profile == SwitchProfile::Foam, favorited: current.favorites.contains(&SwitchProfile::Foam), motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::Foam, settings, command_sender, status, selection_transition, selection_motion), onfavorite: move |_| toggle_favorite(SwitchProfile::Foam, settings, status) }
+                            SoundCard { title: "Foam", description: "Quiet, heavily damped keystrokes", selected: current.profile == SwitchProfile::Foam, favorited: current.favorites.contains(&SwitchProfile::Foam), motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::Foam, settings, command_sender, status, design_updates, selection_transition, selection_motion), onfavorite: move |_| toggle_favorite(SwitchProfile::Foam, settings, status) }
                         }
                         if !favorites_only() || current.favorites.contains(&SwitchProfile::Ceramic) {
-                            SoundCard { title: "Ceramic", description: "Bright, delicate ceramic chime", selected: current.profile == SwitchProfile::Ceramic, favorited: current.favorites.contains(&SwitchProfile::Ceramic), motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::Ceramic, settings, command_sender, status, selection_transition, selection_motion), onfavorite: move |_| toggle_favorite(SwitchProfile::Ceramic, settings, status) }
+                            SoundCard { title: "Ceramic", description: "Bright, delicate ceramic chime", selected: current.profile == SwitchProfile::Ceramic, favorited: current.favorites.contains(&SwitchProfile::Ceramic), motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::Ceramic, settings, command_sender, status, design_updates, selection_transition, selection_motion), onfavorite: move |_| toggle_favorite(SwitchProfile::Ceramic, settings, status) }
                         }
                         if !favorites_only() || current.favorites.contains(&SwitchProfile::Resonant) {
-                            SoundCard { title: "Resonant", description: "Layered harmonics with a warm ring", selected: current.profile == SwitchProfile::Resonant, favorited: current.favorites.contains(&SwitchProfile::Resonant), motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::Resonant, settings, command_sender, status, selection_transition, selection_motion), onfavorite: move |_| toggle_favorite(SwitchProfile::Resonant, settings, status) }
+                            SoundCard { title: "Resonant", description: "Layered harmonics with a warm ring", selected: current.profile == SwitchProfile::Resonant, favorited: current.favorites.contains(&SwitchProfile::Resonant), motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::Resonant, settings, command_sender, status, design_updates, selection_transition, selection_motion), onfavorite: move |_| toggle_favorite(SwitchProfile::Resonant, settings, status) }
                         }
                         if !favorites_only() || current.favorites.contains(&SwitchProfile::Crisp) {
-                            SoundCard { title: "Crisp", description: "Fast, bright and sharply defined", selected: current.profile == SwitchProfile::Crisp, favorited: current.favorites.contains(&SwitchProfile::Crisp), motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::Crisp, settings, command_sender, status, selection_transition, selection_motion), onfavorite: move |_| toggle_favorite(SwitchProfile::Crisp, settings, status) }
+                            SoundCard { title: "Crisp", description: "Fast, bright and sharply defined", selected: current.profile == SwitchProfile::Crisp, favorited: current.favorites.contains(&SwitchProfile::Crisp), motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::Crisp, settings, command_sender, status, design_updates, selection_transition, selection_motion), onfavorite: move |_| toggle_favorite(SwitchProfile::Crisp, settings, status) }
                         }
                         if !favorites_only() || current.favorites.contains(&SwitchProfile::Bubble) {
-                            SoundCard { title: "Bubble", description: "A playful, rising bubbly tone", selected: current.profile == SwitchProfile::Bubble, favorited: current.favorites.contains(&SwitchProfile::Bubble), motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::Bubble, settings, command_sender, status, selection_transition, selection_motion), onfavorite: move |_| toggle_favorite(SwitchProfile::Bubble, settings, status) }
+                            SoundCard { title: "Bubble", description: "A playful, rising bubbly tone", selected: current.profile == SwitchProfile::Bubble, favorited: current.favorites.contains(&SwitchProfile::Bubble), motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::Bubble, settings, command_sender, status, design_updates, selection_transition, selection_motion), onfavorite: move |_| toggle_favorite(SwitchProfile::Bubble, settings, status) }
                         }
                         if !favorites_only() || current.favorites.contains(&SwitchProfile::Arcade) {
-                            SoundCard { title: "Arcade", description: "Retro square-wave inspired clicks", selected: current.profile == SwitchProfile::Arcade, favorited: current.favorites.contains(&SwitchProfile::Arcade), motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::Arcade, settings, command_sender, status, selection_transition, selection_motion), onfavorite: move |_| toggle_favorite(SwitchProfile::Arcade, settings, status) }
+                            SoundCard { title: "Arcade", description: "Retro square-wave inspired clicks", selected: current.profile == SwitchProfile::Arcade, favorited: current.favorites.contains(&SwitchProfile::Arcade), motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::Arcade, settings, command_sender, status, design_updates, selection_transition, selection_motion), onfavorite: move |_| toggle_favorite(SwitchProfile::Arcade, settings, status) }
                         }
                         if !favorites_only() || current.favorites.contains(&SwitchProfile::Spacebar) {
-                            SoundCard { title: "Spacebar", description: "Deep, weighty spacebar thump", selected: current.profile == SwitchProfile::Spacebar, favorited: current.favorites.contains(&SwitchProfile::Spacebar), motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::Spacebar, settings, command_sender, status, selection_transition, selection_motion), onfavorite: move |_| toggle_favorite(SwitchProfile::Spacebar, settings, status) }
+                            SoundCard { title: "Spacebar", description: "Deep, weighty spacebar thump", selected: current.profile == SwitchProfile::Spacebar, favorited: current.favorites.contains(&SwitchProfile::Spacebar), motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::Spacebar, settings, command_sender, status, design_updates, selection_transition, selection_motion), onfavorite: move |_| toggle_favorite(SwitchProfile::Spacebar, settings, status) }
                         }
                         if !favorites_only() || current.favorites.contains(&SwitchProfile::Silent) {
-                            SoundCard { title: "Silent", description: "No keyboard sound", selected: current.profile == SwitchProfile::Silent, favorited: current.favorites.contains(&SwitchProfile::Silent), motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::Silent, settings, command_sender, status, selection_transition, selection_motion), onfavorite: move |_| toggle_favorite(SwitchProfile::Silent, settings, status) }
+                            SoundCard { title: "Silent", description: "No keyboard sound", selected: current.profile == SwitchProfile::Silent, favorited: current.favorites.contains(&SwitchProfile::Silent), motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::Silent, settings, command_sender, status, design_updates, selection_transition, selection_motion), onfavorite: move |_| toggle_favorite(SwitchProfile::Silent, settings, status) }
                         }
                     }
                 }
@@ -825,7 +849,7 @@ fn App() -> Element {
                                 let volume = value.min(MAX_VOLUME);
                                 settings.write().volume = volume;
                                 if let Some(sender) = command_sender.read().as_ref() {
-                                    let _ = sender.send(RuntimeCommand::SetVolume(volume));
+                                    let _ = sender.try_send(RuntimeCommand::SetVolume(volume));
                                 }
                             }
                         }
@@ -842,7 +866,7 @@ fn App() -> Element {
                                 let muted = event.checked();
                                 settings.write().muted = muted;
                                 if let Some(sender) = command_sender.read().as_ref() {
-                                    let _ = sender.send(RuntimeCommand::SetMuted(muted));
+                                    let _ = sender.try_send(RuntimeCommand::SetMuted(muted));
                                 }
                             },
                         }
@@ -866,10 +890,9 @@ fn App() -> Element {
                             strong { "{current_design.pitch_percent}%" }
                             input { r#type: "range", min: "50", max: "200", step: "1",
                                 value: "{current_design.pitch_percent}",
-                                value: "{current.sound_design.pitch_percent}",
                                 aria_label: "Sound pitch",
                                 oninput: move |event| if let Ok(value) = event.value().parse::<u16>() {
-                                    { let mut current = settings.write(); let profile = current.profile; let mut design = sound_design_for(&current, profile); design.pitch_percent = value.clamp(50, 200); set_profile_sound_design(&mut current, profile, design); }
+                                    { let design = { let mut current = settings.write(); let profile = current.profile; let mut design = sound_design_for(&current, profile); design.pitch_percent = value.clamp(50, 200); set_profile_sound_design(&mut current, profile, design); design }; publish_sound_design(design_updates, command_sender, design.into()); }
                                 }
                             }
                             small { "50% – 200% · lower is deeper" }
@@ -879,10 +902,9 @@ fn App() -> Element {
                             strong { "{current_design.attack_ms} ms" }
                             input { r#type: "range", min: "0", max: "100", step: "1",
                                 value: "{current_design.attack_ms}",
-                                value: "{current.sound_design.attack_ms}",
                                 aria_label: "Sound attack duration",
                                 oninput: move |event| if let Ok(value) = event.value().parse::<u16>() {
-                                    { let mut current = settings.write(); let profile = current.profile; let mut design = sound_design_for(&current, profile); design.attack_ms = value.min(100); set_profile_sound_design(&mut current, profile, design); }
+                                    { let design = { let mut current = settings.write(); let profile = current.profile; let mut design = sound_design_for(&current, profile); design.attack_ms = value.min(100); set_profile_sound_design(&mut current, profile, design); design }; publish_sound_design(design_updates, command_sender, design.into()); }
                                 }
                             }
                             small { "0 – 100 ms · time to reach peak" }
@@ -892,10 +914,9 @@ fn App() -> Element {
                             strong { "{current_design.decay_ms} ms" }
                             input { r#type: "range", min: "0", max: "100", step: "1",
                                 value: "{current_design.decay_ms}",
-                                value: "{current.sound_design.decay_ms}",
                                 aria_label: "Sound decay duration",
                                 oninput: move |event| if let Ok(value) = event.value().parse::<u16>() {
-                                    { let mut current = settings.write(); let profile = current.profile; let mut design = sound_design_for(&current, profile); design.decay_ms = value.min(100); set_profile_sound_design(&mut current, profile, design); }
+                                    { let design = { let mut current = settings.write(); let profile = current.profile; let mut design = sound_design_for(&current, profile); design.decay_ms = value.min(100); set_profile_sound_design(&mut current, profile, design); design }; publish_sound_design(design_updates, command_sender, design.into()); }
                                 }
                             }
                             small { "0 – 100 ms · fall to sustain level" }
@@ -905,10 +926,9 @@ fn App() -> Element {
                             strong { "{current_design.sustain_percent}%" }
                             input { r#type: "range", min: "0", max: "100", step: "1",
                                 value: "{current_design.sustain_percent}",
-                                value: "{current.sound_design.sustain_percent}",
                                 aria_label: "Sound sustain level",
                                 oninput: move |event| if let Ok(value) = event.value().parse::<u8>() {
-                                    { let mut current = settings.write(); let profile = current.profile; let mut design = sound_design_for(&current, profile); design.sustain_percent = value.min(100); set_profile_sound_design(&mut current, profile, design); }
+                                    { let design = { let mut current = settings.write(); let profile = current.profile; let mut design = sound_design_for(&current, profile); design.sustain_percent = value.min(100); set_profile_sound_design(&mut current, profile, design); design }; publish_sound_design(design_updates, command_sender, design.into()); }
                                 }
                             }
                             small { "0 – 100% · held amplitude" }
@@ -918,10 +938,9 @@ fn App() -> Element {
                             strong { "{current_design.release_ms} ms" }
                             input { r#type: "range", min: "0", max: "100", step: "1",
                                 value: "{current_design.release_ms}",
-                                value: "{current.sound_design.release_ms}",
                                 aria_label: "Sound release duration",
                                 oninput: move |event| if let Ok(value) = event.value().parse::<u16>() {
-                                    { let mut current = settings.write(); let profile = current.profile; let mut design = sound_design_for(&current, profile); design.release_ms = value.min(100); set_profile_sound_design(&mut current, profile, design); }
+                                    { let design = { let mut current = settings.write(); let profile = current.profile; let mut design = sound_design_for(&current, profile); design.release_ms = value.min(100); set_profile_sound_design(&mut current, profile, design); design }; publish_sound_design(design_updates, command_sender, design.into()); }
                                 }
                             }
                             small { "0 – 100 ms · fade-out duration" }
@@ -954,6 +973,7 @@ fn App() -> Element {
                                     reset_sound_design(&mut current, profile);
                                     current.clone()
                                 };
+                                publish_sound_design(design_updates, command_sender, sound_design_for(&updated, updated.profile).into());
                                 match save_settings(updated) {
                                     Ok(()) => status.set("Sound design reset to defaults and saved.".to_string()),
                                     Err(error) => status.set(format!("Sound design reset, but could not save preferences: {error:#}")),
@@ -980,7 +1000,10 @@ fn App() -> Element {
                                             set_profile_sound_design(&mut updated, preset.profile, preset.design);
                                             match save_settings(updated.clone()) {
                                                 Ok(()) => {
-                                                    settings.set(updated);
+                                                    settings.set(updated.clone());
+                                                    if preset.profile == updated.profile {
+                                                        publish_sound_design(design_updates, command_sender, preset.design.into());
+                                                    }
                                                     status.set(format!("Imported sound design for {}.", preset.profile.sound_pack().name()));
                                                 }
                                                 Err(error) => status.set(format!("Preset validated but preferences could not be saved: {error:#}")),
@@ -1018,7 +1041,7 @@ fn App() -> Element {
                                 "Export preset"
                             }
                         }
-                        p { class: "designer-note", "Presets contain only one profile's pitch and ADSR values. Import validates the version and ranges before saving. Export never overwrites an existing file. Stop and restart monitoring to apply edits made during an active session." }
+                        p { class: "designer-note", "Presets contain one profile's pitch and ADSR values. Import validates before saving; export never overwrites. Active monitoring receives design changes live without restarting the audio stream." }
                     }
                 }
                 div { class: "panel",
@@ -1053,7 +1076,7 @@ fn App() -> Element {
                                 CustomPackCard {
                                     pack: pack,
                                     onselect: move |profile| {
-                                        select_profile(profile, settings, command_sender, status, selection_transition, selection_motion);
+                                        select_profile(profile, settings, command_sender, status, design_updates, selection_transition, selection_motion);
                                     },
                                     onexport: move |id| {
                                         export_custom_pack(id, export_manifest_path.read().clone(), status);
@@ -1168,7 +1191,7 @@ fn App() -> Element {
                                 class: "control-button",
                                 onclick: move |_| {
                                     audio_diagnostic.set("Starting audio output...".to_string());
-                                    start_runtime(settings.read().clone(), privacy_acknowledged(), command_sender, status_receiver, status);
+                                    start_runtime(settings.read().clone(), privacy_acknowledged(), command_sender, status_receiver, status, design_updates, shutdown_signal);
                                 },
                                 "Retry session"
                             }
@@ -1201,7 +1224,7 @@ fn App() -> Element {
                             class: "control-button",
                             onclick: move |_| {
                                 if let Some(sender) = command_sender.read().as_ref() {
-                                    let _ = sender.send(RuntimeCommand::TestSound);
+                                    let _ = sender.try_send(RuntimeCommand::TestSound);
                                 }
                             },
                             "Test sound"
@@ -1209,7 +1232,7 @@ fn App() -> Element {
                         button {
                             class: "control-button stop",
                             onclick: move |_| {
-                                stop_runtime(command_sender, status);
+                                stop_runtime(command_sender, shutdown_signal, status);
                             },
                             "Stop keyboard sounds"
                         }
@@ -1218,7 +1241,7 @@ fn App() -> Element {
                             class: "control-button",
                             disabled: command_sender.read().is_some() || !privacy_acknowledged(),
                             onclick: move |_| {
-                                start_runtime(settings.read().clone(), privacy_acknowledged(), command_sender, status_receiver, status);
+                                start_runtime(settings.read().clone(), privacy_acknowledged(), command_sender, status_receiver, status, design_updates, shutdown_signal);
                             },
                             if command_sender.read().is_some() { "Starting..." } else if !privacy_acknowledged() { "Review privacy notice first" } else { "Start keyboard sounds" }
                         }
@@ -1401,18 +1424,35 @@ fn CustomPackCard(
     }
 }
 
+fn publish_sound_design(
+    updates: Signal<Option<SoundDesignUpdates>>,
+    command_sender: Signal<Option<SyncSender<RuntimeCommand>>>,
+    design: SoundDesign,
+) {
+    if let Some(updates) = updates.read().as_ref() {
+        if updates.update(design).is_ok() {
+            if let Some(sender) = command_sender.read().as_ref() {
+                let _ = sender.try_send(RuntimeCommand::RefreshSoundDesign);
+            }
+        }
+    }
+}
+
 fn select_profile(
     profile: SwitchProfile,
     mut settings: Signal<Settings>,
-    command_sender: Signal<Option<Sender<RuntimeCommand>>>,
+    command_sender: Signal<Option<SyncSender<RuntimeCommand>>>,
     mut status: Signal<String>,
+    design_updates: Signal<Option<SoundDesignUpdates>>,
     mut selection_transition: Signal<Option<(StyleTransition<f64>, Instant)>>,
     mut selection_motion: Signal<f64>,
 ) {
     settings.write().profile = profile;
     if let Some(sender) = command_sender.read().as_ref() {
-        let _ = sender.send(RuntimeCommand::SetProfile(profile.audio_profile()));
+        let _ = sender.try_send(RuntimeCommand::SetProfile(profile.audio_profile()));
     }
+    let selected_design = sound_design_for(&settings.read(), profile);
+    publish_sound_design(design_updates, command_sender, selected_design.into());
     let mut transition =
         StyleTransition::new(0.0_f64, 1.0, TransitionSpec::new(520.0, Ease::InOutCubic));
     transition.play(0.0);

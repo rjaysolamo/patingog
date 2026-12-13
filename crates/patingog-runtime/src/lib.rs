@@ -1,5 +1,7 @@
 //! Connects privacy-safe keyboard actions to the audio output engine.
 
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 #[cfg(test)]
 use std::sync::mpsc::RecvError;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, TryRecvError};
@@ -7,7 +9,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, bail};
-use patingog_audio::AudioOutput;
+use patingog_audio::{AudioOutput, SoundDesignUpdates};
 use patingog_core::{KeyAction, SoundDesign, SwitchProfile};
 use patingog_input::InputEventReceiver;
 
@@ -17,6 +19,7 @@ pub enum RuntimeCommand {
     SetVolume(u8),
     SetMuted(bool),
     SetProfile(SwitchProfile),
+    RefreshSoundDesign,
     TestSound,
     Shutdown,
 }
@@ -98,7 +101,7 @@ impl AudioEventLoop {
     /// Applies live controls and plays input actions until shutdown is requested.
     pub fn run_with_commands(self, commands: Receiver<RuntimeCommand>) -> Result<()> {
         let Self { receiver, output } = self;
-        consume_audio_events_with_commands(receiver, commands, output, None)
+        consume_audio_events_with_commands(receiver, commands, output, None, None, None)
     }
 
     /// Applies live controls and reports audio recovery updates to the caller.
@@ -108,7 +111,26 @@ impl AudioEventLoop {
         status: Sender<(String, bool)>,
     ) -> Result<()> {
         let Self { receiver, output } = self;
-        consume_audio_events_with_commands(receiver, commands, output, Some(status))
+        consume_audio_events_with_commands(receiver, commands, output, Some(status), None, None)
+    }
+
+    /// Applies live sound-design updates without restarting the CPAL stream.
+    pub fn run_with_commands_and_status_and_design_updates(
+        self,
+        commands: Receiver<RuntimeCommand>,
+        status: Sender<(String, bool)>,
+        design_updates: SoundDesignUpdates,
+        shutdown: Arc<AtomicBool>,
+    ) -> Result<()> {
+        let Self { receiver, output } = self;
+        consume_audio_events_with_commands(
+            receiver,
+            commands,
+            output,
+            Some(status),
+            Some(design_updates),
+            Some(shutdown),
+        )
     }
 
     /// Plays input actions on the calling thread until shutdown is requested.
@@ -263,23 +285,59 @@ fn consume_audio_events_with_commands(
     commands: Receiver<RuntimeCommand>,
     mut output: AudioOutput,
     status: Option<Sender<(String, bool)>>,
+    design_updates: Option<SoundDesignUpdates>,
+    shutdown: Option<Arc<AtomicBool>>,
 ) -> Result<()> {
     let mut attempts = 0;
     let mut retry_at = None;
+    let mut rejected_design = None;
     loop {
-        match commands.try_recv() {
-            Ok(RuntimeCommand::Shutdown) | Err(TryRecvError::Disconnected) => return Ok(()),
-            Ok(RuntimeCommand::SetVolume(volume)) => output.set_volume(volume)?,
-            Ok(RuntimeCommand::SetMuted(muted)) => output.set_muted(muted),
-            Ok(RuntimeCommand::SetProfile(profile)) => output.set_profile(profile),
-            Ok(RuntimeCommand::TestSound) => trigger_or_recover(
-                &mut output,
-                KeyAction::Press,
-                &mut attempts,
-                &mut retry_at,
-                status.as_ref(),
-            )?,
-            Err(TryRecvError::Empty) => {}
+        if shutdown
+            .as_ref()
+            .is_some_and(|signal| signal.load(Ordering::Acquire))
+        {
+            return Ok(());
+        }
+        loop {
+            match commands.try_recv() {
+                Ok(RuntimeCommand::Shutdown) | Err(TryRecvError::Disconnected) => return Ok(()),
+                Ok(RuntimeCommand::SetVolume(volume)) => output.set_volume(volume)?,
+                Ok(RuntimeCommand::SetMuted(muted)) => output.set_muted(muted),
+                Ok(RuntimeCommand::SetProfile(profile)) => output.set_profile(profile),
+                Ok(RuntimeCommand::RefreshSoundDesign) => {}
+                Ok(RuntimeCommand::TestSound) => trigger_or_recover(
+                    &mut output,
+                    KeyAction::Press,
+                    &mut attempts,
+                    &mut retry_at,
+                    status.as_ref(),
+                )?,
+                Err(TryRecvError::Empty) => break,
+            }
+        }
+        if let Some(updates) = &design_updates {
+            let requested = updates.current();
+            if requested == output.sound_design() {
+                rejected_design = None;
+            } else if rejected_design != Some(requested) {
+                match output.set_sound_design(requested) {
+                    Ok(()) => {
+                        rejected_design = None;
+                        if let Some(status) = &status {
+                            let _ = status.send(("Live sound design applied.".to_string(), true));
+                        }
+                    }
+                    Err(error) => {
+                        rejected_design = Some(requested);
+                        if let Some(status) = &status {
+                            let _ = status.send((
+                                format!("Live sound design was rejected; previous sound remains active: {error:#}"),
+                                true,
+                            ));
+                        }
+                    }
+                }
+            }
         }
         recover_if_needed(&mut output, &mut attempts, &mut retry_at, status.as_ref())?;
         match receiver.recv_timeout(Duration::from_millis(25)) {

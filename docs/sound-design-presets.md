@@ -28,4 +28,4 @@ Imports reject unknown versions, invalid JSON, values outside these ranges, non-
 
 Exports require an absolute destination path and create a new file. Existing files are never overwritten. A preset contains only the profile identifier and synthesis settings; it does not include audio recordings, keyboard input, or personal data.
 
-The settings remain local to the device. Sound-design changes are used by previews and the next keyboard session; restart active monitoring to apply them.
+The settings remain local to the device. Previews use the selected profile's current design. While monitoring is active, new designs are pre-rendered on the runtime thread and atomically published to the audio callback without restarting the CPAL stream. Invalid designs are rejected while the previous sound remains active.
