@@ -1250,13 +1250,15 @@ mod favorite_tests {
 
     #[test]
     fn reset_sound_design_restores_and_persists_deterministic_defaults() {
-        let mut settings = super::Settings::default();
-        settings.sound_design = super::SoundDesignSettings {
-            pitch_percent: 175,
-            attack_ms: 45,
-            decay_ms: 30,
-            sustain_percent: 65,
-            release_ms: 80,
+        let mut settings = super::Settings {
+            sound_design: super::SoundDesignSettings {
+                pitch_percent: 175,
+                attack_ms: 45,
+                decay_ms: 30,
+                sustain_percent: 65,
+                release_ms: 80,
+            },
+            ..super::Settings::default()
         };
 
         let profile = settings.profile;
