@@ -81,8 +81,9 @@ write to this queue and remain non-blocking. UI controls use non-blocking
 `try_send` and report a full queue rather than freezing the interface;
 shutdown delivery is delegated to a helper thread. If the runtime falls behind,
 the worker-side bounded input channel eventually fills and drops new events
-rather than allowing memory use to grow without limit. The runtime drains
-queued commands before its next bounded wait.
+rather than allowing memory use to grow without limit. The runtime processes at
+most 64 commands per cycle, checks audio recovery, and then performs its bounded
+wait; a continuously busy command queue cannot starve recovery checks.
 
 Performance work must preserve the privacy contract: no characters, key
 identities, or typed text are recorded or transmitted.
