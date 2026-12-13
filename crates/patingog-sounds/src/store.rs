@@ -280,12 +280,66 @@ fn write_new_atomic(destination: &Path, bytes: &[u8], id: &str) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::CustomSoundPackStore;
+    use crate::{
+        SoundPackArchiveAsset, SoundPackArchiveManifest, SoundPackAsset, SoundPackAssetDescriptor,
+        SoundPackAssetFormat, export_archive,
+    };
+    use patingog_core::SwitchProfile;
+    use sha2::{Digest, Sha256};
     use std::fs;
     use std::path::PathBuf;
     use std::sync::atomic::{AtomicU64, Ordering};
     use std::time::{SystemTime, UNIX_EPOCH};
 
     static NEXT_TEMPORARY_DIRECTORY: AtomicU64 = AtomicU64::new(0);
+
+
+    fn valid_archive_bytes() -> anyhow::Result<Vec<u8>> {
+        let sample_rate = 8_000_u32;
+        let sample_count = 960_u32;
+        let data_bytes = sample_count * 2;
+        let mut wav = Vec::with_capacity(44 + data_bytes as usize);
+        wav.extend_from_slice(b"RIFF");
+        wav.extend_from_slice(&(36 + data_bytes).to_le_bytes());
+        wav.extend_from_slice(b"WAVEfmt ");
+        wav.extend_from_slice(&16_u32.to_le_bytes());
+        wav.extend_from_slice(&1_u16.to_le_bytes());
+        wav.extend_from_slice(&1_u16.to_le_bytes());
+        wav.extend_from_slice(&sample_rate.to_le_bytes());
+        wav.extend_from_slice(&(sample_rate * 2).to_le_bytes());
+        wav.extend_from_slice(&2_u16.to_le_bytes());
+        wav.extend_from_slice(&16_u16.to_le_bytes());
+        wav.extend_from_slice(b"data");
+        wav.extend_from_slice(&data_bytes.to_le_bytes());
+        wav.resize(44 + data_bytes as usize, 0);
+
+        let hash = format!("{:x}", Sha256::digest(&wav));
+        let asset = SoundPackAsset::new(SoundPackAssetDescriptor {
+            path: "assets/thock-press.wav".to_owned(),
+            format: SoundPackAssetFormat::WavPcm16Mono,
+            size_bytes: u32::try_from(wav.len())?,
+            duration_ms: 120,
+            sample_rate_hz: sample_rate,
+            sha256: hash,
+            license: "CC0-1.0".to_owned(),
+            attribution: "Recorded by PATINGOG contributor".to_owned(),
+            source: "https://example.invalid/recording".to_owned(),
+        })?;
+        let manifest = SoundPackArchiveManifest::new(
+            "sample-pack",
+            "Sample Pack",
+            "Validated store test archive",
+            SwitchProfile::Thock,
+            vec![asset],
+        )?;
+        export_archive(
+            &manifest,
+            &[SoundPackArchiveAsset::new(
+                "assets/thock-press.wav",
+                wav,
+            )],
+        )
+    }
 
     const VALID: &str = r#"{
         "version": 1,
@@ -363,6 +417,65 @@ mod tests {
         fs::remove_dir(root)?;
         Ok(())
     }
+
+    #[test]
+    fn imports_lists_exports_and_removes_archives_without_overwriting() -> anyhow::Result<()> {
+        let root = temporary_directory();
+        let store = CustomSoundPackStore::open(&root)?;
+        let bytes = valid_archive_bytes()?;
+
+        let imported = store.import_archive_bytes(&bytes)?;
+        assert_eq!(imported.manifest().id(), "sample-pack");
+        assert_eq!(store.list_archives()?.len(), 1);
+        assert!(store.import_archive_bytes(&bytes).is_err());
+
+        let exported = root.with_extension("export.zip");
+        store.export_archive_to("sample-pack", &exported)?;
+        assert_eq!(fs::read(&exported)?, bytes);
+        assert!(store.export_archive_to("sample-pack", &exported).is_err());
+
+        store.remove_archive("sample-pack")?;
+        assert!(store.list_archives()?.is_empty());
+
+        fs::remove_file(exported)?;
+        fs::remove_dir(root)?;
+        Ok(())
+    }
+
+    #[test]
+    fn invalid_archive_import_does_not_create_a_store_entry() -> anyhow::Result<()> {
+        let root = temporary_directory();
+        let store = CustomSoundPackStore::open(&root)?;
+
+        assert!(store.import_archive_bytes(b"not a ZIP archive").is_err());
+        assert!(store.list_archives()?.is_empty());
+
+        fs::remove_dir(root)?;
+        Ok(())
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn rejects_symlinked_archive_sources() -> anyhow::Result<()> {
+        use std::os::unix::fs::symlink;
+
+        let root = temporary_directory();
+        fs::create_dir(&root)?;
+        let source = root.with_extension("source.zip");
+        let link = root.join("linked.zip");
+        fs::write(&source, valid_archive_bytes()?)?;
+        symlink(&source, &link)?;
+
+        let store = CustomSoundPackStore::open(root.join("store"))?;
+        assert!(store.import_archive_from(&link).is_err());
+
+        fs::remove_file(link)?;
+        fs::remove_file(source)?;
+        fs::remove_dir(root.join("store"))?;
+        fs::remove_dir(root)?;
+        Ok(())
+    }
+
     #[cfg(unix)]
     #[test]
     fn rejects_symlinked_storage_root() -> anyhow::Result<()> {
