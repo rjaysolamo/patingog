@@ -7,7 +7,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, bail};
-use patingog_audio::AudioOutput;
+use patingog_audio::{AudioOutput, SoundDesignUpdates};
 use patingog_core::{KeyAction, SoundDesign, SwitchProfile};
 use patingog_input::InputEventReceiver;
 
@@ -108,7 +108,24 @@ impl AudioEventLoop {
         status: Sender<(String, bool)>,
     ) -> Result<()> {
         let Self { receiver, output } = self;
-        consume_audio_events_with_commands(receiver, commands, output, Some(status))
+        consume_audio_events_with_commands(receiver, commands, output, Some(status), None)
+    }
+
+    /// Applies live sound-design updates without restarting the CPAL stream.
+    pub fn run_with_commands_and_status_and_design_updates(
+        self,
+        commands: Receiver<RuntimeCommand>,
+        status: Sender<(String, bool)>,
+        design_updates: SoundDesignUpdates,
+    ) -> Result<()> {
+        let Self { receiver, output } = self;
+        consume_audio_events_with_commands(
+            receiver,
+            commands,
+            output,
+            Some(status),
+            Some(design_updates),
+        )
     }
 
     /// Plays input actions on the calling thread until shutdown is requested.
@@ -263,6 +280,7 @@ fn consume_audio_events_with_commands(
     commands: Receiver<RuntimeCommand>,
     mut output: AudioOutput,
     status: Option<Sender<(String, bool)>>,
+    design_updates: Option<SoundDesignUpdates>,
 ) -> Result<()> {
     let mut attempts = 0;
     let mut retry_at = None;
@@ -280,6 +298,16 @@ fn consume_audio_events_with_commands(
                 status.as_ref(),
             )?,
             Err(TryRecvError::Empty) => {}
+        }
+        if let Some(updates) = &design_updates {
+            let requested = updates.load();
+            if requested != output.sound_design() {
+                output.set_sound_design(requested)
+                    .context("could not apply live sound design")?;
+                if let Some(status) = &status {
+                    let _ = status.send(("Live sound design applied.".to_string(), true));
+                }
+            }
         }
         recover_if_needed(&mut output, &mut attempts, &mut retry_at, status.as_ref())?;
         match receiver.recv_timeout(Duration::from_millis(25)) {
