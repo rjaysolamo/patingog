@@ -176,6 +176,242 @@ impl CustomSoundPack {
     }
 }
 
+/// Maximum number of licensed audio assets in an archive manifest.
+pub const MAX_PACK_ASSETS: usize = 8;
+/// Maximum size of one declared audio asset.
+pub const MAX_PACK_ASSET_BYTES: u32 = 128 * 1024;
+/// Maximum combined size of declared audio assets.
+pub const MAX_PACK_TOTAL_BYTES: u32 = 512 * 1024;
+/// Maximum duration of one declared audio asset.
+pub const MAX_PACK_ASSET_DURATION_MS: u16 = 250;
+
+/// The only audio encoding allowed by the first asset-bearing pack format.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SoundPackAssetFormat {
+    WavPcm16Mono,
+}
+
+/// Validated metadata for one audio asset in an asset-bearing pack.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct SoundPackAsset {
+    path: String,
+    format: SoundPackAssetFormat,
+    size_bytes: u32,
+    duration_ms: u16,
+    sample_rate_hz: u32,
+    sha256: String,
+    license: String,
+    attribution: String,
+    source: String,
+}
+
+impl SoundPackAsset {
+    /// Validates a declared audio asset without opening or decoding its bytes.
+    pub fn validate(&self) -> Result<()> {
+        let mut components = self.path.split('/');
+        let directory = components.next().unwrap_or_default();
+        let filename = components.next().unwrap_or_default();
+        let stem = filename.strip_suffix(".wav").unwrap_or_default();
+        ensure!(
+            directory == "assets"
+                && !stem.is_empty()
+                && components.next().is_none()
+                && stem.bytes().all(|byte| {
+                    byte.is_ascii_lowercase()
+                        || byte.is_ascii_digit()
+                        || byte == b'-'
+                        || byte == b'_'
+                })
+                && !filename.starts_with('.'),
+            "asset path must be assets/<lowercase-name>.wav"
+        );
+        ensure!(
+            self.size_bytes > 0 && self.size_bytes <= MAX_PACK_ASSET_BYTES,
+            "asset size must be between 1 byte and 128 KiB"
+        );
+        ensure!(
+            self.duration_ms > 0 && self.duration_ms <= MAX_PACK_ASSET_DURATION_MS,
+            "asset duration must be between 1 and 250 ms"
+        );
+        ensure!(
+            (8_000..=192_000).contains(&self.sample_rate_hz),
+            "asset sample rate must be between 8 kHz and 192 kHz"
+        );
+        let minimum_pcm_bytes = self
+            .sample_rate_hz
+            .checked_mul(u32::from(self.duration_ms))
+            .and_then(|samples_ms| samples_ms.checked_mul(2))
+            .context("asset duration and sample rate overflowed")?
+            / 1_000
+            + 44;
+        ensure!(
+            self.size_bytes >= minimum_pcm_bytes,
+            "declared WAV size is too small for its duration and sample rate"
+        );
+        ensure!(
+            self.sha256.len() == 64
+                && self
+                    .sha256
+                    .bytes()
+                    .all(|byte| { byte.is_ascii_hexdigit() && !byte.is_ascii_uppercase() }),
+            "asset SHA-256 must be 64 lowercase hexadecimal characters"
+        );
+        ensure!(
+            !self.license.trim().is_empty()
+                && self.license.len() <= 80
+                && self
+                    .license
+                    .chars()
+                    .all(|character| !character.is_control()),
+            "asset license must contain 1-80 non-control bytes"
+        );
+        ensure!(
+            !self.attribution.trim().is_empty()
+                && self.attribution.len() <= 160
+                && self
+                    .attribution
+                    .chars()
+                    .all(|character| !character.is_control()),
+            "asset attribution must contain 1-160 non-control bytes"
+        );
+        ensure!(
+            !self.source.trim().is_empty()
+                && self.source.len() <= 256
+                && self.source.chars().all(|character| !character.is_control()),
+            "asset source/provenance must contain 1-256 non-control bytes"
+        );
+        match self.format {
+            SoundPackAssetFormat::WavPcm16Mono => Ok(()),
+        }
+    }
+
+    /// Returns the archive-relative asset path.
+    #[must_use]
+    pub fn path(&self) -> &str {
+        &self.path
+    }
+
+    /// Returns the required license identifier or license description.
+    #[must_use]
+    pub fn license(&self) -> &str {
+        &self.license
+    }
+
+    /// Returns the asset attribution.
+    #[must_use]
+    pub fn attribution(&self) -> &str {
+        &self.attribution
+    }
+}
+
+/// Version 2 manifest for a sound pack containing licensed audio assets.
+///
+/// This type validates metadata only. Archive extraction and WAV decoding are
+/// separate operations and must enforce the same limits on actual file bytes.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct SoundPackArchiveManifest {
+    version: u32,
+    id: String,
+    name: String,
+    description: String,
+    profile: String,
+    assets: Vec<SoundPackAsset>,
+}
+
+impl SoundPackArchiveManifest {
+    /// Parses and validates a version 2 asset-bearing manifest.
+    pub fn parse(json: &str) -> Result<Self> {
+        ensure!(
+            json.len() <= MAX_MANIFEST_BYTES,
+            "sound-pack manifest exceeds the 16 KiB limit"
+        );
+        let manifest: Self = serde_json::from_str(json)
+            .context("could not parse sound-pack archive manifest JSON")?;
+        manifest.validate()?;
+        Ok(manifest)
+    }
+
+    /// Validates all pack metadata and enforces aggregate asset limits.
+    pub fn validate(&self) -> Result<()> {
+        ensure!(
+            self.version == 2,
+            "unsupported sound-pack archive manifest version: {}",
+            self.version
+        );
+        ensure!(
+            !self.id.is_empty()
+                && self.id.len() <= 48
+                && self.id.bytes().all(|byte| {
+                    byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-'
+                })
+                && self.id.as_bytes()[0].is_ascii_lowercase()
+                && (self.id.as_bytes()[self.id.len() - 1].is_ascii_lowercase()
+                    || self.id.as_bytes()[self.id.len() - 1].is_ascii_digit()),
+            "pack id must be 1-48 lowercase ASCII letters or digits, with internal hyphens"
+        );
+        ensure!(
+            !self.name.trim().is_empty() && self.name.len() <= 64,
+            "pack name must contain 1-64 bytes"
+        );
+        ensure!(
+            self.name.chars().all(|character| !character.is_control()),
+            "pack name must not contain control characters"
+        );
+        ensure!(
+            !self.description.trim().is_empty() && self.description.len() <= 160,
+            "pack description must contain 1-160 bytes"
+        );
+        ensure!(
+            self.description
+                .chars()
+                .all(|character| !character.is_control()),
+            "pack description must not contain control characters"
+        );
+        SwitchProfile::from_str(&self.profile)
+            .context("sound-pack profile is not supported by this PATINGOG version")?;
+        ensure!(
+            !self.assets.is_empty() && self.assets.len() <= MAX_PACK_ASSETS,
+            "pack must contain 1-8 audio assets"
+        );
+
+        let mut total_bytes = 0_u32;
+        for (index, asset) in self.assets.iter().enumerate() {
+            asset
+                .validate()
+                .with_context(|| format!("invalid sound-pack asset {index}"))?;
+            ensure!(
+                !self.assets[..index]
+                    .iter()
+                    .any(|previous| previous.path == asset.path),
+                "sound-pack asset paths must be unique"
+            );
+            total_bytes = total_bytes
+                .checked_add(asset.size_bytes)
+                .context("sound-pack asset size total overflowed")?;
+        }
+        ensure!(
+            total_bytes <= MAX_PACK_TOTAL_BYTES,
+            "combined sound-pack assets exceed 512 KiB"
+        );
+        Ok(())
+    }
+
+    /// Returns the stable pack ID.
+    #[must_use]
+    pub fn id(&self) -> &str {
+        &self.id
+    }
+
+    /// Returns the validated asset metadata.
+    #[must_use]
+    pub fn assets(&self) -> &[SoundPackAsset] {
+        &self.assets
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::{CustomSoundPack, MANIFEST_VERSION, MAX_MANIFEST_BYTES};
@@ -189,6 +425,25 @@ mod tests {
         "name": "Warm Thock",
         "description": "A user-named thock preset",
         "profile": "thock"
+    }"#;
+
+    const VALID_ASSET_MANIFEST: &str = r#"{
+        "version": 2,
+        "id": "licensed-thock",
+        "name": "Licensed Thock",
+        "description": "A pack with one licensed sample",
+        "profile": "thock",
+        "assets": [{
+            "path": "assets/thock-press.wav",
+            "format": "wav_pcm16_mono",
+            "size_bytes": 12000,
+            "duration_ms": 120,
+            "sample_rate_hz": 48000,
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "license": "CC-BY-4.0",
+            "attribution": "Recorded by Example Contributor",
+            "source": "https://example.invalid/recording"
+        }]
     }"#;
 
     fn temporary_path() -> PathBuf {
@@ -255,5 +510,105 @@ mod tests {
         assert!(pack.write_new(&path).is_err());
         fs::remove_file(path)?;
         Ok(())
+    }
+
+    #[test]
+    fn validates_asset_manifest_with_license_and_provenance() -> anyhow::Result<()> {
+        let manifest = super::SoundPackArchiveManifest::parse(VALID_ASSET_MANIFEST)?;
+        assert_eq!(manifest.id(), "licensed-thock");
+        assert_eq!(manifest.assets().len(), 1);
+        assert_eq!(manifest.assets()[0].license(), "CC-BY-4.0");
+        assert_eq!(manifest.assets()[0].path(), "assets/thock-press.wav");
+        Ok(())
+    }
+
+    #[test]
+    fn rejects_asset_path_traversal_and_absolute_paths() {
+        for unsafe_path in [
+            "../escape.wav",
+            "assets/../../escape.wav",
+            "/assets/press.wav",
+            "assets\\\\press.wav",
+            "assets/Press.wav",
+        ] {
+            let json = VALID_ASSET_MANIFEST.replace("assets/thock-press.wav", unsafe_path);
+            assert!(super::SoundPackArchiveManifest::parse(&json).is_err());
+        }
+    }
+
+    #[test]
+    fn rejects_missing_license_invalid_digest_and_oversized_assets() {
+        let missing_license = VALID_ASSET_MANIFEST.replace("CC-BY-4.0", " ");
+        assert!(super::SoundPackArchiveManifest::parse(&missing_license).is_err());
+
+        let invalid_digest = VALID_ASSET_MANIFEST.replace(
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        );
+        assert!(super::SoundPackArchiveManifest::parse(&invalid_digest).is_err());
+
+        let oversized =
+            VALID_ASSET_MANIFEST.replace("\"size_bytes\": 12000", "\"size_bytes\": 131073");
+        assert!(super::SoundPackArchiveManifest::parse(&oversized).is_err());
+    }
+
+    #[test]
+    fn rejects_duplicate_asset_paths_and_unknown_archive_versions() {
+        let duplicated = VALID_ASSET_MANIFEST.replace(
+            "}]",
+            r#"}, {"path":"assets/thock-press.wav","format":"wav_pcm16_mono","size_bytes":12000,"duration_ms":120,"sample_rate_hz":48000,"sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","license":"CC-BY-4.0","attribution":"Contributor","source":"original"}]"#,
+        );
+        assert!(super::SoundPackArchiveManifest::parse(&duplicated).is_err());
+        let unknown_version = VALID_ASSET_MANIFEST.replace("\"version\": 2", "\"version\": 3");
+        assert!(super::SoundPackArchiveManifest::parse(&unknown_version).is_err());
+    }
+
+    #[test]
+    fn rejects_aggregate_asset_size_above_pack_limit() -> anyhow::Result<()> {
+        let mut manifest: serde_json::Value = serde_json::from_str(VALID_ASSET_MANIFEST)?;
+        let assets = manifest
+            .get_mut("assets")
+            .and_then(serde_json::Value::as_array_mut)
+            .ok_or_else(|| anyhow::anyhow!("asset manifest must contain an array"))?;
+        let template = assets
+            .first()
+            .cloned()
+            .ok_or_else(|| anyhow::anyhow!("asset manifest must contain an asset"))?;
+        assets.clear();
+
+        for index in 0..5 {
+            let mut asset = template.clone();
+            asset["path"] = serde_json::Value::String(format!("assets/sample-{index}.wav"));
+            asset["size_bytes"] = serde_json::Value::from(super::MAX_PACK_ASSET_BYTES);
+            assets.push(asset);
+        }
+
+        let json = serde_json::to_string(&manifest)?;
+        assert!(super::SoundPackArchiveManifest::parse(&json).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn rejects_invalid_asset_format_duration_rate_and_required_metadata() {
+        for (from, to) in [
+            ("\"format\": \"wav_pcm16_mono\"", "\"format\": \"mp3\""),
+            ("\"duration_ms\": 120", "\"duration_ms\": 0"),
+            ("\"sample_rate_hz\": 48000", "\"sample_rate_hz\": 7999"),
+            ("\"size_bytes\": 12000", "\"size_bytes\": 0"),
+            (
+                "\"attribution\": \"Recorded by Example Contributor\"",
+                "\"attribution\": \" \"",
+            ),
+            (
+                "\"source\": \"https://example.invalid/recording\"",
+                "\"source\": \" \"",
+            ),
+        ] {
+            let json = VALID_ASSET_MANIFEST.replace(from, to);
+            assert!(
+                super::SoundPackArchiveManifest::parse(&json).is_err(),
+                "manifest unexpectedly accepted replacement: {to}"
+            );
+        }
     }
 }
