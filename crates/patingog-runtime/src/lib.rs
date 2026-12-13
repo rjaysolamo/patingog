@@ -300,7 +300,7 @@ fn consume_audio_events_with_commands(
             Err(TryRecvError::Empty) => {}
         }
         if let Some(updates) = &design_updates {
-            let requested = updates.load();
+            let requested = updates.current();
             if requested != output.sound_design() {
                 output.set_sound_design(requested)
                     .context("could not apply live sound design")?;
