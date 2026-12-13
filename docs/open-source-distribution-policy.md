@@ -2,15 +2,15 @@
 
 ## Decision status
 
-**Maintainer approval required.** This document records a proposed policy for review; it is not a license grant and does not replace a canonical `LICENSE` file.
+**Selected: MIT OR Apache-2.0.** PATINGOG-authored source code, documentation, and code examples in this repository are offered under either the MIT License or Apache License, Version 2.0, at the user’s option. The complete texts are provided in [LICENSE-MIT](../LICENSE-MIT) and [LICENSE-APACHE](../LICENSE-APACHE).
 
 ### Proposed source-code license
 
-Use **MIT OR Apache-2.0** for PATINGOG-authored Rust source code, documentation, and code examples, subject to a dependency-license compatibility review and explicit maintainer approval.
+Use **MIT OR Apache-2.0** for PATINGOG-authored Rust source code, documentation, and code examples, subject to the scope and exclusions described in this policy.
 
 This dual-license choice is common in the Rust ecosystem and gives downstream users a permissive option while retaining the Apache-2.0 patent grant. It must not be applied retroactively to contributions or third-party material without confirming the relevant rights.
 
-After approval, the repository should:
+The repository now:
 
 1. Add complete, canonical MIT and Apache-2.0 license texts (or the project's approved dual-license representation) at the repository root.
 2. Set `license = "MIT OR Apache-2.0"` in every publishable Cargo package manifest. Keep non-publishable application manifests consistent where useful.
@@ -18,7 +18,7 @@ After approval, the repository should:
 4. Verify that the package metadata, license files, and README all agree.
 5. Review all direct and transitive dependency licenses using the lockfile and package metadata; record exceptions or incompatibilities before release.
 
-No license file or Cargo license field is added by this proposal because the maintainer has not yet approved the decision.
+The source-code license does not relicense third-party dependencies, recordings, artwork, fonts, logos, screenshots, or other third-party material. Existing contributions remain subject to the rights and terms under which they were submitted.
 
 ## Sound recordings and other non-code assets
 
@@ -58,7 +58,7 @@ Before enabling a formal Developer Certificate of Origin or Contributor License 
 
 ## Release checklist
 
-- [ ] Maintainer approves the source-code license choice.
+- [x] Maintainer selected MIT OR Apache-2.0 for project-authored source code.
 - [ ] Canonical license files are added and match all Cargo metadata and README statements.
 - [ ] Direct and transitive dependency license compatibility is reviewed.
 - [ ] Every bundled non-code asset has verified provenance and redistribution rights.
@@ -68,4 +68,4 @@ Before enabling a formal Developer Certificate of Origin or Contributor License 
 
 ## Scope and disclaimer
 
-This is a project policy proposal, not legal advice. It does not certify that existing dependencies or assets are license-compatible. The maintainer must approve the license choice and complete the dependency and asset audits before the project claims that the repository has finalized its licensing policy.
+This is not legal advice. It does not certify that existing dependencies or assets are license-compatible. Complete the dependency and asset audits before claiming that the entire distribution is cleared for release.
