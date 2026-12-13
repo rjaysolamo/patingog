@@ -288,7 +288,9 @@ mod tests {
     use zip::write::SimpleFileOptions;
     use zip::{CompressionMethod, ZipWriter};
 
-    use crate::{SoundPackArchiveManifest, SoundPackAsset, SoundPackAssetFormat};
+    use crate::{
+        SoundPackArchiveManifest, SoundPackAsset, SoundPackAssetDescriptor, SoundPackAssetFormat,
+    };
 
     fn valid_wav() -> Vec<u8> {
         const SAMPLE_RATE: u32 = 8_000;
@@ -316,17 +318,17 @@ mod tests {
     }
 
     fn manifest_for(bytes: &[u8], hash: String) -> Result<SoundPackArchiveManifest> {
-        let asset = SoundPackAsset::new(
-            "assets/thock-press.wav",
-            SoundPackAssetFormat::WavPcm16Mono,
-            u32::try_from(bytes.len())?,
-            120,
-            8_000,
-            hash,
-            "CC0-1.0",
-            "Recorded by PATINGOG contributor",
-            "https://example.invalid/recording",
-        )?;
+        let asset = SoundPackAsset::new(SoundPackAssetDescriptor {
+            path: "assets/thock-press.wav".to_owned(),
+            format: SoundPackAssetFormat::WavPcm16Mono,
+            size_bytes: u32::try_from(bytes.len())?,
+            duration_ms: 120,
+            sample_rate_hz: 8_000,
+            sha256: hash,
+            license: "CC0-1.0".to_owned(),
+            attribution: "Recorded by PATINGOG contributor".to_owned(),
+            source: "https://example.invalid/recording".to_owned(),
+        })?;
         SoundPackArchiveManifest::new(
             "sample-pack",
             "Sample Pack",
