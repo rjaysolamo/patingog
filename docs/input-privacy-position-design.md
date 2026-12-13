@@ -88,6 +88,46 @@ Before any position-aware event API or dependent per-key/spatial feature is merg
 - This proposal introduces no position-aware code and does not change runtime behavior.
 - Action-only input remains the sole supported mode until all gates are met.
 
+## Proposed v1 physical-position vocabulary (not approved for runtime use)
+
+To resolve the finite-set question, propose a single **US ANSI 104-key geometry profile** for the first position-aware release. Identifiers describe physical slots, not the legends printed on keycaps and not characters produced by a layout.
+
+The normalized vocabulary is a closed set with these groups:
+
+| Physical row or cluster | Position identifiers |
+| --- | --- |
+| Function row | `Escape`, `F1`–`F12`, `PrintScreen`, `ScrollLock`, `Pause` |
+| Number row | `Backquote`, `Digit1`–`Digit0`, `Minus`, `Equal`, `Backspace` |
+| Q row | `Tab`, `KeyQ`–`KeyP`, `BracketLeft`, `BracketRight`, `Backslash` |
+| Home row | `CapsLock`, `KeyA`–`KeyL`, `Semicolon`, `Quote`, `Enter` |
+| Shift row | `ShiftLeft`, `KeyZ`–`KeyM`, `Comma`, `Period`, `Slash`, `ShiftRight` |
+| Bottom row | `ControlLeft`, `MetaLeft`, `AltLeft`, `Space`, `AltRight`, `MetaRight`, `ContextMenu`, `ControlRight` |
+| Navigation cluster | `Insert`, `Home`, `PageUp`, `Delete`, `End`, `PageDown` |
+| Arrow cluster | `ArrowUp`, `ArrowLeft`, `ArrowDown`, `ArrowRight` |
+| Numeric keypad | `NumLock`, `NumpadDivide`, `NumpadMultiply`, `NumpadSubtract`, `Numpad7`–`Numpad9`, `NumpadAdd`, `Numpad4`–`Numpad6`, `Numpad1`–`Numpad3`, `NumpadEnter`, `Numpad0`, `NumpadDecimal` |
+
+The enum must include an explicit `Unknown` sentinel for internal mapping results, but `Unknown` is never a configurable mapping key: adapters drop it before enqueueing. No catch-all integer or string variant is permitted.
+
+**Compatibility boundary:** v1 does not claim support for ISO extra keys, JIS-specific keys, vendor macro keys, Fn-layer keys, or non-ANSI geometry. Those positions are unmapped and dropped; they must never be guessed from a character or substituted with a nearby key. A future layout profile requires its own versioned table and tests.
+
+**Platform mapping requirements (deliberately no numeric constants in this proposal):**
+
+- macOS: use only the native physical keycode field inside the event-tap callback and map it through a reviewed, explicit table. Do not query characters or keyboard-layout translation APIs.
+- Windows: use only the low-level hook's scan-code and extended-key flag fields inside the callback. Do not read or map the virtual-key field. Review left/right modifier and navigation/numpad distinctions explicitly.
+- Linux: use only `EV_KEY` event codes inside the adapter. Map supported codes through an explicit table; do not expose device paths, names, or raw codes.
+
+Each platform table must map every supported identifier unambiguously, reject unknown values, and have native-OS tests. This document intentionally does not publish unverified numeric mappings or enable the feature. The current action-only contract remains unchanged.
+
+## Proposed versioning and opt-in boundary
+
+- Name the first profile `ansi-104-v1`; its identifier vocabulary is immutable once released.
+- Persist only the user's static position-to-sound assignments and the profile identifier. Never persist runtime events.
+- Unknown profile versions or position identifiers invalidate the position mapping and fall back to action-only mode; do not partially guess.
+- Store one explicit user setting for position-aware mode, defaulting to disabled. Disabling it immediately returns the runtime to action-only events.
+- Do not silently migrate, enable, or infer a profile from the operating system's keyboard layout.
+
+This is a concrete proposal for maintainer review, not authorization to change the runtime API. Approval still requires reviewed platform tables, native hardware tests, privacy copy, and all gates above.
+
 ## Review questions
 
 - Is the distinction between physical position and typed content clear to users?
