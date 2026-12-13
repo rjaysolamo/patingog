@@ -628,9 +628,9 @@ fn stop_mouse_input(
 
 fn permission_guidance() -> &'static str {
     if cfg!(target_os = "macos") {
-        "On macOS, open System Settings > Privacy & Security > Input Monitoring, enable PATINGOG, then quit and reopen the app."
+        "On macOS, open System Settings > Privacy & Security > Input Monitoring and enable PATINGOG. Press Start again after granting access."
     } else if cfg!(target_os = "windows") {
-        "On Windows, run PATINGOG in a normal interactive desktop session. Secure desktop screens are not supported; check security software if the hook is blocked."
+        "On Windows, run PATINGOG in a normal interactive desktop session. Secure desktop screens are not supported; check security software if the input hook is blocked."
     } else if cfg!(target_os = "linux") {
         "On Linux, grant your user access to the required /dev/input/event* devices through your distribution's input group or udev policy, then sign out and back in. Do not make input devices world-writable."
     } else {
@@ -726,7 +726,7 @@ fn save_settings(settings: Settings) -> Result<()> {
 #[component]
 fn App() -> Element {
     let mut settings = use_signal(Settings::default);
-    let mut status = use_signal(|| "Keyboard sounds are stopped.".to_string());
+    let mut status = use_signal(|| "Input sounds are stopped.".to_string());
     let mut audio_diagnostic = use_signal(|| "No audio errors reported.".to_string());
     let mut available_devices = use_signal(Vec::<String>::new);
     let mut command_sender = use_signal(|| None::<Sender<RuntimeCommand>>);
@@ -1347,7 +1347,7 @@ fn App() -> Element {
                     div { class: "panel-heading",
                         div {
                             h2 { "Audio output" }
-                            p { "Choose where PATINGOG plays keyboard sounds." }
+                            p { "Choose where PATINGOG plays keyboard and mouse click sounds." }
                         }
                         button {
                             class: "device-refresh-button",
