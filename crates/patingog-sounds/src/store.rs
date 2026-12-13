@@ -1,11 +1,17 @@
 //! Safe local storage for validated custom sound-pack manifests.
 
-use std::fs;
+use std::fs::{self, OpenOptions};
+use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use anyhow::{Context, Result, ensure};
 
-use crate::CustomSoundPack;
+use crate::{
+    CustomSoundPack, ImportedSoundPackArchive, MAX_SOUND_PACK_ARCHIVE_BYTES, import_archive,
+};
+
+static NEXT_TEMPORARY_FILE: AtomicU64 = AtomicU64::new(0);
 
 /// Manages imported custom packs in one application-owned directory.
 pub struct CustomSoundPackStore {
@@ -32,6 +38,81 @@ impl CustomSoundPackStore {
         let pack = CustomSoundPack::read(source)?;
         pack.write_new(&self.pack_path(pack.id())?)?;
         Ok(pack)
+    }
+
+    /// Imports a validated in-memory ZIP archive without replacing an existing pack ID.
+    pub fn import_archive_bytes(&self, bytes: &[u8]) -> Result<ImportedSoundPackArchive> {
+        let archive = import_archive(bytes)?;
+        let id = archive.manifest().id();
+        let path = self.archive_path(id)?;
+        write_new_atomic(&path, bytes, id)?;
+        Ok(archive)
+    }
+
+    /// Imports a ZIP archive from a regular file after enforcing its byte limit.
+    pub fn import_archive_from(&self, source: &Path) -> Result<ImportedSoundPackArchive> {
+        let bytes = read_archive_file(source)?;
+        self.import_archive_bytes(&bytes)
+    }
+
+    /// Returns all valid installed ZIP archives, sorted by stable pack ID.
+    pub fn list_archives(&self) -> Result<Vec<ImportedSoundPackArchive>> {
+        let entries = fs::read_dir(&self.directory)
+            .with_context(|| format!("could not read {}", self.directory.display()))?;
+        let mut archives = Vec::new();
+
+        for entry in entries {
+            let entry = entry.context("could not read a sound-pack directory entry")?;
+            let file_type = entry
+                .file_type()
+                .with_context(|| format!("could not inspect {}", entry.path().display()))?;
+            if !file_type.is_file()
+                || entry
+                    .path()
+                    .extension()
+                    .and_then(|extension| extension.to_str())
+                    != Some("zip")
+            {
+                continue;
+            }
+
+            let archive = import_archive(&read_archive_file(&entry.path())?)?;
+            ensure!(
+                entry.path().file_stem().and_then(|stem| stem.to_str())
+                    == Some(archive.manifest().id()),
+                "sound-pack archive filename does not match its manifest ID"
+            );
+            archives.push(archive);
+        }
+
+        archives.sort_unstable_by(|left, right| {
+            left.manifest().id().cmp(right.manifest().id())
+        });
+        Ok(archives)
+    }
+
+    /// Exports an installed ZIP archive to a new destination without overwriting files.
+    pub fn export_archive_to(&self, id: &str, destination: &Path) -> Result<()> {
+        let source = self.archive_path(id)?;
+        let bytes = read_archive_file(&source)?;
+        let archive = import_archive(&bytes)?;
+        ensure!(
+            archive.manifest().id() == id,
+            "sound-pack archive ID does not match its filename"
+        );
+        write_new_atomic(destination, &bytes, id)
+    }
+
+    /// Removes one installed ZIP archive by its validated stable ID.
+    pub fn remove_archive(&self, id: &str) -> Result<()> {
+        let path = self.archive_path(id)?;
+        let bytes = read_archive_file(&path)?;
+        let archive = import_archive(&bytes)?;
+        ensure!(
+            archive.manifest().id() == id,
+            "sound-pack archive ID does not match its filename"
+        );
+        fs::remove_file(&path).with_context(|| format!("could not remove {}", path.display()))
     }
 
     /// Returns all valid installed packs, sorted by stable ID.
@@ -100,19 +181,100 @@ impl CustomSoundPackStore {
     }
 
     fn pack_path(&self, id: &str) -> Result<PathBuf> {
-        ensure!(
-            !id.is_empty()
-                && id.len() <= 48
-                && id.bytes().all(|byte| {
-                    byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-'
-                })
-                && id.as_bytes()[0].is_ascii_lowercase()
-                && (id.as_bytes()[id.len() - 1].is_ascii_lowercase()
-                    || id.as_bytes()[id.len() - 1].is_ascii_digit()),
-            "invalid custom sound-pack ID"
-        );
+        validate_pack_id(id)?;
         Ok(self.directory.join(format!("{id}.json")))
     }
+
+    fn archive_path(&self, id: &str) -> Result<PathBuf> {
+        validate_pack_id(id)?;
+        Ok(self.directory.join(format!("{id}.zip")))
+    }
+}
+
+fn validate_pack_id(id: &str) -> Result<()> {
+    ensure!(
+        !id.is_empty()
+            && id.len() <= 48
+            && id.bytes().all(|byte| {
+                byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-'
+            })
+            && id.as_bytes()[0].is_ascii_lowercase()
+            && (id.as_bytes()[id.len() - 1].is_ascii_lowercase()
+                || id.as_bytes()[id.len() - 1].is_ascii_digit()),
+        "invalid custom sound-pack ID"
+    );
+    Ok(())
+}
+
+fn read_archive_file(path: &Path) -> Result<Vec<u8>> {
+    let metadata = fs::symlink_metadata(path)
+        .with_context(|| format!("could not inspect {}", path.display()))?;
+    ensure!(
+        metadata.file_type().is_file(),
+        "sound-pack archive source must be a regular file"
+    );
+    ensure!(
+        metadata.len() <= MAX_SOUND_PACK_ARCHIVE_BYTES as u64,
+        "sound-pack archive exceeds the 1 MiB limit"
+    );
+    let bytes = fs::read(path).with_context(|| format!("could not read {}", path.display()))?;
+    ensure!(
+        bytes.len() <= MAX_SOUND_PACK_ARCHIVE_BYTES,
+        "sound-pack archive exceeds the 1 MiB limit"
+    );
+    Ok(bytes)
+}
+
+fn write_new_atomic(destination: &Path, bytes: &[u8], id: &str) -> Result<()> {
+    validate_pack_id(id)?;
+    ensure!(
+        !bytes.is_empty() && bytes.len() <= MAX_SOUND_PACK_ARCHIVE_BYTES,
+        "sound-pack archive must be between 1 byte and 1 MiB"
+    );
+
+    let parent = destination
+        .parent()
+        .filter(|path| !path.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    let parent_metadata = fs::symlink_metadata(parent)
+        .with_context(|| format!("could not inspect {}", parent.display()))?;
+    ensure!(
+        parent_metadata.file_type().is_dir(),
+        "sound-pack destination parent must be a regular directory"
+    );
+
+    let sequence = NEXT_TEMPORARY_FILE.fetch_add(1, Ordering::Relaxed);
+    let temporary = parent.join(format!(
+        ".patingog-{id}-{}-{sequence}.tmp",
+        std::process::id()
+    ));
+    let mut file = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&temporary)
+        .with_context(|| format!("could not create {}", temporary.display()))?;
+
+    if let Err(error) = file
+        .write_all(bytes)
+        .and_then(|()| file.sync_all())
+        .context("could not stage sound-pack archive")
+    {
+        drop(file);
+        let _ = fs::remove_file(&temporary);
+        return Err(error);
+    }
+    drop(file);
+
+    if let Err(error) = fs::hard_link(&temporary, destination)
+        .with_context(|| format!("could not create {}", destination.display()))
+    {
+        let _ = fs::remove_file(&temporary);
+        return Err(error);
+    }
+
+    fs::remove_file(&temporary)
+        .with_context(|| format!("could not remove temporary file {}", temporary.display()))?;
+    Ok(())
 }
 
 #[cfg(test)]
