@@ -421,6 +421,33 @@ mod tests {
     }
 
     #[test]
+    fn shared_design_updates_publish_latest_validated_settings() -> Result<()> {
+        let updates = super::SoundDesignUpdates::new(SoundDesign::default());
+        let design = SoundDesign {
+            pitch_percent: 175,
+            attack_ms: 12,
+            decay_ms: 18,
+            sustain_percent: 70,
+            release_ms: 24,
+        };
+        updates.update(design)?;
+        assert_eq!(updates.current(), design);
+        Ok(())
+    }
+
+    #[test]
+    fn invalid_shared_design_update_keeps_previous_settings() -> Result<()> {
+        let updates = super::SoundDesignUpdates::new(SoundDesign::default());
+        let invalid = SoundDesign {
+            pitch_percent: 201,
+            ..SoundDesign::default()
+        };
+        assert!(updates.update(invalid).is_err());
+        assert_eq!(updates.current(), SoundDesign::default());
+        Ok(())
+    }
+
+    #[test]
     fn volume_gain_is_bounded_and_silent_at_zero() {
         assert_eq!(super::apply_volume(1.0, 0.0), 0.0);
         assert!(super::apply_volume(0.5, 0.5).abs() < OUTPUT_CEILING);
