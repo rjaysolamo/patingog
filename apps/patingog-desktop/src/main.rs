@@ -195,7 +195,10 @@ fn import_sound_design_preset(path: &Path) -> Result<SoundDesignPreset> {
 }
 
 fn parse_sound_design_preset(content: &[u8]) -> Result<SoundDesignPreset> {
-    ensure!(content.len() as u64 <= MAX_SOUND_DESIGN_PRESET_BYTES, "sound design preset is too large");
+    ensure!(
+        content.len() as u64 <= MAX_SOUND_DESIGN_PRESET_BYTES,
+        "sound design preset is too large"
+    );
     let preset: SoundDesignPreset =
         serde_json::from_slice(content).context("invalid sound design preset JSON")?;
     ensure!(
@@ -1714,7 +1717,7 @@ mod tests {
                 output_device: None,
                 favorites: Vec::new(),
                 sound_design: SoundDesignSettings::default(),
-                profile_sound_designs: BTreeMap::new(),
+            profile_sound_designs: BTreeMap::new(),
             }
         );
     }
