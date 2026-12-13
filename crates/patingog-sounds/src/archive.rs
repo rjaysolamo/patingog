@@ -402,6 +402,16 @@ mod tests {
     }
 
     #[test]
+    fn rejects_archive_path_traversal() -> Result<()> {
+        let wav = valid_wav();
+        let manifest = manifest_for(&wav, digest(&wav))?;
+        let raw = raw_archive(&manifest, &[("assets/../escape.wav", &wav)])?;
+
+        assert!(import_archive(&raw).is_err());
+        Ok(())
+    }
+
+    #[test]
     fn rejects_oversized_archive_before_zip_parsing() {
         let bytes = vec![0; MAX_SOUND_PACK_ARCHIVE_BYTES + 1];
         assert!(import_archive(&bytes).is_err());
