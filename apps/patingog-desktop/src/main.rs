@@ -469,7 +469,7 @@ fn start_keyboard_input(
         Ok(Err(error)) => {
             status.set(format!("Could not start keyboard monitoring: {error}. {}", permission_guidance()));
             if mouse_stop_sender.read().is_none() {
-                stop_runtime(command_sender, status);
+                stop_keyboard_input(keyboard_stop_sender, mouse_stop_sender, command_sender, status);
             }
         }
         Err(error) => {
@@ -731,8 +731,12 @@ fn App() -> Element {
     let mut available_devices = use_signal(Vec::<String>::new);
     let mut command_sender = use_signal(|| None::<Sender<RuntimeCommand>>);
     let mut status_receiver = use_signal(|| None::<Receiver<(String, bool)>>);
+    let mut status_sender = use_signal(|| None::<Sender<(String, bool)>>);
+    let mut keyboard_stop_sender = use_signal(|| None::<Sender<()>>);
+    let mut mouse_stop_sender = use_signal(|| None::<Sender<()>>);
     let mut is_running = use_signal(|| false);
     let mut privacy_acknowledged = use_signal(|| false);
+    let mut mouse_privacy_acknowledged = use_signal(|| false);
     let mut selection_motion = use_signal(|| 1.0_f64);
     let mut favorites_only = use_signal(|| false);
     let mut custom_packs = use_signal(Vec::<CustomSoundPack>::new);
@@ -769,11 +773,14 @@ fn App() -> Element {
             window.set_visible(true);
             window.set_focus();
         } else if start_id.as_ref().is_some_and(|id| event.id == *id) {
-            start_runtime(
+            start_keyboard_input(
                 settings.read().clone(),
                 privacy_acknowledged(),
                 command_sender,
                 status_receiver,
+                status_sender,
+                keyboard_stop_sender,
+                mouse_stop_sender,
                 status,
             );
         } else if stop_id.as_ref().is_some_and(|id| event.id == *id) {
@@ -821,20 +828,43 @@ fn App() -> Element {
                     .map(|receiver| receiver.try_iter().collect::<Vec<_>>())
                     .unwrap_or_default()
             };
-            for (message, running) in updates {
+            for (message, _running) in updates {
                 if message.starts_with("Recovering audio output")
                     || message == "Audio output recovered."
-                    || message == "Keyboard sounds are active."
-                    || message.starts_with("Could not run keyboard sounds:")
+                    || message.starts_with("Audio runtime failed:")
                 {
                     audio_diagnostic.set(message.clone());
                 }
-                status.set(message);
-                is_running.set(running);
-                if !running {
+
+                if message == "Audio runtime active." {
+                    is_running.set(true);
+                } else if message == "Audio runtime stopped."
+                    || message.starts_with("Audio runtime failed:")
+                {
+                    is_running.set(false);
                     command_sender.set(None);
                     status_receiver.set(None);
+                    status_sender.set(None);
                 }
+
+                if message == "Keyboard monitoring stopped."
+                    || message.starts_with("Keyboard input failed:")
+                {
+                    keyboard_stop_sender.set(None);
+                    if mouse_stop_sender.read().is_none() && command_sender.read().is_some() {
+                        stop_runtime(command_sender, status);
+                    }
+                }
+                if message == "Mouse click monitoring stopped."
+                    || message.starts_with("Mouse input failed:")
+                {
+                    mouse_stop_sender.set(None);
+                    if keyboard_stop_sender.read().is_none() && command_sender.read().is_some() {
+                        stop_runtime(command_sender, status);
+                    }
+                }
+
+                status.set(message);
             }
         }
     });
@@ -1405,7 +1435,7 @@ fn App() -> Element {
                                 class: "control-button",
                                 onclick: move |_| {
                                     audio_diagnostic.set("Starting audio output...".to_string());
-                                    start_runtime(settings.read().clone(), privacy_acknowledged(), command_sender, status_receiver, status);
+                                    start_keyboard_input(settings.read().clone(), privacy_acknowledged(), command_sender, status_receiver, status_sender, keyboard_stop_sender, mouse_stop_sender, status);
                                 },
                                 "Retry session"
                             }
