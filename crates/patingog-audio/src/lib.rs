@@ -395,10 +395,10 @@ where
 mod tests {
     use std::sync::Arc;
 
-    use anyhow::Result;
     use super::{
         DEFAULT_VOLUME, MAX_VOLUME, OUTPUT_CEILING, VOICE_COUNT, VoiceBank, render_profiles,
     };
+    use anyhow::Result;
     use patingog_core::{KeyAction, SoundDesign, SwitchProfile, render_key_sound};
     use std::sync::atomic::Ordering;
 
