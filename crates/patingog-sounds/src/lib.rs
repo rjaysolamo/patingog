@@ -12,7 +12,7 @@ pub use archive::{
 pub use custom::{
     CustomSoundPack, MANIFEST_VERSION, MAX_MANIFEST_BYTES, MAX_PACK_ASSET_BYTES,
     MAX_PACK_ASSET_DURATION_MS, MAX_PACK_ASSETS, MAX_PACK_TOTAL_BYTES, SoundPackArchiveManifest,
-    SoundPackAsset, SoundPackAssetFormat,
+    SoundPackAsset, SoundPackAssetDescriptor, SoundPackAssetFormat,
 };
 pub use store::CustomSoundPackStore;
 
