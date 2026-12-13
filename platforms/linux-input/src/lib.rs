@@ -160,10 +160,7 @@ mod platform {
         Ok(devices)
     }
 
-    fn is_keyboard_device(
-        keys: Option<&AttributeSetRef<KeyCode>>,
-        has_pointer_axes: bool,
-    ) -> bool {
+    fn is_keyboard_device(keys: Option<&AttributeSetRef<KeyCode>>, has_pointer_axes: bool) -> bool {
         let Some(keys) = keys else {
             return false;
         };
