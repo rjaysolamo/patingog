@@ -595,8 +595,14 @@ mod tests {
             ("\"duration_ms\": 120", "\"duration_ms\": 0"),
             ("\"sample_rate_hz\": 48000", "\"sample_rate_hz\": 7999"),
             ("\"size_bytes\": 12000", "\"size_bytes\": 0"),
-            ("\"attribution\": \"Recorded by Example Contributor\"", "\"attribution\": \" \""),
-            ("\"source\": \"https://example.invalid/recording\"", "\"source\": \" \""),
+            (
+                "\"attribution\": \"Recorded by Example Contributor\"",
+                "\"attribution\": \" \"",
+            ),
+            (
+                "\"source\": \"https://example.invalid/recording\"",
+                "\"source\": \" \"",
+            ),
         ] {
             let json = VALID_ASSET_MANIFEST.replace(from, to);
             assert!(
@@ -605,5 +611,4 @@ mod tests {
             );
         }
     }
-
 }
