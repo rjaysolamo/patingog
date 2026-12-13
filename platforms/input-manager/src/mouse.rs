@@ -72,7 +72,7 @@ mod tests {
     use super::PlatformMouseInput;
     use anyhow::{Result, bail};
     use patingog_core::KeyAction;
-    use patingog_input::{MouseAction, MouseButton, MouseInputBackend, MouseInputEventSender};
+    use patingog_input::mouse::{MouseAction, MouseButton, MouseInputBackend, MouseInputEventSender};
     use std::sync::{
         Arc,
         atomic::{AtomicBool, AtomicUsize, Ordering},
