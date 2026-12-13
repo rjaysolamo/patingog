@@ -1446,24 +1446,59 @@ fn App() -> Element {
                     strong { "Before you enable keyboard sounds" }
                     p { "PATINGOG needs operating-system-level keyboard event access so it can react to key presses and releases. This is used only to trigger sounds. The app's input adapters forward press/release actions and do not read characters, key identities, scan codes, or typed text. Input events are not saved or sent over the network." }
                     p { "{permission_guidance()}" }
-                    p { "Monitoring remains off until you confirm here and choose Start. You can stop it at any time in this window or from the system tray. Closing the window only hides the app; it does not stop an active session." }
+                    p { "Keyboard monitoring remains off until you confirm here and choose Start. Mouse monitoring has a separate control below." }
                     button {
                         class: "device-refresh-button",
-                        disabled: is_running() || command_sender.read().is_some(),
+                        disabled: keyboard_stop_sender.read().is_some(),
                         onclick: move |_| {
                             let acknowledged = !privacy_acknowledged();
                             privacy_acknowledged.set(acknowledged);
                             status.set(if acknowledged {
-                                "Privacy notice acknowledged. Keyboard monitoring is still stopped until you press Start.".to_string()
+                                "Keyboard privacy notice acknowledged. Monitoring is still stopped until you press Start.".to_string()
                             } else {
-                                "Confirmation cleared. Keyboard monitoring cannot start until you confirm again.".to_string()
+                                "Keyboard privacy confirmation cleared.".to_string()
                             });
                         },
-                        if privacy_acknowledged() { "Privacy notice acknowledged" } else { "I understand — allow keyboard monitoring" }
+                        if privacy_acknowledged() { "Keyboard privacy notice acknowledged" } else { "I understand — allow keyboard monitoring" }
+                    }
+                }
+                div { class: "notice",
+                    strong { "Optional mouse click sounds" }
+                    p { "Mouse monitoring is separate from keyboard monitoring and is disabled by default. PATINGOG recognizes only primary and secondary button press/release actions. It does not read pointer coordinates, movement, scrolling, middle/extra buttons, window information, or native event payloads." }
+                    p { "On macOS, enable PATINGOG under System Settings > Privacy & Security > Input Monitoring when prompted. On Windows, run in a normal interactive desktop session. On Linux, grant your user access to the relevant evdev input devices; PATINGOG never elevates permissions." }
+                    button {
+                        class: "device-refresh-button",
+                        disabled: mouse_stop_sender.read().is_some(),
+                        onclick: move |_| {
+                            let acknowledged = !mouse_privacy_acknowledged();
+                            mouse_privacy_acknowledged.set(acknowledged);
+                            status.set(if acknowledged {
+                                "Mouse privacy notice acknowledged. Click monitoring is still stopped until you press Start.".to_string()
+                            } else {
+                                "Mouse privacy confirmation cleared.".to_string()
+                            });
+                        },
+                        if mouse_privacy_acknowledged() { "Mouse privacy notice acknowledged" } else { "I understand — allow mouse click monitoring" }
+                    }
+                    div { class: "runtime-controls",
+                        if mouse_stop_sender.read().is_some() {
+                            button {
+                                class: "control-button stop",
+                                onclick: move |_| stop_mouse_input(mouse_stop_sender, keyboard_stop_sender, command_sender, status),
+                                "Stop mouse click sounds"
+                            }
+                        } else {
+                            button {
+                                class: "control-button",
+                                disabled: !mouse_privacy_acknowledged(),
+                                onclick: move |_| start_mouse_input(settings.read().clone(), mouse_privacy_acknowledged(), command_sender, status_receiver, status_sender, mouse_stop_sender, keyboard_stop_sender, status),
+                                "Start mouse click sounds"
+                            }
+                        }
                     }
                 }
                 div { class: "runtime-controls",
-                    if is_running() {
+                    if command_sender.read().is_some() {
                         button {
                             class: "control-button",
                             onclick: move |_| {
@@ -1473,21 +1508,19 @@ fn App() -> Element {
                             },
                             "Test sound"
                         }
+                    }
+                    if keyboard_stop_sender.read().is_some() {
                         button {
                             class: "control-button stop",
-                            onclick: move |_| {
-                                stop_runtime(command_sender, status);
-                            },
+                            onclick: move |_| stop_keyboard_input(keyboard_stop_sender, mouse_stop_sender, command_sender, status),
                             "Stop keyboard sounds"
                         }
                     } else {
                         button {
                             class: "control-button",
-                            disabled: command_sender.read().is_some() || !privacy_acknowledged(),
-                            onclick: move |_| {
-                                start_runtime(settings.read().clone(), privacy_acknowledged(), command_sender, status_receiver, status);
-                            },
-                            if command_sender.read().is_some() { "Starting..." } else if !privacy_acknowledged() { "Review privacy notice first" } else { "Start keyboard sounds" }
+                            disabled: !privacy_acknowledged(),
+                            onclick: move |_| start_keyboard_input(settings.read().clone(), privacy_acknowledged(), command_sender, status_receiver, status_sender, keyboard_stop_sender, mouse_stop_sender, status),
+                            "Start keyboard sounds"
                         }
                     }
                 }
