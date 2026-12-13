@@ -102,13 +102,9 @@ impl AudioEventLoop {
         sound_design: SoundDesign,
         samples: &[(AudioBuffer, AudioBuffer)],
     ) -> Result<Self> {
-        let output = AudioOutput::new_for_device_with_samples(
-            profile,
-            device_name,
-            sound_design,
-            samples,
-        )
-        .context("failed to initialize PATINGOG audio with preloaded samples")?;
+        let output =
+            AudioOutput::new_for_device_with_samples(profile, device_name, sound_design, samples)
+                .context("failed to initialize PATINGOG audio with preloaded samples")?;
         Ok(Self { receiver, output })
     }
 
