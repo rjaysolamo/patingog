@@ -5,6 +5,7 @@
 //! native event payloads must never cross this boundary.
 
 use std::sync::mpsc::{Receiver, SyncSender};
+use std::time::Duration;
 
 use anyhow::{Context, Result};
 use patingog_core::KeyAction;
@@ -53,6 +54,13 @@ impl MouseInputEventReceiver {
         self.receiver
             .try_recv()
             .context("no mouse action is currently available")
+    }
+
+    /// Waits briefly for a mouse action without blocking shutdown indefinitely.
+    pub fn recv_timeout(&self, timeout: Duration) -> Result<MouseAction> {
+        self.receiver
+            .recv_timeout(timeout)
+            .context("failed to receive mouse action")
     }
 }
 
@@ -143,6 +151,16 @@ mod tests {
 
         sender.try_send(action)?;
         assert_eq!(receiver.try_recv()?, action);
+        Ok(())
+    }
+
+    #[test]
+    fn timed_receive_reports_empty_and_disconnected_channels() -> Result<()> {
+        let (sender, receiver) = mouse_event_channel(1);
+        assert!(receiver.recv_timeout(Duration::from_millis(1)).is_err());
+
+        drop(sender);
+        assert!(receiver.recv_timeout(Duration::from_millis(1)).is_err());
         Ok(())
     }
 
