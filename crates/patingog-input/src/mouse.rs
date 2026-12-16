@@ -4,9 +4,9 @@
 //! actions. Coordinates, movement, wheel events, device identifiers, and
 //! native event payloads must never cross this boundary.
 
+use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, SyncSender, TrySendError};
-use std::sync::Arc;
 
 use anyhow::{Context, Result};
 use patingog_core::KeyAction;
