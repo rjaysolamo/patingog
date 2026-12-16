@@ -68,7 +68,6 @@ actions. It does not start monitoring in its constructor.
   and back in after changing group membership. Avoid broad world-writable
   permissions.
 
-
 ## Independent mouse click input
 
 Mouse monitoring uses a separate manager and event receiver. It never starts
