@@ -90,7 +90,6 @@ not a claim that operating-system permissions are limited to only one
 application or that other software on the device cannot observe keyboard
 input.
 
-
 ## Optional mouse click sounds
 
 Mouse click sounds have a separate privacy acknowledgement and Start/Stop control. They are disabled by default; enabling keyboard sounds never starts mouse monitoring. The desktop app uses the same selected sound profile and output volume for primary and secondary mouse button press/release actions.
