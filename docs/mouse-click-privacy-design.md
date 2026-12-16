@@ -76,3 +76,7 @@ Use readable evdev devices that advertise supported key/button events. Inspect o
 - Confirm keyboard monitoring remains unchanged when mouse monitoring is off.
 
 E-006 remains open until its acceptance criteria are implemented and verified.
+
+## Validation checklist
+
+The native manual test procedure is maintained in [mouse-click-manual-validation.md](mouse-click-manual-validation.md). CI and unit tests are necessary but do not replace physical-device and permission-denied verification on each operating system.
