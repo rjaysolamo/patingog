@@ -186,7 +186,6 @@ mod platform {
         }
     }
 
-
     /// macOS passive mouse-button listener with an independent lifecycle.
     ///
     /// The callback classifies only the four primary/secondary button event
