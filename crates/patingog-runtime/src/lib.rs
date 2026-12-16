@@ -23,7 +23,6 @@ pub enum RuntimeCommand {
     Shutdown,
 }
 
-
 /// Maximum number of pending runtime commands. Input workers may wait for
 /// capacity, but native input callbacks only write to their separate bounded,
 /// non-blocking event channels.
@@ -102,7 +101,10 @@ impl AudioEventLoop {
     ) -> Result<Self> {
         let output = AudioOutput::new_for_device_with_design(profile, device_name, sound_design)
             .context("failed to initialize PATINGOG audio")?;
-        Ok(Self { receiver: Some(receiver), output })
+        Ok(Self {
+            receiver: Some(receiver),
+            output,
+        })
     }
 
     /// Initializes an audio engine that accepts actions through runtime commands only.
@@ -116,7 +118,10 @@ impl AudioEventLoop {
     ) -> Result<Self> {
         let output = AudioOutput::new_for_device_with_design(profile, device_name, sound_design)
             .context("failed to initialize PATINGOG audio")?;
-        Ok(Self { receiver: None, output })
+        Ok(Self {
+            receiver: None,
+            output,
+        })
     }
 
     /// Plays input actions until the input channel is disconnected.
@@ -457,7 +462,9 @@ mod tests {
         }
         assert!(matches!(
             sender.try_send(RuntimeCommand::Shutdown),
-            Err(std::sync::mpsc::TrySendError::Full(RuntimeCommand::Shutdown))
+            Err(std::sync::mpsc::TrySendError::Full(
+                RuntimeCommand::Shutdown
+            ))
         ));
         assert_eq!(receiver.try_recv()?, RuntimeCommand::TestSound);
         Ok(())
