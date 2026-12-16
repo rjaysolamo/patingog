@@ -130,7 +130,6 @@ The ZIP is a transport container only. It cannot contain executable content, scr
 
 An archive that fails any step must leave the existing sound-pack store unchanged. The importer must not execute or load code from a pack. These checks describe the current library-level codec and storage boundary. Desktop UI integration, WAV decoding/playback, and physical-device testing remain outstanding.
 
-
 ### Current library API
 
 - `export_archive` validates every supplied WAV against the manifest and emits only stored ZIP entries.
