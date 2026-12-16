@@ -5,7 +5,9 @@
 
 pub mod mouse;
 
-use std::sync::mpsc::{Receiver, SyncSender};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::mpsc::{Receiver, SyncSender, TrySendError};
 use std::time::Duration;
 
 use anyhow::{Context, Result};
@@ -15,6 +17,7 @@ use patingog_core::KeyAction;
 #[derive(Clone, Debug)]
 pub struct InputEventSender {
     sender: SyncSender<KeyAction>,
+    dropped_events: Arc<AtomicUsize>,
 }
 
 impl InputEventSender {
@@ -23,9 +26,16 @@ impl InputEventSender {
     /// A full queue drops the new event. Backends should not block an OS
     /// keyboard callback while waiting for the audio consumer.
     pub fn try_send(&self, action: KeyAction) -> Result<()> {
-        self.sender
-            .try_send(action)
-            .context("failed to queue keyboard action")
+        match self.sender.try_send(action) {
+            Ok(()) => Ok(()),
+            Err(TrySendError::Full(_)) => {
+                self.dropped_events.fetch_add(1, Ordering::Relaxed);
+                anyhow::bail!("keyboard event queue is full; action was dropped")
+            }
+            Err(TrySendError::Disconnected(_)) => {
+                anyhow::bail!("keyboard event consumer is disconnected")
+            }
+        }
     }
 }
 
@@ -33,9 +43,18 @@ impl InputEventSender {
 #[derive(Debug)]
 pub struct InputEventReceiver {
     receiver: Receiver<KeyAction>,
+    dropped_events: Arc<AtomicUsize>,
 }
 
 impl InputEventReceiver {
+    /// Returns the aggregate number of actions dropped because the queue was full.
+    ///
+    /// This counter contains no event identities or input history.
+    #[must_use]
+    pub fn dropped_count(&self) -> usize {
+        self.dropped_events.load(Ordering::Relaxed)
+    }
+
     /// Waits for the next action.
     pub fn recv(&self) -> Result<KeyAction> {
         self.receiver
@@ -62,7 +81,17 @@ impl InputEventReceiver {
 #[must_use]
 pub fn event_channel(capacity: usize) -> (InputEventSender, InputEventReceiver) {
     let (sender, receiver) = std::sync::mpsc::sync_channel(capacity.max(1));
-    (InputEventSender { sender }, InputEventReceiver { receiver })
+    let dropped_events = Arc::new(AtomicUsize::new(0));
+    (
+        InputEventSender {
+            sender,
+            dropped_events: Arc::clone(&dropped_events),
+        },
+        InputEventReceiver {
+            receiver,
+            dropped_events,
+        },
+    )
 }
 
 /// Lifecycle contract implemented by an operating-system input adapter.
@@ -100,6 +129,7 @@ mod tests {
         let (sender, receiver) = event_channel(1);
         sender.try_send(KeyAction::Press)?;
         assert!(sender.try_send(KeyAction::Release).is_err());
+        assert_eq!(receiver.dropped_count(), 1);
         assert_eq!(receiver.try_recv()?, KeyAction::Press);
         Ok(())
     }
@@ -131,6 +161,7 @@ mod tests {
         }
 
         assert_eq!(accepted, CAPACITY);
+        assert_eq!(receiver.dropped_count(), dropped);
         assert_eq!(received, CAPACITY);
         assert_eq!(accepted + dropped, OFFERED);
         Ok(())

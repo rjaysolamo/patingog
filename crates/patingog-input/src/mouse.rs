@@ -4,7 +4,9 @@
 //! actions. Coordinates, movement, wheel events, device identifiers, and
 //! native event payloads must never cross this boundary.
 
-use std::sync::mpsc::{Receiver, SyncSender};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::mpsc::{Receiver, SyncSender, TrySendError};
 
 use anyhow::{Context, Result};
 use patingog_core::KeyAction;
@@ -27,6 +29,7 @@ pub struct MouseAction {
 #[derive(Clone, Debug)]
 pub struct MouseInputEventSender {
     sender: SyncSender<MouseAction>,
+    dropped_events: Arc<AtomicUsize>,
 }
 
 impl MouseInputEventSender {
@@ -35,9 +38,16 @@ impl MouseInputEventSender {
     /// A full queue drops the new event. Backends must not block an operating
     /// system callback while waiting for the audio consumer.
     pub fn try_send(&self, action: MouseAction) -> Result<()> {
-        self.sender
-            .try_send(action)
-            .context("failed to queue mouse action")
+        match self.sender.try_send(action) {
+            Ok(()) => Ok(()),
+            Err(TrySendError::Full(_)) => {
+                self.dropped_events.fetch_add(1, Ordering::Relaxed);
+                anyhow::bail!("mouse event queue is full; action was dropped")
+            }
+            Err(TrySendError::Disconnected(_)) => {
+                anyhow::bail!("mouse event consumer is disconnected")
+            }
+        }
     }
 }
 
@@ -45,9 +55,18 @@ impl MouseInputEventSender {
 #[derive(Debug)]
 pub struct MouseInputEventReceiver {
     receiver: Receiver<MouseAction>,
+    dropped_events: Arc<AtomicUsize>,
 }
 
 impl MouseInputEventReceiver {
+    /// Returns the aggregate number of actions dropped because the queue was full.
+    ///
+    /// This counter contains no button identities or event history.
+    #[must_use]
+    pub fn dropped_count(&self) -> usize {
+        self.dropped_events.load(Ordering::Relaxed)
+    }
+
     /// Receives an action only when one is immediately available.
     pub fn try_recv(&self) -> Result<MouseAction> {
         self.receiver
@@ -60,9 +79,16 @@ impl MouseInputEventReceiver {
 #[must_use]
 pub fn mouse_event_channel(capacity: usize) -> (MouseInputEventSender, MouseInputEventReceiver) {
     let (sender, receiver) = std::sync::mpsc::sync_channel(capacity.max(1));
+    let dropped_events = Arc::new(AtomicUsize::new(0));
     (
-        MouseInputEventSender { sender },
-        MouseInputEventReceiver { receiver },
+        MouseInputEventSender {
+            sender,
+            dropped_events: Arc::clone(&dropped_events),
+        },
+        MouseInputEventReceiver {
+            receiver,
+            dropped_events,
+        },
     )
 }
 
@@ -129,6 +155,7 @@ mod tests {
 
         sender.try_send(first)?;
         assert!(sender.try_send(second).is_err());
+        assert_eq!(receiver.dropped_count(), 1);
         assert_eq!(receiver.try_recv()?, first);
         Ok(())
     }
