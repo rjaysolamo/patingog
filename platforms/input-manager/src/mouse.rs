@@ -13,8 +13,6 @@ pub struct PlatformMouseInput {
 }
 
 impl PlatformMouseInput {
-    /// Creates a stopped mouse manager around the selected platform backend.
-    #[must_use]
     /// Creates a stopped manager for the current operating system.
     ///
     /// No device is enumerated, no hook is installed, and no permission is
