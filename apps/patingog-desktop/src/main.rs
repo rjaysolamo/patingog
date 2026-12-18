@@ -15,8 +15,8 @@ use katang_easing::Ease;
 use katang_style::{StyleTransition, Theme, TransitionSpec};
 use patingog_audio::{DEFAULT_VOLUME, MAX_VOLUME, output_devices};
 use patingog_core::{SoundDesign, SwitchProfile as AudioProfile};
-use patingog_input_manager::mouse::PlatformMouseInput;
 use patingog_input_manager::PlatformInput;
+use patingog_input_manager::mouse::PlatformMouseInput;
 use patingog_runtime::{AudioEventLoop, RuntimeCommand};
 use patingog_sounds::{CustomSoundPack, CustomSoundPackStore, SoundPack};
 use serde::{Deserialize, Serialize};
@@ -558,10 +558,7 @@ fn stop_keyboard_input(
     status.set("Stopping keyboard monitoring...".to_string());
 }
 
-fn stop_mouse_input(
-    mouse_stop_sender: Signal<Option<Sender<()>>>,
-    mut status: Signal<String>,
-) {
+fn stop_mouse_input(mouse_stop_sender: Signal<Option<Sender<()>>>, mut status: Signal<String>) {
     if let Some(sender) = mouse_stop_sender.read().as_ref().cloned() {
         let _ = sender.send(());
     }
