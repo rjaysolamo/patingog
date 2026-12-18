@@ -5,7 +5,7 @@ use std::io::{Read, Write};
 use std::path::Path;
 use std::str::FromStr;
 
-use anyhow::{Context, Result, ensure};
+use anyhow::{Context, Result, anyhow, ensure};
 use patingog_core::SwitchProfile;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -134,6 +134,7 @@ impl CustomSoundPack {
     /// Returns the synthesis profile referenced by this pack.
     pub fn audio_profile(&self) -> Result<SwitchProfile> {
         SwitchProfile::from_str(&self.profile)
+            .map_err(anyhow::Error::msg)
             .context("sound-pack profile is not supported by this PATINGOG version")
     }
 
@@ -191,6 +192,20 @@ pub const MAX_PACK_ASSET_DURATION_MS: u16 = 250;
 #[serde(rename_all = "snake_case")]
 pub enum SoundPackAssetFormat {
     WavPcm16Mono,
+}
+
+/// Caller-supplied metadata used to construct one validated audio asset.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct SoundPackAssetDescriptor {
+    pub path: String,
+    pub format: SoundPackAssetFormat,
+    pub size_bytes: u32,
+    pub duration_ms: u16,
+    pub sample_rate_hz: u32,
+    pub sha256: String,
+    pub license: String,
+    pub attribution: String,
+    pub source: String,
 }
 
 /// Validated metadata for one audio asset in an asset-bearing pack.
@@ -413,8 +428,53 @@ impl SoundPackAsset {
         );
 
         let digest = format!("{:x}", Sha256::digest(bytes));
-        ensure!(digest == self.sha256, "WAV SHA-256 digest does not match the manifest");
+        ensure!(
+            digest == self.sha256,
+            "WAV SHA-256 digest does not match the manifest"
+        );
         Ok(())
+    }
+
+    /// Decodes validated mono PCM16 WAV bytes into normalized floating-point samples.
+    ///
+    /// Validation and allocation happen before playback; callers must not invoke
+    /// this method from the real-time audio callback.
+    pub fn decode_pcm16_mono_wav(&self, bytes: &[u8]) -> Result<Vec<f32>> {
+        self.validate_wav_bytes(bytes)?;
+
+        let mut offset = 12_usize;
+        while offset < bytes.len() {
+            let chunk_size = u32::from_le_bytes([
+                bytes[offset + 4],
+                bytes[offset + 5],
+                bytes[offset + 6],
+                bytes[offset + 7],
+            ]) as usize;
+            let chunk_start = offset
+                .checked_add(8)
+                .context("WAV chunk offset overflowed")?;
+            let chunk_end = chunk_start
+                .checked_add(chunk_size)
+                .context("WAV chunk size overflowed")?;
+
+            if &bytes[offset..offset + 4] == b"data" {
+                let data = bytes
+                    .get(chunk_start..chunk_end)
+                    .context("validated WAV data chunk is unavailable")?;
+                let mut samples = Vec::with_capacity(data.len() / 2);
+                for sample in data.as_chunks::<2>().0 {
+                    let value = i16::from_le_bytes([sample[0], sample[1]]);
+                    samples.push(f32::from(value) / 32_768.0);
+                }
+                return Ok(samples);
+            }
+
+            offset = chunk_end
+                .checked_add(chunk_size % 2)
+                .context("WAV chunk padding overflowed")?;
+        }
+
+        anyhow::bail!("validated WAV is missing its data chunk")
     }
 
     /// Returns the archive-relative asset path.
@@ -619,6 +679,7 @@ impl SoundPackArchiveManifest {
 #[cfg(test)]
 mod tests {
     use super::{CustomSoundPack, MANIFEST_VERSION, MAX_MANIFEST_BYTES};
+    use sha2::{Digest, Sha256};
     use std::fs;
     use std::path::PathBuf;
     use std::time::{SystemTime, UNIX_EPOCH};
@@ -842,9 +903,11 @@ mod tests {
 
         let mut invalid_format = wav.clone();
         invalid_format[20] = 3;
-        assert!(asset_for_wav(&invalid_format)?
-            .validate_wav_bytes(&invalid_format)
-            .is_err());
+        assert!(
+            asset_for_wav(&invalid_format)?
+                .validate_wav_bytes(&invalid_format)
+                .is_err()
+        );
 
         let wrong_duration = VALID_ASSET_MANIFEST
             .replace(
