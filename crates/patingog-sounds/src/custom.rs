@@ -661,6 +661,7 @@ impl SoundPackArchiveManifest {
 #[cfg(test)]
 mod tests {
     use super::{CustomSoundPack, MANIFEST_VERSION, MAX_MANIFEST_BYTES};
+    use sha2::{Digest, Sha256};
     use std::fs;
     use std::path::PathBuf;
     use std::time::{SystemTime, UNIX_EPOCH};
