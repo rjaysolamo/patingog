@@ -12,21 +12,15 @@ mod platform {
 
     use anyhow::{Context, Result, anyhow, bail, ensure};
     use patingog_core::KeyAction;
-    use patingog_input::mouse::{
-        MouseAction, MouseButton, MouseInputBackend, MouseInputEventSender,
-    };
     use patingog_input::{InputBackend, InputEventSender};
+    use patingog_input::mouse::{MouseAction, MouseButton, MouseInputBackend, MouseInputEventSender};
     use windows_sys::Win32::Foundation::GetLastError;
     use windows_sys::Win32::System::Threading::GetCurrentThreadId;
     use windows_sys::Win32::UI::WindowsAndMessaging::{
         CallNextHookEx, GetMessageW, MSG, PM_NOREMOVE, PeekMessageW, PostThreadMessageW,
-        SetWindowsHookExW, UnhookWindowsHookEx, WH_KEYBOARD_LL, WM_KEYDOWN, WM_KEYUP, WM_QUIT,
-        WM_SYSKEYDOWN, WM_SYSKEYUP, WM_USER, WH_MOUSE_LL, WM_LBUTTONDOWN, WM_LBUTTONUP,
-        WM_RBUTTONDOWN, WM_RBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_MBUTTONDOWN,
         SetWindowsHookExW, UnhookWindowsHookEx, WH_KEYBOARD_LL, WH_MOUSE_LL, WM_KEYDOWN, WM_KEYUP,
-        WM_LBUTTONDOWN, WM_LBUTTONUP, WM_QUIT, WM_RBUTTONDOWN, WM_RBUTTONUP, WM_SYSKEYDOWN,
-        WM_SYSKEYUP, WM_USER, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_MBUTTONDOWN,
-        WM_XBUTTONDOWN,
+        WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MBUTTONDOWN, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_QUIT,
+        WM_RBUTTONDOWN, WM_RBUTTONUP, WM_SYSKEYDOWN, WM_SYSKEYUP, WM_USER, WM_XBUTTONDOWN,
     };
 
     thread_local! {
@@ -398,9 +392,9 @@ mod platform {
         use patingog_core::KeyAction;
         use patingog_input::mouse::{MouseAction, MouseButton};
         use windows_sys::Win32::UI::WindowsAndMessaging::{
-            WM_KEYDOWN, WM_KEYUP, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MBUTTONDOWN, WM_MOUSEMOVE,
-            WM_MOUSEWHEEL, WM_RBUTTONDOWN, WM_RBUTTONUP, WM_SYSKEYDOWN, WM_SYSKEYUP, WM_USER,
-            WM_XBUTTONDOWN,
+            WM_KEYDOWN, WM_KEYUP, WM_SYSKEYDOWN, WM_SYSKEYUP, WM_USER,
+            WM_LBUTTONDOWN, WM_LBUTTONUP, WM_RBUTTONDOWN, WM_RBUTTONUP,
+            WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_MBUTTONDOWN, WM_XBUTTONDOWN,
         };
 
         #[test]
