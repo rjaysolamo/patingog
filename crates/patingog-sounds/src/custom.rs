@@ -5,7 +5,7 @@ use std::io::{Read, Write};
 use std::path::Path;
 use std::str::FromStr;
 
-use anyhow::{Context, Result, anyhow, ensure};
+use anyhow::{Context, Result, ensure};
 use patingog_core::SwitchProfile;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
