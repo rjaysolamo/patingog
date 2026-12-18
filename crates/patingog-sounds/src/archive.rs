@@ -7,9 +7,7 @@ use anyhow::{Context, Result, ensure};
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
-use crate::{
-    MAX_MANIFEST_BYTES, MAX_PACK_ASSET_BYTES, MAX_PACK_ASSETS, SoundPackArchiveManifest,
-};
+use crate::{MAX_MANIFEST_BYTES, MAX_PACK_ASSET_BYTES, MAX_PACK_ASSETS, SoundPackArchiveManifest};
 
 /// Maximum accepted compressed ZIP archive size.
 pub const MAX_SOUND_PACK_ARCHIVE_BYTES: usize = 1024 * 1024;
