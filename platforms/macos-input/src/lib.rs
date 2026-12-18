@@ -354,7 +354,6 @@ mod platform {
         Some(MouseAction { button, action })
     }
 
-
     #[cfg(test)]
     mod tests {
         use super::{action_for_type, mouse_action_for_type};
