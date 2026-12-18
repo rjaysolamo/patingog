@@ -121,6 +121,8 @@ impl AudioEventLoop {
     }
 
     /// Applies live controls and plays input actions until shutdown is requested.
+    ///
+    /// This also supports command-only sessions without a keyboard input receiver.
     pub fn run_with_commands(self, commands: Receiver<RuntimeCommand>) -> Result<()> {
         let Self { receiver, output } = self;
         consume_audio_events_with_commands(receiver, commands, output, None)
