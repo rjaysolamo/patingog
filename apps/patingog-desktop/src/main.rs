@@ -1536,6 +1536,7 @@ fn SoundPackArchiveCard(
     }
 }
 
+#[component]
 fn CustomPackCard(
     pack: CustomSoundPack,
     onselect: EventHandler<SwitchProfile>,
