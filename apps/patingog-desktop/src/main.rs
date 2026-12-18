@@ -2,7 +2,9 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender, SyncSender, TryRecvError, TrySendError};
+use std::sync::mpsc::{
+    self, Receiver, RecvTimeoutError, Sender, SyncSender, TryRecvError, TrySendError,
+};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -15,8 +17,8 @@ use katang_easing::Ease;
 use katang_style::{StyleTransition, Theme, TransitionSpec};
 use patingog_audio::{DEFAULT_VOLUME, MAX_VOLUME, output_devices};
 use patingog_core::{SoundDesign, SwitchProfile as AudioProfile};
-use patingog_input_manager::mouse::PlatformMouseInput;
 use patingog_input_manager::PlatformInput;
+use patingog_input_manager::mouse::PlatformMouseInput;
 use patingog_runtime::{AudioEventLoop, RuntimeCommand, runtime_command_channel};
 use patingog_sounds::{CustomSoundPack, CustomSoundPackStore, SoundPack};
 use serde::{Deserialize, Serialize};
@@ -560,10 +562,7 @@ fn stop_keyboard_input(
     status.set("Stopping keyboard monitoring...".to_string());
 }
 
-fn stop_mouse_input(
-    mouse_stop_sender: Signal<Option<Sender<()>>>,
-    mut status: Signal<String>,
-) {
+fn stop_mouse_input(mouse_stop_sender: Signal<Option<Sender<()>>>, mut status: Signal<String>) {
     if let Some(sender) = mouse_stop_sender.read().as_ref().cloned() {
         let _ = sender.send(());
     }
@@ -1680,7 +1679,11 @@ fn select_profile(
 ) {
     settings.write().profile = profile;
     if let Some(sender) = command_sender.read().as_ref() {
-        try_send_runtime_command(sender, RuntimeCommand::SetProfile(profile.audio_profile()), status);
+        try_send_runtime_command(
+            sender,
+            RuntimeCommand::SetProfile(profile.audio_profile()),
+            status,
+        );
     }
     let mut transition =
         StyleTransition::new(0.0_f64, 1.0, TransitionSpec::new(520.0, Ease::InOutCubic));
