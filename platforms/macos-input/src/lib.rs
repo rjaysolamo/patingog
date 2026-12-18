@@ -415,7 +415,6 @@ mod platform {
             }
         }
     }
-
 }
 
 #[cfg(not(target_os = "macos"))]
