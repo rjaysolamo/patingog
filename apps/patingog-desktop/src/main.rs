@@ -16,6 +16,7 @@ use katang_style::{StyleTransition, Theme, TransitionSpec};
 use patingog_audio::{DEFAULT_VOLUME, MAX_VOLUME, output_devices};
 use patingog_core::{SoundDesign, SwitchProfile as AudioProfile};
 use patingog_input_manager::PlatformInput;
+use patingog_input_manager::mouse::PlatformMouseInput;
 use patingog_runtime::{AudioEventLoop, RuntimeCommand};
 use patingog_sounds::{CustomSoundPack, CustomSoundPackStore, ImportedSoundPackArchive, SoundPack};
 use serde::{Deserialize, Serialize};
@@ -564,7 +565,9 @@ fn App() -> Element {
 
     use_effect(move || match load_archive_packs() {
         Ok(packs) => archive_packs.set(packs),
-        Err(error) => status.set(format!("Sound-pack archives could not be loaded: {error:#}")),
+        Err(error) => status.set(format!(
+            "Sound-pack archives could not be loaded: {error:#}"
+        )),
     });
 
     use_future(move || async move {
@@ -1320,7 +1323,10 @@ fn import_sound_pack_archive(
     let result = (|| -> Result<ImportedSoundPackArchive> {
         ensure!(!source.trim().is_empty(), "choose a ZIP archive path first");
         let source_path = Path::new(&source);
-        ensure!(source_path.is_absolute(), "archive source path must be absolute");
+        ensure!(
+            source_path.is_absolute(),
+            "archive source path must be absolute"
+        );
         CustomSoundPackStore::open(custom_packs_directory()?)?.import_archive_from(source_path)
     })();
 
@@ -1343,9 +1349,15 @@ fn import_sound_pack_archive(
 
 fn export_sound_pack_archive(id: String, destination: String, mut status: Signal<String>) {
     let result = (|| -> Result<()> {
-        ensure!(!destination.trim().is_empty(), "choose a ZIP export path first");
+        ensure!(
+            !destination.trim().is_empty(),
+            "choose a ZIP export path first"
+        );
         let destination_path = Path::new(&destination);
-        ensure!(destination_path.is_absolute(), "export destination path must be absolute");
+        ensure!(
+            destination_path.is_absolute(),
+            "export destination path must be absolute"
+        );
         CustomSoundPackStore::open(custom_packs_directory()?)?
             .export_archive_to(&id, destination_path)
     })();
