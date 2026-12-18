@@ -186,6 +186,19 @@ mod platform {
         }
     }
 
+    fn mouse_action_for_type(event_type: CGEventType) -> Option<MouseAction> {
+        let (button, action) = match event_type {
+            CGEventType::LeftMouseDown => (MouseButton::Primary, KeyAction::Press),
+            CGEventType::LeftMouseUp => (MouseButton::Primary, KeyAction::Release),
+            CGEventType::RightMouseDown => (MouseButton::Secondary, KeyAction::Press),
+            CGEventType::RightMouseUp => (MouseButton::Secondary, KeyAction::Release),
+            _ => return None,
+        };
+
+        Some(MouseAction { button, action })
+    }
+
+
     #[cfg(test)]
     mod tests {
         use super::{action_for_type, mouse_action_for_type};
@@ -403,17 +416,6 @@ mod platform {
         }
     }
 
-    fn mouse_action_for_type(event_type: CGEventType) -> Option<MouseAction> {
-        let (button, action) = match event_type {
-            CGEventType::LeftMouseDown => (MouseButton::Primary, KeyAction::Press),
-            CGEventType::LeftMouseUp => (MouseButton::Primary, KeyAction::Release),
-            CGEventType::RightMouseDown => (MouseButton::Secondary, KeyAction::Press),
-            CGEventType::RightMouseUp => (MouseButton::Secondary, KeyAction::Release),
-            _ => return None,
-        };
-
-        Some(MouseAction { button, action })
-    }
 }
 
 #[cfg(not(target_os = "macos"))]
