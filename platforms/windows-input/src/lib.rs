@@ -268,11 +268,7 @@ mod platform {
         result
     }
 
-    unsafe extern "system" fn mouse_hook(
-        code: i32,
-        message: usize,
-        event_payload: isize,
-    ) -> isize {
+    unsafe extern "system" fn mouse_hook(code: i32, message: usize, event_payload: isize) -> isize {
         if code >= 0 {
             if let Some(action) = mouse_action_for_message(message as u32) {
                 MOUSE_EVENTS.with(|slot| {
