@@ -427,7 +427,10 @@ impl SoundPackAsset {
         );
 
         let digest = format!("{:x}", Sha256::digest(bytes));
-        ensure!(digest == self.sha256, "WAV SHA-256 digest does not match the manifest");
+        ensure!(
+            digest == self.sha256,
+            "WAV SHA-256 digest does not match the manifest"
+        );
         Ok(())
     }
 
@@ -856,9 +859,11 @@ mod tests {
 
         let mut invalid_format = wav.clone();
         invalid_format[20] = 3;
-        assert!(asset_for_wav(&invalid_format)?
-            .validate_wav_bytes(&invalid_format)
-            .is_err());
+        assert!(
+            asset_for_wav(&invalid_format)?
+                .validate_wav_bytes(&invalid_format)
+                .is_err()
+        );
 
         let wrong_duration = VALID_ASSET_MANIFEST
             .replace(
