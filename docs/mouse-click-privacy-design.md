@@ -2,7 +2,7 @@
 
 ## Status
 
-Design proposal for E-006. This document does not enable mouse monitoring or add a native mouse hook. Implementation must follow review of this boundary.
+Implementation in progress for E-006. PR #118 adds the normalized event contract, PR #119 adds the independent lifecycle manager, and PRs #120-#122 add the Linux, macOS, and Windows adapter implementations. These changes are not yet integrated into the desktop UI or verified on physical hardware. Mouse monitoring remains disabled unless explicitly started by the user.
 
 ## User-visible behavior
 
