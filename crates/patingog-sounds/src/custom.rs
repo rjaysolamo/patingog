@@ -193,6 +193,20 @@ pub enum SoundPackAssetFormat {
     WavPcm16Mono,
 }
 
+/// Caller-supplied metadata used to construct one validated audio asset.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct SoundPackAssetDescriptor {
+    pub path: String,
+    pub format: SoundPackAssetFormat,
+    pub size_bytes: u32,
+    pub duration_ms: u16,
+    pub sample_rate_hz: u32,
+    pub sha256: String,
+    pub license: String,
+    pub attribution: String,
+    pub source: String,
+}
+
 /// Validated metadata for one audio asset in an asset-bearing pack.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -413,7 +427,10 @@ impl SoundPackAsset {
         );
 
         let digest = format!("{:x}", Sha256::digest(bytes));
-        ensure!(digest == self.sha256, "WAV SHA-256 digest does not match the manifest");
+        ensure!(
+            digest == self.sha256,
+            "WAV SHA-256 digest does not match the manifest"
+        );
         Ok(())
     }
 
@@ -885,9 +902,11 @@ mod tests {
 
         let mut invalid_format = wav.clone();
         invalid_format[20] = 3;
-        assert!(asset_for_wav(&invalid_format)?
-            .validate_wav_bytes(&invalid_format)
-            .is_err());
+        assert!(
+            asset_for_wav(&invalid_format)?
+                .validate_wav_bytes(&invalid_format)
+                .is_err()
+        );
 
         let wrong_duration = VALID_ASSET_MANIFEST
             .replace(
