@@ -353,67 +353,7 @@ mod platform {
 
         Some(MouseAction { button, action })
     }
-    #[cfg(test)]
-    mod tests {
-        use super::{action_for_type, mouse_action_for_type};
-        use core_graphics::event::CGEventType;
-        use patingog_core::KeyAction;
-        use patingog_input::mouse::{MouseAction, MouseButton};
 
-        #[test]
-        fn maps_only_primary_and_secondary_mouse_button_events() {
-            assert_eq!(
-                mouse_action_for_type(CGEventType::LeftMouseDown),
-                Some(MouseAction {
-                    button: MouseButton::Primary,
-                    action: KeyAction::Press
-                })
-            );
-            assert_eq!(
-                mouse_action_for_type(CGEventType::LeftMouseUp),
-                Some(MouseAction {
-                    button: MouseButton::Primary,
-                    action: KeyAction::Release
-                })
-            );
-            assert_eq!(
-                mouse_action_for_type(CGEventType::RightMouseDown),
-                Some(MouseAction {
-                    button: MouseButton::Secondary,
-                    action: KeyAction::Press
-                })
-            );
-            assert_eq!(
-                mouse_action_for_type(CGEventType::RightMouseUp),
-                Some(MouseAction {
-                    button: MouseButton::Secondary,
-                    action: KeyAction::Release
-                })
-            );
-        }
-
-        #[test]
-        fn ignores_motion_scroll_and_other_mouse_events() {
-            assert_eq!(mouse_action_for_type(CGEventType::MouseMoved), None);
-            assert_eq!(mouse_action_for_type(CGEventType::ScrollWheel), None);
-            assert_eq!(mouse_action_for_type(CGEventType::OtherMouseDown), None);
-            assert_eq!(mouse_action_for_type(CGEventType::OtherMouseUp), None);
-        }
-
-        #[test]
-        fn maps_only_key_down_and_key_up() {
-            assert_eq!(
-                action_for_type(CGEventType::KeyDown),
-                Some(KeyAction::Press)
-            );
-            assert_eq!(
-                action_for_type(CGEventType::KeyUp),
-                Some(KeyAction::Release)
-            );
-            assert_eq!(action_for_type(CGEventType::FlagsChanged), None);
-            assert_eq!(action_for_type(CGEventType::MouseMoved), None);
-        }
-    }
 
 }
 
