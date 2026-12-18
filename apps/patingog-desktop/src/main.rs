@@ -15,10 +15,9 @@ use katang_easing::Ease;
 use katang_style::{StyleTransition, Theme, TransitionSpec};
 use patingog_audio::{DEFAULT_VOLUME, MAX_VOLUME, output_devices};
 use patingog_core::{SoundDesign, SwitchProfile as AudioProfile};
+use patingog_input_manager::mouse::PlatformMouseInput;
 use patingog_input_manager::PlatformInput;
 use patingog_runtime::{AudioEventLoop, RuntimeCommand, runtime_command_channel};
-use patingog_input_manager::mouse::PlatformMouseInput;
-use patingog_runtime::{AudioEventLoop, RuntimeCommand};
 use patingog_sounds::{CustomSoundPack, CustomSoundPackStore, SoundPack};
 use serde::{Deserialize, Serialize};
 
@@ -322,7 +321,7 @@ fn create_tray_menu() -> Result<TrayMenu> {
     })
 }
 
-type AudioRuntimeChannels = (Sender<RuntimeCommand>, Sender<(String, bool)>);
+type AudioRuntimeChannels = (SyncSender<RuntimeCommand>, Sender<(String, bool)>);
 
 fn ensure_audio_runtime(
     selected: Settings,
@@ -330,7 +329,6 @@ fn ensure_audio_runtime(
     mut status_receiver: Signal<Option<Receiver<(String, bool)>>>,
     mut status_sender: Signal<Option<Sender<(String, bool)>>>,
     mut status: Signal<String>,
-) -> Result<(SyncSender<RuntimeCommand>, Sender<(String, bool)>)> {
 ) -> Result<AudioRuntimeChannels> {
     if let Some(sender) = command_sender.read().as_ref().cloned() {
         let status = status_sender
@@ -566,7 +564,6 @@ fn stop_mouse_input(
     mouse_stop_sender: Signal<Option<Sender<()>>>,
     mut status: Signal<String>,
 ) {
-fn stop_mouse_input(mouse_stop_sender: Signal<Option<Sender<()>>>, mut status: Signal<String>) {
     if let Some(sender) = mouse_stop_sender.read().as_ref().cloned() {
         let _ = sender.send(());
     }
