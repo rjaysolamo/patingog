@@ -193,9 +193,9 @@ fn validate_pack_id(id: &str) -> Result<()> {
     ensure!(
         !id.is_empty()
             && id.len() <= 48
-            && id.bytes().all(|byte| {
-                byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-'
-            })
+            && id
+                .bytes()
+                .all(|byte| { byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-' })
             && id.as_bytes()[0].is_ascii_lowercase()
             && (id.as_bytes()[id.len() - 1].is_ascii_lowercase()
                 || id.as_bytes()[id.len() - 1].is_ascii_digit()),
