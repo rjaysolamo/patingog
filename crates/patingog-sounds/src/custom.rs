@@ -461,7 +461,7 @@ impl SoundPackAsset {
                     .get(chunk_start..chunk_end)
                     .context("validated WAV data chunk is unavailable")?;
                 let mut samples = Vec::with_capacity(data.len() / 2);
-                for sample in data.chunks_exact(2) {
+                for sample in data.as_chunks::<2>().0 {
                     let value = i16::from_le_bytes([sample[0], sample[1]]);
                     samples.push(f32::from(value) / 32_768.0);
                 }
