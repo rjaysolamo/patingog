@@ -115,8 +115,10 @@ pub fn decode_wav(bytes: &[u8]) -> Result<AudioBuffer> {
     );
 
     let samples = data
-        .chunks_exact(2)
-        .map(|sample| f32::from(i16::from_le_bytes([sample[0], sample[1]])) / f32::from(i16::MAX))
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|sample| f32::from(i16::from_le_bytes(*sample)) / f32::from(i16::MAX))
         .collect();
     Ok(AudioBuffer::new(sample_rate, samples))
 }
