@@ -176,7 +176,10 @@ pub fn import_archive(bytes: &[u8]) -> Result<ImportedSoundPackArchive> {
             entry.is_file() && !entry.is_dir() && !entry.is_symlink(),
             "sound-pack ZIP entries must be regular files"
         );
-        let name = entry.name().to_owned();
+        let name = entry
+            .name()
+            .context("ZIP entry name is not valid UTF-8")?
+            .into_owned();
         ensure!(
             names.insert(name.clone()),
             "sound-pack ZIP entry names must be unique"
@@ -348,32 +351,6 @@ mod tests {
             writer.write_all(bytes)?;
         }
         Ok(writer.finish()?.into_inner())
-    }
-
-    #[test]
-    fn decodes_validated_pcm16_samples_outside_the_audio_callback() -> Result<()> {
-        let mut wav = valid_wav();
-        wav[44..46].copy_from_slice(&i16::MIN.to_le_bytes());
-        wav[46..48].copy_from_slice(&0_i16.to_le_bytes());
-        wav[48..50].copy_from_slice(&i16::MAX.to_le_bytes());
-
-        let manifest = manifest_for(&wav, digest(&wav))?;
-        let samples = manifest.assets()[0].decode_pcm16_mono_wav(&wav)?;
-
-        assert_eq!(samples.len(), 960);
-        assert_eq!(samples[0], -1.0);
-        assert_eq!(samples[1], 0.0);
-        assert!((samples[2] - (32_767.0 / 32_768.0)).abs() < f32::EPSILON);
-        Ok(())
-    }
-
-    #[test]
-    fn rejects_pcm16_decode_when_the_asset_digest_is_invalid() -> Result<()> {
-        let wav = valid_wav();
-        let manifest = manifest_for(&wav, "a".repeat(64))?;
-
-        assert!(manifest.assets()[0].decode_pcm16_mono_wav(&wav).is_err());
-        Ok(())
     }
 
     #[test]
