@@ -416,16 +416,6 @@ mod platform {
         }
     }
 
-    fn mouse_action_for_type(event_type: CGEventType) -> Option<MouseAction> {
-        let (button, action) = match event_type {
-            CGEventType::LeftMouseDown => (MouseButton::Primary, KeyAction::Press),
-            CGEventType::LeftMouseUp => (MouseButton::Primary, KeyAction::Release),
-            CGEventType::RightMouseDown => (MouseButton::Secondary, KeyAction::Press),
-            CGEventType::RightMouseUp => (MouseButton::Secondary, KeyAction::Release),
-            _ => return None,
-        };
-
-        Some(MouseAction { button, action })
 
 }
 
