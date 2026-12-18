@@ -7,9 +7,7 @@ use anyhow::{Context, Result, ensure};
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
-use crate::{
-    MAX_MANIFEST_BYTES, MAX_PACK_ASSET_BYTES, MAX_PACK_ASSETS, SoundPackArchiveManifest,
-};
+use crate::{MAX_MANIFEST_BYTES, MAX_PACK_ASSET_BYTES, MAX_PACK_ASSETS, SoundPackArchiveManifest};
 
 /// Maximum accepted compressed ZIP archive size.
 pub const MAX_SOUND_PACK_ARCHIVE_BYTES: usize = 1024 * 1024;
@@ -143,7 +141,7 @@ pub fn export_archive(
 /// Imports and validates a bounded ZIP archive entirely in memory.
 ///
 /// Only stored, unencrypted regular files are accepted. Directories, symlinks,
-/// ZIP64 entries, duplicate names, undeclared paths, and extra files are rejected.
+/// Duplicate names, undeclared paths, and extra files are rejected.
 /// No archive path is ever written to the filesystem.
 pub fn import_archive(bytes: &[u8]) -> Result<ImportedSoundPackArchive> {
     ensure!(
@@ -151,8 +149,8 @@ pub fn import_archive(bytes: &[u8]) -> Result<ImportedSoundPackArchive> {
         "sound-pack ZIP archive must be between 1 byte and 1 MiB"
     );
 
-    let mut archive = ZipArchive::new(Cursor::new(bytes))
-        .context("could not open sound-pack ZIP archive")?;
+    let mut archive =
+        ZipArchive::new(Cursor::new(bytes)).context("could not open sound-pack ZIP archive")?;
     ensure!(
         (2..=MAX_SOUND_PACK_ARCHIVE_ENTRIES).contains(&archive.len()),
         "sound-pack ZIP archive must contain one manifest and 1-8 WAV assets"
@@ -178,12 +176,10 @@ pub fn import_archive(bytes: &[u8]) -> Result<ImportedSoundPackArchive> {
             entry.is_file() && !entry.is_dir() && !entry.is_symlink(),
             "sound-pack ZIP entries must be regular files"
         );
-        ensure!(
-            entry.version_needed() < 45,
-            "ZIP64 sound-pack entries are not supported"
-        );
-
-        let name = entry.name().to_owned();
+        let name = entry
+            .name()
+            .context("ZIP entry name is not valid UTF-8")?
+            .into_owned();
         ensure!(
             names.insert(name.clone()),
             "sound-pack ZIP entry names must be unique"
@@ -218,7 +214,10 @@ pub fn import_archive(bytes: &[u8]) -> Result<ImportedSoundPackArchive> {
         );
 
         if name == "manifest.json" {
-            ensure!(manifest_bytes.replace(contents).is_none(), "ZIP contains duplicate manifest files");
+            ensure!(
+                manifest_bytes.replace(contents).is_none(),
+                "ZIP contains duplicate manifest files"
+            );
         } else {
             ensure!(
                 asset_bytes.insert(name, contents).is_none(),
@@ -274,7 +273,6 @@ fn is_safe_asset_entry(name: &str) -> bool {
                 || byte == b'.'
         })
 }
-
 
 #[cfg(test)]
 mod tests {
