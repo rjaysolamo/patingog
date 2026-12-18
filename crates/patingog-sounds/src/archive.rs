@@ -151,8 +151,8 @@ pub fn import_archive(bytes: &[u8]) -> Result<ImportedSoundPackArchive> {
         "sound-pack ZIP archive must be between 1 byte and 1 MiB"
     );
 
-    let mut archive = ZipArchive::new(Cursor::new(bytes))
-        .context("could not open sound-pack ZIP archive")?;
+    let mut archive =
+        ZipArchive::new(Cursor::new(bytes)).context("could not open sound-pack ZIP archive")?;
     ensure!(
         (2..=MAX_SOUND_PACK_ARCHIVE_ENTRIES).contains(&archive.len()),
         "sound-pack ZIP archive must contain one manifest and 1-8 WAV assets"
@@ -213,7 +213,10 @@ pub fn import_archive(bytes: &[u8]) -> Result<ImportedSoundPackArchive> {
         );
 
         if name == "manifest.json" {
-            ensure!(manifest_bytes.replace(contents).is_none(), "ZIP contains duplicate manifest files");
+            ensure!(
+                manifest_bytes.replace(contents).is_none(),
+                "ZIP contains duplicate manifest files"
+            );
         } else {
             ensure!(
                 asset_bytes.insert(name, contents).is_none(),
@@ -269,7 +272,6 @@ fn is_safe_asset_entry(name: &str) -> bool {
                 || byte == b'.'
         })
 }
-
 
 #[cfg(test)]
 mod tests {
