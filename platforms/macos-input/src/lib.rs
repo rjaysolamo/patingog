@@ -16,8 +16,10 @@ mod platform {
         CallbackResult,
     };
     use patingog_core::KeyAction;
+    use patingog_input::mouse::{
+        MouseAction, MouseButton, MouseInputBackend, MouseInputEventSender,
+    };
     use patingog_input::{InputBackend, InputEventSender};
-    use patingog_input::mouse::{MouseAction, MouseButton, MouseInputBackend, MouseInputEventSender};
 
     const INPUT_MONITORING_SETTINGS: &str =
         "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent";
@@ -412,7 +414,6 @@ mod platform {
 
         Some(MouseAction { button, action })
     }
-
 }
 
 #[cfg(not(target_os = "macos"))]
