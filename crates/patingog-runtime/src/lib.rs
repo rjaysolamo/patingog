@@ -89,7 +89,10 @@ impl AudioEventLoop {
     ) -> Result<Self> {
         let output = AudioOutput::new_for_device_with_design(profile, device_name, sound_design)
             .context("failed to initialize PATINGOG audio")?;
-        Ok(Self { receiver: Some(receiver), output })
+        Ok(Self {
+            receiver: Some(receiver),
+            output,
+        })
     }
 
     /// Initializes an audio engine that accepts actions through runtime commands only.
@@ -103,7 +106,10 @@ impl AudioEventLoop {
     ) -> Result<Self> {
         let output = AudioOutput::new_for_device_with_design(profile, device_name, sound_design)
             .context("failed to initialize PATINGOG audio")?;
-        Ok(Self { receiver: None, output })
+        Ok(Self {
+            receiver: None,
+            output,
+        })
     }
 
     /// Plays input actions until the input channel is disconnected.
