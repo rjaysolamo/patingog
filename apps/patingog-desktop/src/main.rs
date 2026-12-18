@@ -321,13 +321,15 @@ fn create_tray_menu() -> Result<TrayMenu> {
     })
 }
 
+type AudioRuntimeChannels = (Sender<RuntimeCommand>, Sender<(String, bool)>);
+
 fn ensure_audio_runtime(
     selected: Settings,
     mut command_sender: Signal<Option<Sender<RuntimeCommand>>>,
     mut status_receiver: Signal<Option<Receiver<(String, bool)>>>,
     mut status_sender: Signal<Option<Sender<(String, bool)>>>,
     mut status: Signal<String>,
-) -> Result<(Sender<RuntimeCommand>, Sender<(String, bool)>)> {
+) -> Result<AudioRuntimeChannels> {
     if let Some(sender) = command_sender.read().as_ref().cloned() {
         let status = status_sender
             .read()
