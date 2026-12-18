@@ -1,0 +1,33 @@
+name: Temporary Cargo lockfile update
+
+on:
+  push:
+    branches:
+      - feat/sound-pack-zip-import-export
+
+permissions:
+  contents: write
+
+jobs:
+  update-lockfile:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.ref_name }}
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Generate the workspace lockfile
+        run: cargo generate-lockfile
+      - name: Commit the resolved lockfile
+        shell: bash
+        run: |
+          if git diff --quiet -- Cargo.lock; then
+            echo "Cargo.lock is already current."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Cargo.lock
+          git commit -m "chore(deps): update Cargo.lock"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
