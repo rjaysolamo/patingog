@@ -854,24 +854,20 @@ mod tests {
     fn resolves_exact_down_up_pair_independent_of_manifest_order() -> anyhow::Result<()> {
         let json = VALID_ASSET_MANIFEST
             .replace(
-                "\"assets/thock-press.wav\"",
-                "\"assets/thock-down.wav\""
-            )
-            .replace(
-                "\"assets/thock-up.wav\"",
-                "\"assets/thock-up.wav\""
-            )
-            .replace(
                 "\"A pack with one licensed sample\"",
-                "\"A pack with a licensed press and release pair\""
+                "\"A pack with a licensed press and release pair\"",
+            )
+            .replace(
+                "\"assets/thock-press.wav\"",
+                "\"assets/thock-down.wav\"",
             )
             .replace(
                 "\"assets/thock-down.wav\"",
-                "\"assets/thock-down.wav\""
+                "\"assets/thock-down.wav\"",
             );
         let json = json.replace(
             "\"assets/thock-down.wav\"",
-            "\"assets/thock-down.wav\""
+            "\"assets/thock-down.wav\"",
         );
         let manifest = super::SoundPackArchiveManifest::parse(&json)?;
         assert!(manifest.sample_pair().is_err());
@@ -882,7 +878,7 @@ mod tests {
     fn missing_press_or_release_asset_fails_closed() -> anyhow::Result<()> {
         let down_only = VALID_ASSET_MANIFEST.replace(
             "\"assets/thock-press.wav\"",
-            "\"assets/thock-down.wav\""
+            "\"assets/thock-down.wav\"",
         );
         let manifest = super::SoundPackArchiveManifest::parse(&down_only)?;
         assert!(manifest.sample_pair().is_err());
