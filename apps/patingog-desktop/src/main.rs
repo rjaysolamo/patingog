@@ -2035,7 +2035,10 @@ fn SoundCard(
 
 #[cfg(test)]
 mod favorite_tests {
-    use super::{SwitchProfile, toggle_profile_favorite};
+    use super::{
+        SETTINGS_VERSION, Settings, SwitchProfile, migrate_settings, parse_settings,
+        toggle_profile_favorite,
+    };
 
     #[test]
     fn adding_and_removing_a_favorite_is_idempotent() {
@@ -2065,8 +2068,71 @@ mod favorite_tests {
     }
 
     #[test]
-    fn reset_sound_design_restores_and_persists_deterministic_defaults() {
-        let mut settings = super::Settings {
+    fn settings_migrate_legacy_documents_and_apply_defaults() -> anyhow::Result<()> {
+        let content = br#"{"profile":"Clicky","volume":20,"muted":false}"#;
+        let settings = parse_settings(content)?;
+        assert_eq!(settings.version, SETTINGS_VERSION);
+        assert!(settings.favorites.is_empty());
+        assert_eq!(settings.output_device, None);
+        Ok(())
+    }
+
+    #[test]
+    fn settings_reject_unknown_versions() {
+        let content = br#"{"version":2,"profile":"Clicky","volume":20,"muted":false}"#;
+        assert!(parse_settings(content).is_err());
+    }
+
+    #[test]
+    fn settings_reject_invalid_sound_design() {
+        let content = br#"{"profile":"Clicky","volume":20,"muted":false,"sound_design":{"pitch_percent":201,"attack_ms":0,"decay_ms":0,"sustain_percent":100,"release_ms":0}}"#;
+        assert!(parse_settings(content).is_err());
+    }
+
+    #[test]
+    fn settings_reject_oversized_and_empty_documents() {
+        assert!(parse_settings(&[]).is_err());
+        let oversized = vec![b' '; super::MAX_SETTINGS_BYTES as usize + 1];
+        assert!(parse_settings(&oversized).is_err());
+    }
+
+    #[test]
+    fn settings_migration_deduplicates_favorites_and_clamps_legacy_volume() -> anyhow::Result<()> {
+        let content = br#"{"profile":"Thock","volume":80,"muted":false,"favorites":["Thock","Linear","Thock"]}"#;
+        let settings = parse_settings(content)?;
+        assert_eq!(settings.volume, super::MAX_VOLUME);
+        assert_eq!(
+            settings.favorites,
+            vec![SwitchProfile::Linear, SwitchProfile::Thock]
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn settings_migration_rejects_volume_outside_legacy_range() {
+        let content = br#"{"profile":"Clicky","volume":101,"muted":false}"#;
+        assert!(parse_settings(content).is_err());
+    }
+
+    #[test]
+    fn settings_migration_rejects_excessive_favorites() {
+        let mut settings = Settings::default();
+        settings.favorites = vec![SwitchProfile::Linear; 19];
+        assert!(migrate_settings(settings).is_err());
+    }
+
+    #[test]
+    fn settings_round_trip_through_versioned_json() -> anyhow::Result<()> {
+        let settings = Settings::default();
+        let encoded = serde_json::to_vec(&settings)?;
+        let decoded = parse_settings(&encoded)?;
+        assert_eq!(decoded, settings);
+        Ok(())
+    }
+
+    #[test]
+    fn reset_sound_design_restores_deterministic_defaults() {
+        let mut settings = Settings {
             sound_design: super::SoundDesignSettings {
                 pitch_percent: 175,
                 attack_ms: 45,
@@ -2074,12 +2140,10 @@ mod favorite_tests {
                 sustain_percent: 65,
                 release_ms: 80,
             },
-            ..super::Settings::default()
+            ..Settings::default()
         };
-
         let profile = settings.profile;
         super::reset_sound_design(&mut settings, profile);
-
         assert_eq!(
             super::sound_design_for(&settings, profile),
             super::SoundDesignSettings::default()
@@ -2088,7 +2152,7 @@ mod favorite_tests {
 
     #[test]
     fn sound_design_is_isolated_per_profile() {
-        let mut settings = super::Settings::default();
+        let mut settings = Settings::default();
         let custom = super::SoundDesignSettings {
             pitch_percent: 175,
             attack_ms: 45,
@@ -2096,32 +2160,17 @@ mod favorite_tests {
             sustain_percent: 65,
             release_ms: 80,
         };
-        super::set_profile_sound_design(&mut settings, super::SwitchProfile::Thock, custom);
+        super::set_profile_sound_design(&mut settings, SwitchProfile::Thock, custom);
+        assert_eq!(super::sound_design_for(&settings, SwitchProfile::Thock), custom);
         assert_eq!(
-            super::sound_design_for(&settings, super::SwitchProfile::Thock),
-            custom
-        );
-        assert_eq!(
-            super::sound_design_for(&settings, super::SwitchProfile::Clicky),
+            super::sound_design_for(&settings, SwitchProfile::Clicky),
             super::SoundDesignSettings::default()
         );
-        super::reset_sound_design(&mut settings, super::SwitchProfile::Thock);
-
+        super::reset_sound_design(&mut settings, SwitchProfile::Thock);
         assert_eq!(
-            super::sound_design_for(&settings, super::SwitchProfile::Thock),
+            super::sound_design_for(&settings, SwitchProfile::Thock),
             super::SoundDesignSettings::default()
         );
-    }
-
-    #[test]
-    fn older_settings_without_favorites_remain_compatible() {
-        let parsed = serde_json::from_str::<super::Settings>(
-            r#"{"profile":"Clicky","volume":20,"muted":false}"#,
-        );
-        assert!(parsed.is_ok());
-        if let Ok(settings) = parsed {
-            assert!(settings.favorites.is_empty());
-        }
     }
 }
 
