@@ -852,6 +852,54 @@ mod tests {
         format!("{:x}", Sha256::digest(bytes))
     }
 
+    fn sample_asset(path: &str, bytes: &[u8]) -> anyhow::Result<super::SoundPackAsset> {
+        super::SoundPackAsset::new(super::SoundPackAssetDescriptor {
+            path: path.to_string(),
+            format: super::SoundPackAssetFormat::WavPcm16Mono,
+            size_bytes: u32::try_from(bytes.len())?,
+            duration_ms: 120,
+            sample_rate_hz: 8_000,
+            sha256: sha256_hex(bytes),
+            license: "CC-BY-4.0".to_string(),
+            attribution: "Recorded by Example Contributor".to_string(),
+            source: "https://example.invalid/recording".to_string(),
+        })
+    }
+
+    #[test]
+    fn resolves_exact_down_up_pair_independent_of_manifest_order() -> anyhow::Result<()> {
+        let bytes = valid_pcm16_wav();
+        let up = sample_asset("assets/licensed-thock-up.wav", &bytes)?;
+        let down = sample_asset("assets/licensed-thock-down.wav", &bytes)?;
+        let manifest = super::SoundPackArchiveManifest::new(
+            "licensed-thock",
+            "Licensed Thock",
+            "A pack with one licensed press and release pair",
+            patingog_core::SwitchProfile::Thock,
+            vec![up, down],
+        )?;
+        let (press, release) = manifest.sample_pair()?;
+        assert_eq!(press.path(), "assets/licensed-thock-down.wav");
+        assert_eq!(release.path(), "assets/licensed-thock-up.wav");
+        Ok(())
+    }
+
+    #[test]
+    fn rejects_a_manifest_with_only_one_sample_role() -> anyhow::Result<()> {
+        let bytes = valid_pcm16_wav();
+        let down = sample_asset("assets/licensed-thock-down.wav", &bytes)?;
+        let manifest = super::SoundPackArchiveManifest::new(
+            "licensed-thock",
+            "Licensed Thock",
+            "An incomplete licensed pack",
+            patingog_core::SwitchProfile::Thock,
+            vec![down],
+        )?;
+        assert!(manifest.sample_pair().is_err());
+        Ok(())
+    }
+
+
     fn valid_pcm16_wav() -> Vec<u8> {
         const SAMPLE_RATE: u32 = 8_000;
         const SAMPLE_COUNT: u32 = 960;
