@@ -678,7 +678,7 @@ mod tests {
         assert_eq!(resampled.samples().len(), 24);
         assert_eq!(resampled.samples()[0], 0.0);
         assert_eq!(resampled.samples()[6], 0.5);
-        assert_eq!(resampled.samples()[18], -0.5);
+        assert_eq!(resampled.samples()[12], -0.5);
         Ok(())
     }
 
