@@ -339,7 +339,11 @@ pub fn render_key_sound(
                     * amplitude
             }
             SwitchProfile::Voltage => {
-                let pulse = if (phase * 0.5).sin() >= 0.0 { 1.0 } else { -1.0 };
+                let pulse = if (phase * 0.5).sin() >= 0.0 {
+                    1.0
+                } else {
+                    -1.0
+                };
                 (pulse * 0.58 + base_tone * 0.42) * decay * amplitude
             }
             _ => base_tone * decay * amplitude,
