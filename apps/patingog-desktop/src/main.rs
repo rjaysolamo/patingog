@@ -16,9 +16,7 @@ use directories::ProjectDirs;
 use katang_easing::Ease;
 use katang_style::{StyleTransition, Theme, TransitionSpec};
 use patingog_audio::sample::decode_wav;
-use patingog_audio::{
-    DEFAULT_VOLUME, MAX_VOLUME, ProfileSampleOverride, output_devices,
-};
+use patingog_audio::{DEFAULT_VOLUME, MAX_VOLUME, ProfileSampleOverride, output_devices};
 use patingog_core::{SoundDesign, SwitchProfile as AudioProfile};
 use patingog_input_manager::PlatformInput;
 use patingog_input_manager::mouse::PlatformMouseInput;
