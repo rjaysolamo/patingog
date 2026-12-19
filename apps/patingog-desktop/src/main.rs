@@ -1505,7 +1505,7 @@ fn App() -> Element {
                                 class: "control-button",
                                 onclick: move |_| {
                                     audio_diagnostic.set("Starting audio output...".to_string());
-                                    start_keyboard_input(settings.read().clone(), privacy_acknowledged(), command_sender, status_receiver, status_sender, keyboard_stop_sender, status);
+                                    start_keyboard_input(settings.read().clone(), None, privacy_acknowledged(), command_sender, status_receiver, status_sender, keyboard_stop_sender, status);
                                 },
                                 "Retry session"
                             }
