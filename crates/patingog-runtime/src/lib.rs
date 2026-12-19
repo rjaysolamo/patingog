@@ -7,7 +7,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, bail};
-use patingog_audio::AudioOutput;
+use patingog_audio::{AudioOutput, ProfileSampleOverride};
 use patingog_core::{KeyAction, SoundDesign, SwitchProfile};
 use patingog_input::InputEventReceiver;
 
@@ -66,6 +66,29 @@ pub fn preview_sound_on_device_with_design(
     Ok(())
 }
 
+/// Pre-renders and plays a profile preview using one preloaded press/release pair.
+pub fn preview_sound_on_device_with_profile_sample(
+    profile: SwitchProfile,
+    volume: u8,
+    device_name: Option<&str>,
+    sound_design: SoundDesign,
+    sample_override: ProfileSampleOverride,
+) -> Result<()> {
+    let output = AudioOutput::new_for_device_with_profile_sample(
+        profile,
+        device_name,
+        sound_design,
+        sample_override,
+    )
+    .context("failed to initialize sound-pack preview")?;
+    output.set_volume(volume)?;
+    output
+        .trigger(KeyAction::Press)
+        .context("failed to play sound-pack preview")?;
+    thread::sleep(Duration::from_millis(300));
+    Ok(())
+}
+
 /// Consumes input actions and schedules their matching sounds.
 pub struct AudioEventLoop {
     receiver: Option<InputEventReceiver>,
@@ -118,6 +141,47 @@ impl AudioEventLoop {
     ) -> Result<Self> {
         let output = AudioOutput::new_for_device_with_design(profile, device_name, sound_design)
             .context("failed to initialize PATINGOG audio")?;
+        Ok(Self {
+            receiver: None,
+            output,
+        })
+    }
+
+    /// Initializes keyboard playback with a preloaded sample pair for one profile.
+    pub fn new_with_profile_sample(
+        receiver: InputEventReceiver,
+        profile: SwitchProfile,
+        device_name: Option<&str>,
+        sound_design: SoundDesign,
+        sample_override: ProfileSampleOverride,
+    ) -> Result<Self> {
+        let output = AudioOutput::new_for_device_with_profile_sample(
+            profile,
+            device_name,
+            sound_design,
+            sample_override,
+        )
+        .context("failed to initialize PATINGOG audio with a sound-pack sample")?;
+        Ok(Self {
+            receiver: Some(receiver),
+            output,
+        })
+    }
+
+    /// Initializes a command-only audio runtime with one profile-scoped sample pair.
+    pub fn new_command_only_with_profile_sample(
+        profile: SwitchProfile,
+        device_name: Option<&str>,
+        sound_design: SoundDesign,
+        sample_override: ProfileSampleOverride,
+    ) -> Result<Self> {
+        let output = AudioOutput::new_for_device_with_profile_sample(
+            profile,
+            device_name,
+            sound_design,
+            sample_override,
+        )
+        .context("failed to initialize PATINGOG audio with a sound-pack sample")?;
         Ok(Self {
             receiver: None,
             output,

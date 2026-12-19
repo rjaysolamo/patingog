@@ -15,7 +15,8 @@ use dioxus::prelude::*;
 use directories::ProjectDirs;
 use katang_easing::Ease;
 use katang_style::{StyleTransition, Theme, TransitionSpec};
-use patingog_audio::{DEFAULT_VOLUME, MAX_VOLUME, output_devices};
+use patingog_audio::sample::decode_wav;
+use patingog_audio::{DEFAULT_VOLUME, MAX_VOLUME, ProfileSampleOverride, output_devices};
 use patingog_core::{SoundDesign, SwitchProfile as AudioProfile};
 use patingog_input_manager::PlatformInput;
 use patingog_input_manager::mouse::PlatformMouseInput;
@@ -327,12 +328,22 @@ type AudioRuntimeChannels = (SyncSender<RuntimeCommand>, Sender<(String, bool)>)
 
 fn ensure_audio_runtime(
     selected: Settings,
+    sample_override: Option<ProfileSampleOverride>,
     mut command_sender: Signal<Option<SyncSender<RuntimeCommand>>>,
     mut status_receiver: Signal<Option<Receiver<(String, bool)>>>,
     mut status_sender: Signal<Option<Sender<(String, bool)>>>,
     mut status: Signal<String>,
 ) -> Result<AudioRuntimeChannels> {
-    if let Some(sender) = command_sender.read().as_ref().cloned() {
+    if command_sender.read().is_some() {
+        anyhow::ensure!(
+            sample_override.is_none(),
+            "stop active input monitoring before switching to a licensed sound-pack sample"
+        );
+        let sender = command_sender
+            .read()
+            .as_ref()
+            .cloned()
+            .context("audio runtime command channel is unavailable")?;
         let status = status_sender
             .read()
             .as_ref()
@@ -350,18 +361,34 @@ fn ensure_audio_runtime(
 
     let worker_status = status_tx.clone();
     thread::spawn(move || {
-        let result = AudioEventLoop::new_command_only_with_output_device_and_design(
-            selected.profile.audio_profile(),
-            selected.output_device.as_deref(),
-            sound_design_for(&selected, selected.profile).into(),
-        )
-        .context("could not initialize PATINGOG audio")
-        .and_then(|runtime| {
-            worker_status
-                .send(("Audio runtime active.".to_string(), true))
-                .context("audio runtime status receiver disconnected")?;
-            runtime.run_with_commands_and_status(command_rx, worker_status.clone())
-        });
+        let profile = sample_override
+            .as_ref()
+            .map(ProfileSampleOverride::profile)
+            .unwrap_or_else(|| selected.profile.audio_profile());
+        let design_profile = switch_profile_from_audio(profile);
+        let design = sound_design_for(&selected, design_profile).into();
+        let runtime = match sample_override {
+            Some(sample_override) => AudioEventLoop::new_command_only_with_profile_sample(
+                profile,
+                selected.output_device.as_deref(),
+                design,
+                sample_override,
+            ),
+            None => AudioEventLoop::new_command_only_with_output_device_and_design(
+                profile,
+                selected.output_device.as_deref(),
+                design,
+            ),
+        };
+
+        let result = runtime
+            .context("could not initialize PATINGOG audio")
+            .and_then(|runtime| {
+                worker_status
+                    .send(("Audio runtime active.".to_string(), true))
+                    .context("audio runtime status receiver disconnected")?;
+                runtime.run_with_commands_and_status(command_rx, worker_status.clone())
+            });
 
         match result {
             Ok(()) => {
@@ -376,15 +403,22 @@ fn ensure_audio_runtime(
     Ok((command_tx, status_tx))
 }
 
-fn start_keyboard_input(
-    selected: Settings,
-    acknowledged: bool,
+struct InputRuntimeSignals {
     command_sender: Signal<Option<SyncSender<RuntimeCommand>>>,
     status_receiver: Signal<Option<Receiver<(String, bool)>>>,
     status_sender: Signal<Option<Sender<(String, bool)>>>,
-    mut keyboard_stop_sender: Signal<Option<Sender<()>>>,
+    keyboard_stop_sender: Signal<Option<Sender<()>>>,
+    mouse_stop_sender: Signal<Option<Sender<()>>>,
+}
+
+fn start_keyboard_input(
+    selected: Settings,
+    sample_override: Option<ProfileSampleOverride>,
+    acknowledged: bool,
+    signals: InputRuntimeSignals,
     mut status: Signal<String>,
 ) {
+    let mut keyboard_stop_sender = signals.keyboard_stop_sender;
     if !acknowledged {
         status.set("Review and confirm the keyboard privacy notice before starting.".to_string());
         return;
@@ -395,9 +429,10 @@ fn start_keyboard_input(
 
     let (command_tx, worker_status) = match ensure_audio_runtime(
         selected,
-        command_sender,
-        status_receiver,
-        status_sender,
+        sample_override,
+        signals.command_sender,
+        signals.status_receiver,
+        signals.status_sender,
         status,
     ) {
         Ok(channels) => channels,
@@ -466,13 +501,12 @@ fn start_keyboard_input(
 
 fn start_mouse_input(
     selected: Settings,
+    sample_override: Option<ProfileSampleOverride>,
     acknowledged: bool,
-    command_sender: Signal<Option<SyncSender<RuntimeCommand>>>,
-    status_receiver: Signal<Option<Receiver<(String, bool)>>>,
-    status_sender: Signal<Option<Sender<(String, bool)>>>,
-    mut mouse_stop_sender: Signal<Option<Sender<()>>>,
+    signals: InputRuntimeSignals,
     mut status: Signal<String>,
 ) {
+    let mut mouse_stop_sender = signals.mouse_stop_sender;
     if !acknowledged {
         status.set("Review and confirm the mouse privacy notice before starting.".to_string());
         return;
@@ -483,9 +517,10 @@ fn start_mouse_input(
 
     let (command_tx, worker_status) = match ensure_audio_runtime(
         selected,
-        command_sender,
-        status_receiver,
-        status_sender,
+        sample_override,
+        signals.command_sender,
+        signals.status_receiver,
+        signals.status_sender,
         status,
     ) {
         Ok(channels) => channels,
@@ -739,11 +774,15 @@ fn App() -> Element {
         } else if start_id.as_ref().is_some_and(|id| event.id == *id) {
             start_keyboard_input(
                 settings.read().clone(),
+                None,
                 privacy_acknowledged(),
-                command_sender,
-                status_receiver,
-                status_sender,
-                keyboard_stop_sender,
+                InputRuntimeSignals {
+                    command_sender,
+                    status_receiver,
+                    status_sender,
+                    keyboard_stop_sender,
+                    mouse_stop_sender,
+                },
                 status,
             );
         } else if stop_id.as_ref().is_some_and(|id| event.id == *id) {
@@ -1352,6 +1391,27 @@ fn App() -> Element {
                                 for archive in archives {
                                     SoundPackArchiveCard {
                                         archive: archive,
+                                        onpreview: move |id| {
+                                            preview_sound_pack_archive(id, archive_packs, settings, status);
+                                        },
+                                        onkeyboard: move |id| {
+                                            start_keyboard_with_archive(id, archive_packs, settings.read().clone(), privacy_acknowledged(), InputRuntimeSignals {
+                                                command_sender,
+                                                status_receiver,
+                                                status_sender,
+                                                keyboard_stop_sender,
+                                                mouse_stop_sender,
+                                            }, status);
+                                        },
+                                        onmouse: move |id| {
+                                            start_mouse_with_archive(id, archive_packs, settings.read().clone(), mouse_privacy_acknowledged(), InputRuntimeSignals {
+                                                command_sender,
+                                                status_receiver,
+                                                status_sender,
+                                                keyboard_stop_sender,
+                                                mouse_stop_sender,
+                                            }, status);
+                                        },
                                         onexport: move |id| {
                                             export_sound_pack_archive(id, export_archive_path.read().clone(), status);
                                         },
@@ -1466,7 +1526,13 @@ fn App() -> Element {
                                 class: "control-button",
                                 onclick: move |_| {
                                     audio_diagnostic.set("Starting audio output...".to_string());
-                                    start_keyboard_input(settings.read().clone(), privacy_acknowledged(), command_sender, status_receiver, status_sender, keyboard_stop_sender, status);
+                                    start_keyboard_input(settings.read().clone(), None, privacy_acknowledged(), InputRuntimeSignals {
+                                                command_sender,
+                                                status_receiver,
+                                                status_sender,
+                                                keyboard_stop_sender,
+                                                mouse_stop_sender,
+                                            }, status);
                                 },
                                 "Retry session"
                             }
@@ -1522,7 +1588,13 @@ fn App() -> Element {
                             button {
                                 class: "control-button",
                                 disabled: !mouse_privacy_acknowledged(),
-                                onclick: move |_| start_mouse_input(settings.read().clone(), mouse_privacy_acknowledged(), command_sender, status_receiver, status_sender, mouse_stop_sender, status),
+                                onclick: move |_| start_mouse_input(settings.read().clone(), None, mouse_privacy_acknowledged(), InputRuntimeSignals {
+                                                command_sender,
+                                                status_receiver,
+                                                status_sender,
+                                                keyboard_stop_sender,
+                                                mouse_stop_sender,
+                                            }, status),
                                 "Start mouse click sounds"
                             }
                         }
@@ -1550,7 +1622,13 @@ fn App() -> Element {
                         button {
                             class: "control-button",
                             disabled: !privacy_acknowledged(),
-                            onclick: move |_| start_keyboard_input(settings.read().clone(), privacy_acknowledged(), command_sender, status_receiver, status_sender, keyboard_stop_sender, status),
+                            onclick: move |_| start_keyboard_input(settings.read().clone(), None, privacy_acknowledged(), InputRuntimeSignals {
+                                                command_sender,
+                                                status_receiver,
+                                                status_sender,
+                                                keyboard_stop_sender,
+                                                mouse_stop_sender,
+                                            }, status),
                             "Start keyboard sounds"
                         }
                     }
@@ -1580,6 +1658,120 @@ fn custom_packs_directory() -> Result<PathBuf> {
 
 fn load_archive_packs() -> Result<Vec<ImportedSoundPackArchive>> {
     CustomSoundPackStore::open(custom_packs_directory()?)?.list_archives()
+}
+
+fn load_archive_sample_override(
+    archive: &ImportedSoundPackArchive,
+) -> Result<ProfileSampleOverride> {
+    let manifest = archive.manifest();
+    let (down_metadata, up_metadata) = manifest.sample_pair()?;
+    let down_asset = archive
+        .assets()
+        .iter()
+        .find(|asset| asset.path() == down_metadata.path())
+        .context("sound-pack press WAV bytes are missing")?;
+    let up_asset = archive
+        .assets()
+        .iter()
+        .find(|asset| asset.path() == up_metadata.path())
+        .context("sound-pack release WAV bytes are missing")?;
+
+    down_metadata.validate_wav_bytes(down_asset.bytes())?;
+    up_metadata.validate_wav_bytes(up_asset.bytes())?;
+    let down = decode_wav(down_asset.bytes()).context("could not decode sound-pack press WAV")?;
+    let up = decode_wav(up_asset.bytes()).context("could not decode sound-pack release WAV")?;
+    let profile = manifest.audio_profile()?;
+    Ok(ProfileSampleOverride::new(profile, down, up))
+}
+
+fn preview_sound_pack_archive(
+    id: String,
+    archives: Signal<Vec<ImportedSoundPackArchive>>,
+    settings: Signal<Settings>,
+    mut status: Signal<String>,
+) {
+    let result = (|| -> Result<()> {
+        let archive = archives
+            .read()
+            .iter()
+            .find(|archive| archive.manifest().id() == id)
+            .cloned()
+            .context("sound-pack archive is not installed")?;
+        let sample_override = load_archive_sample_override(&archive)?;
+        let profile = archive.manifest().audio_profile()?;
+        let selected = settings.read().clone();
+        patingog_runtime::preview_sound_on_device_with_profile_sample(
+            profile,
+            selected.volume,
+            selected.output_device.as_deref(),
+            sound_design_for(&selected, switch_profile_from_audio(profile)).into(),
+            sample_override,
+        )
+        .context("sound-pack preview failed")?;
+        Ok(())
+    })();
+    match result {
+        Ok(()) => status.set(format!("Previewed licensed sound pack: {id}.")),
+        Err(error) => status.set(format!("Could not preview sound pack: {error:#}")),
+    }
+}
+
+fn start_keyboard_with_archive(
+    id: String,
+    archives: Signal<Vec<ImportedSoundPackArchive>>,
+    selected: Settings,
+    acknowledged: bool,
+    signals: InputRuntimeSignals,
+    mut status: Signal<String>,
+) {
+    let result = (|| -> Result<ProfileSampleOverride> {
+        let archive = archives
+            .read()
+            .iter()
+            .find(|archive| archive.manifest().id() == id)
+            .cloned()
+            .context("sound-pack archive is not installed")?;
+        load_archive_sample_override(&archive)
+    })();
+    match result {
+        Ok(sample_override) => start_keyboard_input(
+            selected,
+            Some(sample_override),
+            acknowledged,
+            signals,
+            status,
+        ),
+        Err(error) => status.set(format!("Could not use sound pack: {error:#}")),
+    }
+}
+
+fn start_mouse_with_archive(
+    id: String,
+    archives: Signal<Vec<ImportedSoundPackArchive>>,
+    selected: Settings,
+    acknowledged: bool,
+    signals: InputRuntimeSignals,
+    mut status: Signal<String>,
+) {
+    let result = (|| -> Result<ProfileSampleOverride> {
+        let archive = archives
+            .read()
+            .iter()
+            .find(|archive| archive.manifest().id() == id)
+            .cloned()
+            .context("sound-pack archive is not installed")?;
+        load_archive_sample_override(&archive)
+    })();
+    match result {
+        Ok(sample_override) => start_mouse_input(
+            selected,
+            Some(sample_override),
+            acknowledged,
+            signals,
+            status,
+        ),
+        Err(error) => status.set(format!("Could not use sound pack: {error:#}")),
+    }
 }
 
 fn import_sound_pack_archive(
@@ -1763,6 +1955,9 @@ fn switch_profile_from_audio(profile: AudioProfile) -> SwitchProfile {
 #[component]
 fn SoundPackArchiveCard(
     archive: ImportedSoundPackArchive,
+    onpreview: EventHandler<String>,
+    onkeyboard: EventHandler<String>,
+    onmouse: EventHandler<String>,
     onexport: EventHandler<String>,
     onremove: EventHandler<String>,
 ) -> Element {
@@ -1774,14 +1969,45 @@ fn SoundPackArchiveCard(
     let profile_label = profile
         .map(|profile| profile.as_str())
         .unwrap_or("unsupported");
+    let playable = archive.manifest().sample_pair().is_ok();
     rsx! {
         div { class: "custom-pack-item",
             div { class: "custom-pack-copy",
                 strong { "{name}" }
                 small { "{description}" }
                 span { class: "pack-profile-label", "V2 AUDIO · {asset_count} WAV ASSETS · {profile_label}" }
+                if !playable {
+                    small { "Add assets/{id}-down.wav and assets/{id}-up.wav to enable playback." }
+                }
             }
             div { class: "custom-pack-actions",
+                button {
+                    class: "pack-action-button",
+                    disabled: !playable,
+                    onclick: {
+                        let id = id.clone();
+                        move |_| onpreview.call(id.clone())
+                    },
+                    "Preview"
+                }
+                button {
+                    class: "pack-action-button",
+                    disabled: !playable,
+                    onclick: {
+                        let id = id.clone();
+                        move |_| onkeyboard.call(id.clone())
+                    },
+                    "Use with keyboard"
+                }
+                button {
+                    class: "pack-action-button",
+                    disabled: !playable,
+                    onclick: {
+                        let id = id.clone();
+                        move |_| onmouse.call(id.clone())
+                    },
+                    "Use with mouse"
+                }
                 button {
                     class: "pack-action-button",
                     onclick: {
