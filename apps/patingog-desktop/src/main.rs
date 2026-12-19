@@ -289,8 +289,7 @@ fn load_settings() -> Result<Settings> {
         metadata.len() <= MAX_SETTINGS_BYTES,
         "settings file exceeds {MAX_SETTINGS_BYTES} bytes"
     );
-    let content =
-        fs::read(&path).with_context(|| format!("could not read {}", path.display()))?;
+    let content = fs::read(&path).with_context(|| format!("could not read {}", path.display()))?;
     parse_settings(&content).with_context(|| {
         format!(
             "could not load {}. The original file was left unchanged; move it aside only after backing it up.",
