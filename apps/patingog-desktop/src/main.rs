@@ -2181,6 +2181,66 @@ mod favorite_tests {
     }
 
     #[test]
+    fn temporary_settings_path_is_unique_and_sibling_scoped() -> anyhow::Result<()> {
+        let destination = Path::new("/tmp/patingog/settings.json");
+        let first = super::unique_settings_temporary_path(destination)?;
+        let second = super::unique_settings_temporary_path(destination)?;
+        assert_ne!(first, second);
+        assert_eq!(first.parent(), destination.parent());
+        assert_eq!(second.parent(), destination.parent());
+        std::fs::remove_file(first)?;
+        std::fs::remove_file(second)?;
+        Ok(())
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn replacing_settings_keeps_new_document_and_removes_temp() -> anyhow::Result<()> {
+        let root = std::env::temp_dir().join(format!(
+            "patingog-settings-replace-{}",
+            std::process::id()
+        ));
+        std::fs::create_dir_all(&root)?;
+        let destination = root.join("settings.json");
+        let temporary = root.join(".settings-test.tmp");
+        std::fs::write(&destination, b"old")?;
+        std::fs::write(&temporary, b"new")?;
+
+        super::replace_settings_file(&temporary, &destination)?;
+
+        assert_eq!(std::fs::read(&destination)?, b"new");
+        assert!(!temporary.exists());
+        std::fs::remove_file(destination)?;
+        std::fs::remove_dir(root)?;
+        Ok(())
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn replacing_settings_preserves_previous_document_as_backup() -> anyhow::Result<()> {
+        let root = std::env::temp_dir().join(format!(
+            "patingog-settings-replace-{}",
+            std::process::id()
+        ));
+        std::fs::create_dir_all(&root)?;
+        let destination = root.join("settings.json");
+        let temporary = root.join(".settings-test.tmp");
+        let backup = root.join("settings.json.bak");
+        std::fs::write(&destination, b"old")?;
+        std::fs::write(&temporary, b"new")?;
+
+        super::replace_settings_file(&temporary, &destination)?;
+
+        assert_eq!(std::fs::read(&destination)?, b"new");
+        assert_eq!(std::fs::read(&backup)?, b"old");
+        assert!(!temporary.exists());
+        std::fs::remove_file(destination)?;
+        std::fs::remove_file(backup)?;
+        std::fs::remove_dir(root)?;
+        Ok(())
+    }
+
+    #[test]
     fn settings_round_trip_through_versioned_json() -> anyhow::Result<()> {
         let settings = Settings::default();
         let encoded = serde_json::to_vec(&settings)?;
