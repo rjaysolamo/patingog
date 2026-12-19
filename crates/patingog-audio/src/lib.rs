@@ -194,6 +194,7 @@ pub struct AudioOutput {
     stream_error: Arc<AtomicBool>,
     selected_device: Option<String>,
     sound_design: SoundDesign,
+    sample_overrides: Option<Arc<[(AudioBuffer, AudioBuffer)]>>,
 }
 
 impl AudioOutput {
@@ -254,7 +255,8 @@ impl AudioOutput {
         let config: StreamConfig = supported.into();
         let sample_rate = config.sample_rate;
         let profiles = render_profiles(sample_rate, sound_design)?;
-        let voices = Arc::new(match sample_overrides {
+        let sample_overrides = sample_overrides.map(|samples| Arc::from(samples.to_vec()));
+        let voices = Arc::new(match sample_overrides.as_deref() {
             Some(samples) => VoiceBank::with_sample_overrides(samples, profile, sample_rate)?,
             None => VoiceBank::new(&profiles, profile),
         });
@@ -292,6 +294,7 @@ impl AudioOutput {
             stream_error,
             selected_device: device_name.map(str::to_owned),
             sound_design,
+            sample_overrides,
         })
     }
 
@@ -346,10 +349,12 @@ impl AudioOutput {
             .context("active audio profile is invalid")?;
         let volume = self.voices.volume.load(Ordering::Acquire) as u8;
         let muted = self.voices.muted.load(Ordering::Acquire);
-        let replacement = Self::new_for_device_with_design(
+        let sample_overrides = clone_sample_overrides(self.sample_overrides.as_deref());
+        let replacement = Self::new_for_device_internal(
             profile,
             self.selected_device.as_deref(),
             self.sound_design,
+            sample_overrides.as_deref(),
         )
         .context("could not recreate the selected audio output")?;
         replacement.set_volume(volume)?;
@@ -367,6 +372,12 @@ impl AudioOutput {
         self.voices.trigger(action);
         Ok(())
     }
+}
+
+fn clone_sample_overrides(
+    samples: Option<&[(AudioBuffer, AudioBuffer)]>,
+) -> Option<Vec<(AudioBuffer, AudioBuffer)>> {
+    samples.map(|samples| samples.to_vec())
 }
 
 fn build_stream<T>(
@@ -470,6 +481,20 @@ mod tests {
                 )
             })
             .collect()
+    }
+
+    #[test]
+    fn recovery_preserves_custom_sample_overrides() -> Result<()> {
+        let samples = sample_pairs(44_100);
+        let recovered = super::clone_sample_overrides(Some(&samples))
+            .ok_or_else(|| anyhow::anyhow!("custom samples should be retained for recovery"))?;
+        let bank = VoiceBank::with_sample_overrides(&recovered, SwitchProfile::Clicky, 44_100)?;
+
+        assert_eq!(bank.press[0].as_ref(), &[0.25, 0.0, -0.25]);
+        assert_eq!(bank.release[0].as_ref(), &[-0.25, 0.0, 0.25]);
+        assert_eq!(bank.press.len(), SwitchProfile::ALL.len());
+        assert_eq!(bank.release.len(), SwitchProfile::ALL.len());
+        Ok(())
     }
 
     #[test]
