@@ -681,9 +681,8 @@ impl SoundPackArchiveManifest {
     /// `assets/thock-up.wav`. Missing, duplicate, or ambiguous roles fail
     /// closed; this method never guesses a pairing from asset order.
     pub fn sample_pair(&self) -> Result<(&SoundPackAsset, &SoundPackAsset)> {
-        let profile = self.audio_profile()?.as_str();
-        let down_path = format!("assets/{profile}-down.wav");
-        let up_path = format!("assets/{profile}-up.wav");
+        let down_path = format!("assets/{}-down.wav", self.id);
+        let up_path = format!("assets/{}-up.wav", self.id);
         let down = self.assets.iter().find(|asset| asset.path() == down_path);
         let up = self.assets.iter().find(|asset| asset.path() == up_path);
         ensure!(
@@ -850,37 +849,51 @@ mod tests {
         Ok(())
     }
 
+    fn sample_asset(path: &str, bytes: &[u8]) -> anyhow::Result<super::SoundPackAsset> {
+        super::SoundPackAsset::new(super::SoundPackAssetDescriptor {
+            path: path.to_string(),
+            format: super::SoundPackAssetFormat::WavPcm16Mono,
+            size_bytes: u32::try_from(bytes.len())?,
+            duration_ms: 120,
+            sample_rate_hz: 8_000,
+            sha256: sha256_hex(bytes),
+            license: "CC-BY-4.0".to_string(),
+            attribution: "Recorded by Example Contributor".to_string(),
+            source: "https://example.invalid/recording".to_string(),
+        })
+    }
+
     #[test]
     fn resolves_exact_down_up_pair_independent_of_manifest_order() -> anyhow::Result<()> {
-        let json = VALID_ASSET_MANIFEST
-            .replace(
-                "\"A pack with one licensed sample\"",
-                "\"A pack with a licensed press and release pair\"",
-            )
-            .replace(
-                "\"assets/thock-press.wav\"",
-                "\"assets/thock-down.wav\"",
-            )
-            .replace(
-                "\"assets/thock-down.wav\"",
-                "\"assets/thock-down.wav\"",
-            );
-        let json = json.replace(
-            "\"assets/thock-down.wav\"",
-            "\"assets/thock-down.wav\"",
-        );
-        let manifest = super::SoundPackArchiveManifest::parse(&json)?;
-        assert!(manifest.sample_pair().is_err());
+        let down_bytes = valid_pcm16_wav();
+        let up_bytes = valid_pcm16_wav();
+        let up = sample_asset("assets/licensed-thock-up.wav", &up_bytes)?;
+        let down = sample_asset("assets/licensed-thock-down.wav", &down_bytes)?;
+        let manifest = super::SoundPackArchiveManifest::new(
+            "licensed-thock",
+            "Licensed Thock",
+            "A pack with one licensed press and release pair",
+            patingog_core::SwitchProfile::Thock,
+            vec![up, down],
+        )?;
+
+        let (press, release) = manifest.sample_pair()?;
+        assert_eq!(press.path(), "assets/licensed-thock-down.wav");
+        assert_eq!(release.path(), "assets/licensed-thock-up.wav");
         Ok(())
     }
 
     #[test]
     fn missing_press_or_release_asset_fails_closed() -> anyhow::Result<()> {
-        let down_only = VALID_ASSET_MANIFEST.replace(
-            "\"assets/thock-press.wav\"",
-            "\"assets/thock-down.wav\"",
-        );
-        let manifest = super::SoundPackArchiveManifest::parse(&down_only)?;
+        let down_bytes = valid_pcm16_wav();
+        let down = sample_asset("assets/licensed-thock-down.wav", &down_bytes)?;
+        let manifest = super::SoundPackArchiveManifest::new(
+            "licensed-thock",
+            "Licensed Thock",
+            "An incomplete licensed pack",
+            patingog_core::SwitchProfile::Thock,
+            vec![down],
+        )?;
         assert!(manifest.sample_pair().is_err());
         Ok(())
     }
