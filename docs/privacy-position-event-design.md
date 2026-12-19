@@ -1,6 +1,6 @@
 # Privacy design proposal: position-aware input events
 
-**Status: storage-boundary decision approved; remaining design decisions are still pending. No position-aware input code is implemented.**
+**Status: maintainer-approved v1 scope and opt-in boundary; native mapping review and implementation gates remain open. No position-aware input code is implemented.**
 
 PATINGOG currently forwards only `KeyAction::Press` and
 `KeyAction::Release`. Platform adapters intentionally discard key identity.
@@ -110,11 +110,9 @@ is implemented or enabled.
 - [x] Resolve the conflict between transient runtime positions and local
   per-position configuration: static user-authored mappings may be stored
   locally; runtime event occurrences may not.
-- [ ] Approve the exact finite physical-position table and its versioning.
-- [ ] Approve whether optional position-aware events are disabled by default
-  and how users explicitly enable them.
+- [x] Approve the finite `ansi-104-v1` physical-position vocabulary proposed in the companion design. The identifiers describe physical slots, not characters; ISO/JIS/vendor-specific positions remain unsupported and are dropped.
+- [x] Approve explicit opt-in with position-aware mode disabled by default. Action-only mode remains the default and fallback; unknown profile versions or identifiers fail closed.
 - [ ] Review platform-specific permission and native-field behavior.
 - [ ] Approve the threat model and tests before implementation begins.
 
-Until these decisions are approved, issues #58 and #59 remain blocked and the
-existing action-only event API must remain unchanged.
+Native mapping review and the required tests below remain mandatory before any runtime position-aware API is implemented. Issues #58 and #59 remain blocked until each platform mapping is reviewed and tested; the existing action-only event API remains unchanged in the meantime.

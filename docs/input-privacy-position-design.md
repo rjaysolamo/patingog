@@ -1,6 +1,6 @@
 # Privacy design: physical keyboard positions
 
-**Status:** proposal for review. This document does not enable position-aware input.
+**Status:** maintainer-approved `ansi-104-v1` vocabulary and opt-in boundary; native mapping review and tests remain pending. This document does not enable position-aware input.
 
 ## Decision
 
@@ -86,14 +86,14 @@ Before any position-aware event API or dependent per-key/spatial feature is merg
 - The current `patingog-input` API carries only `KeyAction`; it has no position field.
 - Current adapters map events to press/release and do not forward key identities.
 - PR #105 approved the configuration boundary: a bounded, user-authored static mapping may store an approved enum position and sound settings locally; runtime event occurrences remain transient and non-serializable.
-- PR #112 proposed `ansi-104-v1`; the vocabulary remains a proposal and is not approved for runtime use.
+- PR #142 records approval of the closed `ansi-104-v1` vocabulary and explicit opt-in disabled by default. Native mapping review, fail-closed tests, privacy copy, and native-OS verification remain required.
 - PR #114 clarified the static-configuration versus transient-event distinction in the companion privacy design.
 - This proposal introduces no position-aware code and does not change runtime behavior.
 - Action-only input remains the sole supported mode until all implementation gates are met.
 
-## Proposed v1 physical-position vocabulary (not approved for runtime use)
+## Approved v1 physical-position vocabulary (not enabled for runtime use)
 
-To resolve the finite-set question, propose a single **US ANSI 104-key geometry profile** for the first position-aware release. Identifiers describe physical slots, not the legends printed on keycaps and not characters produced by a layout.
+The approved first release uses a single **US ANSI 104-key geometry profile** for position-aware input. Identifiers describe physical slots, not the legends printed on keycaps and not characters produced by a layout.
 
 The normalized vocabulary is a closed set with these groups:
 
@@ -129,7 +129,7 @@ Each platform table must map every supported identifier unambiguously, reject un
 - Store one explicit user setting for position-aware mode, defaulting to disabled. Disabling it immediately returns the runtime to action-only events.
 - Do not silently migrate, enable, or infer a profile from the operating system's keyboard layout.
 
-This is a concrete proposal for maintainer review, not authorization to change the runtime API. Approval still requires reviewed platform tables, native hardware tests, privacy copy, and all gates above.
+This approved vocabulary is not authorization to change the runtime API. Implementation still requires reviewed platform tables, native hardware tests, privacy copy, and all gates above.
 
 ## Review questions
 
