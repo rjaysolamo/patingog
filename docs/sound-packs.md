@@ -4,6 +4,22 @@ PATINGOG's first custom-pack format supports **named synthesis presets**. A pack
 
 This deliberately keeps custom presets on the existing bounded synthesis path. Version 1 is a single JSON manifest, not a ZIP/archive format. User-provided WAV decoding and arbitrary audio assets are not part of manifest version 1, so there are no embedded assets or asset-license records in this version. A future asset-bearing version must define per-file license, attribution, and provenance metadata before it can accept audio files.
 
+## Built-in synthesized profiles
+
+The built-in catalog includes twenty profiles. Two additional profiles are available:
+
+- **Aurora** (`aurora`): an airy, glass-like sound built from a gently rising multi-harmonic shimmer.
+- **Voltage** (`voltage`): a punchy electronic sound built from a square-like pulse, a tonal body, and a short attack transient.
+
+Both profiles are synthesized locally by `patingog-core`; they do not require downloaded recordings or external assets. They support separate press and release sounds, the existing pitch/ADSR designer, favorites, and CLI previews.
+
+Preview either profile as a WAV file:
+
+```sh
+cargo run -p patingog-cli -- preview --profile aurora --output aurora.wav
+cargo run -p patingog-cli -- preview --profile voltage --output voltage.wav
+```
+
 ## Manifest format
 
 A UTF-8 JSON file uses this versioned schema:
