@@ -674,6 +674,30 @@ impl SoundPackArchiveManifest {
     pub fn assets(&self) -> &[SoundPackAsset] {
         &self.assets
     }
+
+    /// Returns a validated press/release asset pair for this pack.
+    ///
+    /// A role pair uses matching paths such as `assets/thock-down.wav` and
+    /// `assets/thock-up.wav`. Missing, duplicate, or ambiguous roles fail
+    /// closed; this method never guesses a pairing from asset order.
+    pub fn sample_pair(&self) -> Result<(&SoundPackAsset, &SoundPackAsset)> {
+        let profile = self.audio_profile()?.as_str();
+        let down_path = format!("assets/{profile}-down.wav");
+        let up_path = format!("assets/{profile}-up.wav");
+        let down = self.assets.iter().find(|asset| asset.path() == down_path);
+        let up = self.assets.iter().find(|asset| asset.path() == up_path);
+        ensure!(
+            self.assets.iter().filter(|asset| asset.path() == down_path).count() == 1,
+            "sound pack must contain exactly one {down_path} press asset"
+        );
+        ensure!(
+            self.assets.iter().filter(|asset| asset.path() == up_path).count() == 1,
+            "sound pack must contain exactly one {up_path} release asset"
+        );
+        let down = down.context("sound-pack press asset is missing")?;
+        let up = up.context("sound-pack release asset is missing")?;
+        Ok((down, up))
+    }
 }
 
 #[cfg(test)]
