@@ -265,8 +265,7 @@ fn parse_settings(content: &[u8]) -> Result<Settings> {
         !content.is_empty() && content.len() as u64 <= MAX_SETTINGS_BYTES,
         "settings file must be between 1 byte and {MAX_SETTINGS_BYTES} bytes"
     );
-    let settings: Settings =
-        serde_json::from_slice(content).context("invalid settings JSON")?;
+    let settings: Settings = serde_json::from_slice(content).context("invalid settings JSON")?;
     migrate_settings(settings)
 }
 
