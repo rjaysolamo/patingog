@@ -403,6 +403,7 @@ fn ensure_audio_runtime(
 
 fn start_keyboard_input(
     selected: Settings,
+    sample_override: Option<ProfileSampleOverride>,
     acknowledged: bool,
     command_sender: Signal<Option<SyncSender<RuntimeCommand>>>,
     status_receiver: Signal<Option<Receiver<(String, bool)>>>,
@@ -420,6 +421,7 @@ fn start_keyboard_input(
 
     let (command_tx, worker_status) = match ensure_audio_runtime(
         selected,
+        sample_override,
         command_sender,
         status_receiver,
         status_sender,
@@ -491,6 +493,7 @@ fn start_keyboard_input(
 
 fn start_mouse_input(
     selected: Settings,
+    sample_override: Option<ProfileSampleOverride>,
     acknowledged: bool,
     command_sender: Signal<Option<SyncSender<RuntimeCommand>>>,
     status_receiver: Signal<Option<Receiver<(String, bool)>>>,
@@ -764,6 +767,7 @@ fn App() -> Element {
         } else if start_id.as_ref().is_some_and(|id| event.id == *id) {
             start_keyboard_input(
                 settings.read().clone(),
+                None,
                 privacy_acknowledged(),
                 command_sender,
                 status_receiver,
