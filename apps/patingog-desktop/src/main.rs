@@ -686,26 +686,6 @@ fn settings_path() -> Result<PathBuf> {
     Ok(directories.config_dir().join("settings.json"))
 }
 
-fn load_settings() -> Result<Settings> {
-    let path = settings_path()?;
-    if !path.exists() {
-        return Ok(Settings::default());
-    }
-
-    let content =
-        fs::read_to_string(&path).with_context(|| format!("could not read {}", path.display()))?;
-    let mut settings: Settings = serde_json::from_str(&content)
-        .with_context(|| format!("could not parse {}", path.display()))?;
-    ensure!(
-        settings.volume <= 100,
-        "saved volume must be between 0 and 100"
-    );
-    settings.volume = settings.volume.min(MAX_VOLUME);
-    settings.favorites.sort_unstable();
-    settings.favorites.dedup();
-    Ok(settings)
-}
-
 fn toggle_profile_favorite(favorites: &mut Vec<SwitchProfile>, profile: SwitchProfile) {
     if let Some(index) = favorites.iter().position(|favorite| *favorite == profile) {
         favorites.remove(index);
