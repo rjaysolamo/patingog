@@ -29,7 +29,7 @@ Linux users need the GTK/WebKit runtime dependencies used by Dioxus Desktop. Tes
 - Starting keyboard monitoring pre-renders all built-in profiles with the selected sound design before the CPAL callback starts. The callback still only reads prepared sample buffers; it does not synthesize, allocate, lock, or perform I/O. Edits made during an active session take effect after stopping and starting the session again.
 - A sound design must fit every built-in press and release buffer because profiles can be switched while monitoring is active. Invalid envelope combinations return an actionable rendering error rather than being silently truncated.
 - The Custom sound packs panel imports validated JSON manifests into the app-owned `sound-packs/` directory, lists installed packs, previews/selects their referenced synthesis profile, exports to a new path, and removes local manifests. Duplicate IDs and export overwrites are rejected. Import/export paths are entered as absolute paths.
-- `katang-style` supplies the semantic dark theme and typed style-transition API.
+- `katang-style` supplies semantic color tokens and the typed style-transition API. The desktop control center supports persistent light and dark appearances; the selected theme is saved with local preferences, and existing settings default to dark.
 - `katang-easing` supplies the InOutCubic curve for a 3D flip when selecting a sound; Katang owns deterministic transition sampling while Dioxus renders each frame.
 - The desktop window title is explicitly set to `PATINGOG`, including when launched without the Dioxus CLI.
 - The control center uses staggered entrance motion, lifted hover states, responsive sound cards, animated waveforms, and a creator credit in the bottom-right footer.
