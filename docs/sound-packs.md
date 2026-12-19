@@ -97,6 +97,19 @@ Current version 2 metadata validation enforces:
 `SoundPackAsset::validate_wav_bytes` checks the actual file length, RIFF/WAVE structure, mono PCM16 encoding, sample rate, declared duration, and SHA-256 digest against the complete WAV bytes. The crate now provides a bounded in-memory ZIP codec and a local ZIP archive store. The desktop Custom sound packs panel now manages both version 1 JSON manifests and validated version 2 ZIP archives. For archives, the panel supports import, listing, export, and removal using absolute paths. It displays the validated pack metadata and WAV asset count. It does not yet decode or preview imported WAV assets, apply them to the live audio engine, or provide a native file picker; WAV decoding and playback integration remain future work and must stay outside the real-time audio callback.
 `decode_pcm16_mono_wav` converts validated PCM16 samples into normalized `f32` values. Decoding allocates a bounded sample buffer and must run before playback, never in the real-time audio callback. The desktop archive-management panel supports importing, listing, exporting, and removing validated version 2 ZIP archives. Imported WAV assets are not yet previewed or played by the live audio engine; playback integration remains future work and must stay outside the real-time audio callback.
 
+## Licensed WAV playback roles
+
+A version 2 archive may contain additional metadata assets, but the first desktop playback integration uses one matched press/release pair identified by the archive's stable pack ID:
+
+- `assets/<pack-id>-down.wav`: press / bottom-out sample.
+- `assets/<pack-id>-up.wav`: release / return sample.
+
+For example, a pack with ID `licensed-thock` and profile `thock` uses `assets/licensed-thock-down.wav` and `assets/licensed-thock-up.wav`. Both paths must be declared in the same manifest and each asset must carry its own size, duration, sample rate, SHA-256 digest, license, attribution, and provenance. The manifest's profile selects which built-in synthesis profile is replaced; other built-in profiles remain synthesized.
+
+The desktop app resolves the pair by exact manifest paths, re-verifies both WAV payloads against their declarations, and decodes them before creating an audio stream. The real-time callback uses only the already-prepared in-memory samples. If either member is missing, playback is disabled for that archive; import, listing, export, and removal remain available. The provenance `source` value is informational metadata and is never fetched.
+
+Previewing a licensed sample opens audio output only and does not start keyboard or mouse monitoring. Using a pack with input monitoring requires the same separate keyboard or mouse privacy acknowledgement as built-in sounds. Keyboard and mouse monitoring remain independently stopped by default.
+
 ## ZIP archive codec, storage, and desktop management
 
 The asset-bearing version 2 manifest is packaged in a ZIP container with this layout:
