@@ -2759,7 +2759,14 @@ footer { margin-top: 24px; }
 .theme-toggle:hover { background: #293342; border-color: var(--theme-accent); transform: translateY(-1px); }
 .theme-icon { display: grid; place-items: center; width: 18px; height: 18px; font-size: 16px; }
 .theme-toggle:focus-visible { outline: 3px solid var(--theme-accent); outline-offset: 3px; }
+
 @media (max-width: 680px) { .header-actions { align-items: flex-end; flex-direction: column-reverse; } }
+.theme-light .designer-control label, .theme-light .diagnostic-item strong { color: #273346; }
+.theme-light .diagnostic-item > span, .theme-light .range-labels, .theme-light .toggle-copy small,
+.theme-light .visualizer-caption { color: #657286; }
+.theme-light .toggle-row { border-top-color: #dce3ec; }
+.theme-light .designer-chip, .theme-light .version { border-color: #b7c9a7; }
+.content { max-width: 1040px; }
 
 "#;
 
