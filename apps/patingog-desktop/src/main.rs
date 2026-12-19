@@ -363,8 +363,12 @@ fn ensure_audio_runtime(
 
     let worker_status = status_tx.clone();
     thread::spawn(move || {
-        let profile = selected.profile.audio_profile();
-        let design = sound_design_for(&selected, selected.profile).into();
+        let profile = sample_override
+            .as_ref()
+            .map(ProfileSampleOverride::profile)
+            .unwrap_or_else(|| selected.profile.audio_profile());
+        let design_profile = switch_profile_from_audio(profile);
+        let design = sound_design_for(&selected, design_profile).into();
         let runtime = match sample_override {
             Some(sample_override) => AudioEventLoop::new_command_only_with_profile_sample(
                 profile,
