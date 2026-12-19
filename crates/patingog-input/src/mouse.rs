@@ -4,11 +4,10 @@
 //! actions. Coordinates, movement, wheel events, device identifiers, and
 //! native event payloads must never cross this boundary.
 
-use std::sync::mpsc::{Receiver, SyncSender};
-use std::time::Duration;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, SyncSender, TrySendError};
+use std::time::Duration;
 
 use anyhow::{Context, Result};
 use patingog_core::KeyAction;
