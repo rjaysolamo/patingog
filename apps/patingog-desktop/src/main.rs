@@ -760,7 +760,8 @@ fn save_settings(settings: Settings) -> Result<()> {
         content.len() as u64 <= MAX_SETTINGS_BYTES,
         "settings file exceeds {MAX_SETTINGS_BYTES} bytes"
     );
-    let temporary = directory.join(format!(".settings-{}.tmp", std::process::id()));
+
+    let temporary = unique_settings_temporary_path(&path)?;
     let mut file = fs::OpenOptions::new()
         .write(true)
         .create_new(true)
@@ -773,13 +774,71 @@ fn save_settings(settings: Settings) -> Result<()> {
         return Err(error).with_context(|| format!("could not write {}", temporary.display()));
     }
     drop(file);
-    if let Err(error) = fs::rename(&temporary, &path) {
-        let _ = fs::remove_file(&temporary);
-        return Err(error).with_context(|| format!("could not replace {}", path.display()));
-    }
-    Ok(())
+
+    replace_settings_file(&temporary, &path)
 }
 
+fn unique_settings_temporary_path(path: &Path) -> Result<PathBuf> {
+    for attempt in 0..16_u8 {
+        let temporary = path.with_file_name(format!(
+            ".settings-{}-{attempt}.tmp",
+            std::process::id()
+        ));
+        match fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&temporary)
+        {
+            Ok(file) => {
+                drop(file);
+                return Ok(temporary);
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(error) => {
+                return Err(error)
+                    .with_context(|| format!("could not create {}", temporary.display()));
+            }
+        }
+    }
+    anyhow::bail!("could not reserve a unique temporary settings file after 16 attempts")
+}
+
+#[cfg(not(windows))]
+fn replace_settings_file(temporary: &Path, destination: &Path) -> Result<()> {
+    fs::rename(temporary, destination)
+        .with_context(|| format!("could not replace {}", destination.display()))
+}
+
+#[cfg(windows)]
+fn replace_settings_file(temporary: &Path, destination: &Path) -> Result<()> {
+    if destination.exists() {
+        let backup = destination.with_extension("json.bak");
+        ensure!(
+            !backup.exists(),
+            "settings backup {} already exists; preserve it before retrying",
+            backup.display()
+        );
+        fs::rename(destination, &backup)
+            .with_context(|| format!("could not back up {}", destination.display()))?;
+        if let Err(error) = fs::rename(temporary, destination) {
+            let restore = fs::rename(&backup, destination);
+            let _ = fs::remove_file(temporary);
+            return Err(error).with_context(|| {
+                if restore.is_ok() {
+                    format!("could not install settings; previous settings restored at {}", destination.display())
+                } else {
+                    format!(
+                        "could not install settings; previous settings remain at {} and need manual recovery",
+                        backup.display()
+                    )
+                }
+            });
+        }
+        return Ok(());
+    }
+    fs::rename(temporary, destination)
+        .with_context(|| format!("could not install {}", destination.display()))
+}
 #[component]
 fn App() -> Element {
     let mut settings = use_signal(Settings::default);
