@@ -751,6 +751,17 @@ fn save_settings(settings: Settings) -> Result<()> {
     fs::create_dir_all(directory)
         .with_context(|| format!("could not create {}", directory.display()))?;
 
+    match fs::symlink_metadata(&path) {
+        Ok(metadata) => ensure!(
+            metadata.file_type().is_file(),
+            "settings path must be a regular, non-symlink file"
+        ),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => {
+            return Err(error).with_context(|| format!("could not inspect {}", path.display()));
+        }
+    }
+
     let mut settings = migrate_settings(settings)?;
     settings.version = SETTINGS_VERSION;
     let content =
