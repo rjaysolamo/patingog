@@ -330,12 +330,22 @@ type AudioRuntimeChannels = (SyncSender<RuntimeCommand>, Sender<(String, bool)>)
 
 fn ensure_audio_runtime(
     selected: Settings,
+    sample_override: Option<ProfileSampleOverride>,
     mut command_sender: Signal<Option<SyncSender<RuntimeCommand>>>,
     mut status_receiver: Signal<Option<Receiver<(String, bool)>>>,
     mut status_sender: Signal<Option<Sender<(String, bool)>>>,
     mut status: Signal<String>,
 ) -> Result<AudioRuntimeChannels> {
-    if let Some(sender) = command_sender.read().as_ref().cloned() {
+    if command_sender.read().is_some() {
+        anyhow::ensure!(
+            sample_override.is_none(),
+            "stop active input monitoring before switching to a licensed sound-pack sample"
+        );
+        let sender = command_sender
+            .read()
+            .as_ref()
+            .cloned()
+            .context("audio runtime command channel is unavailable")?;
         let status = status_sender
             .read()
             .as_ref()
@@ -353,18 +363,30 @@ fn ensure_audio_runtime(
 
     let worker_status = status_tx.clone();
     thread::spawn(move || {
-        let result = AudioEventLoop::new_command_only_with_output_device_and_design(
-            selected.profile.audio_profile(),
-            selected.output_device.as_deref(),
-            sound_design_for(&selected, selected.profile).into(),
-        )
-        .context("could not initialize PATINGOG audio")
-        .and_then(|runtime| {
-            worker_status
-                .send(("Audio runtime active.".to_string(), true))
-                .context("audio runtime status receiver disconnected")?;
-            runtime.run_with_commands_and_status(command_rx, worker_status.clone())
-        });
+        let profile = selected.profile.audio_profile();
+        let design = sound_design_for(&selected, selected.profile).into();
+        let runtime = match sample_override {
+            Some(sample_override) => AudioEventLoop::new_command_only_with_profile_sample(
+                profile,
+                selected.output_device.as_deref(),
+                design,
+                sample_override,
+            ),
+            None => AudioEventLoop::new_command_only_with_output_device_and_design(
+                profile,
+                selected.output_device.as_deref(),
+                design,
+            ),
+        };
+
+        let result = runtime
+            .context("could not initialize PATINGOG audio")
+            .and_then(|runtime| {
+                worker_status
+                    .send(("Audio runtime active.".to_string(), true))
+                    .context("audio runtime status receiver disconnected")?;
+                runtime.run_with_commands_and_status(command_rx, worker_status.clone())
+            });
 
         match result {
             Ok(()) => {
