@@ -176,7 +176,6 @@ pub fn import_archive(bytes: &[u8]) -> Result<ImportedSoundPackArchive> {
             entry.is_file() && !entry.is_dir() && !entry.is_symlink(),
             "sound-pack ZIP entries must be regular files"
         );
-        let name = entry.name().to_owned();
         let name = entry
             .name()
             .context("ZIP entry name is not valid UTF-8")?
