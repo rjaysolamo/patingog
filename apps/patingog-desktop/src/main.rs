@@ -2157,7 +2157,27 @@ mod favorite_tests {
     #[test]
     fn settings_migration_rejects_excessive_favorites() {
         let settings = Settings {
-            favorites: vec![SwitchProfile::Linear; 19],
+            favorites: vec![
+                SwitchProfile::Linear,
+                SwitchProfile::Tactile,
+                SwitchProfile::Clicky,
+                SwitchProfile::Creamy,
+                SwitchProfile::Thock,
+                SwitchProfile::Typewriter,
+                SwitchProfile::TakTaTak,
+                SwitchProfile::Marble,
+                SwitchProfile::Rain,
+                SwitchProfile::Pop,
+                SwitchProfile::Foam,
+                SwitchProfile::Ceramic,
+                SwitchProfile::Resonant,
+                SwitchProfile::Crisp,
+                SwitchProfile::Bubble,
+                SwitchProfile::Arcade,
+                SwitchProfile::Spacebar,
+                SwitchProfile::Silent,
+                SwitchProfile::Linear,
+            ],
             ..Settings::default()
         };
         assert!(migrate_settings(settings).is_err());
@@ -2165,9 +2185,14 @@ mod favorite_tests {
 
     #[test]
     fn temporary_settings_path_is_unique_and_sibling_scoped() -> anyhow::Result<()> {
-        let destination = Path::new("/tmp/patingog/settings.json");
-        let (first, first_file) = super::unique_settings_temporary_file(destination)?;
-        let (second, second_file) = super::unique_settings_temporary_file(destination)?;
+        let root = std::env::temp_dir().join(format!(
+            "patingog-settings-temp-path-{}",
+            std::process::id()
+        ));
+        std::fs::create_dir_all(&root)?;
+        let destination = root.join("settings.json");
+        let (first, first_file) = super::unique_settings_temporary_file(&destination)?;
+        let (second, second_file) = super::unique_settings_temporary_file(&destination)?;
         drop(first_file);
         drop(second_file);
         assert_ne!(first, second);
@@ -2175,6 +2200,7 @@ mod favorite_tests {
         assert_eq!(second.parent(), destination.parent());
         std::fs::remove_file(first)?;
         std::fs::remove_file(second)?;
+        std::fs::remove_dir(root)?;
         Ok(())
     }
 
