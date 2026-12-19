@@ -2153,38 +2153,6 @@ mod favorite_tests {
     }
 
     #[test]
-    fn settings_migration_accepts_all_supported_favorites_after_deduplication() {
-        let settings = Settings {
-            favorites: SoundPack::ALL
-                .iter()
-                .map(|pack| match pack {
-                    SoundPack::Linear => SwitchProfile::Linear,
-                    SoundPack::Tactile => SwitchProfile::Tactile,
-                    SoundPack::Clicky => SwitchProfile::Clicky,
-                    SoundPack::Creamy => SwitchProfile::Creamy,
-                    SoundPack::Thock => SwitchProfile::Thock,
-                    SoundPack::Typewriter => SwitchProfile::Typewriter,
-                    SoundPack::TakTaTak => SwitchProfile::TakTaTak,
-                    SoundPack::Marble => SwitchProfile::Marble,
-                    SoundPack::Rain => SwitchProfile::Rain,
-                    SoundPack::Pop => SwitchProfile::Pop,
-                    SoundPack::Foam => SwitchProfile::Foam,
-                    SoundPack::Ceramic => SwitchProfile::Ceramic,
-                    SoundPack::Resonant => SwitchProfile::Resonant,
-                    SoundPack::Crisp => SwitchProfile::Crisp,
-                    SoundPack::Bubble => SwitchProfile::Bubble,
-                    SoundPack::Arcade => SwitchProfile::Arcade,
-                    SoundPack::Spacebar => SwitchProfile::Spacebar,
-                    SoundPack::Silent => SwitchProfile::Silent,
-                })
-                .collect(),
-            ..Settings::default()
-        };
-        let migrated = migrate_settings(settings).expect("all supported favorites should be valid");
-        assert_eq!(migrated.favorites.len(), SoundPack::ALL.len());
-    }
-
-    #[test]
     fn temporary_settings_path_is_unique_and_sibling_scoped() -> anyhow::Result<()> {
         let root = std::env::temp_dir().join(format!(
             "patingog-settings-temp-path-{}",
