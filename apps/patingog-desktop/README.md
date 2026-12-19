@@ -89,3 +89,15 @@ identities, scan codes, and typed text are not read by these adapters. This is
 not a claim that operating-system permissions are limited to only one
 application or that other software on the device cannot observe keyboard
 input.
+
+## Optional mouse click sounds
+
+Mouse click sounds have a separate privacy acknowledgement and Start/Stop control. They are disabled by default; enabling keyboard sounds never starts mouse monitoring. The desktop app uses the same selected sound profile and output volume for primary and secondary mouse button press/release actions.
+
+The mouse input adapters expose only normalized primary/secondary press/release actions. They do not read pointer coordinates, movement, scrolling, middle/extra buttons, window information, or native event payloads. Mouse events are transient and are not saved or sent over the network. Monitoring is stopped independently from keyboard input.
+
+- macOS uses a passive listen-only Core Graphics event tap and the existing Input Monitoring permission boundary.
+- Windows uses a low-level mouse hook in an interactive desktop session and always forwards physical input.
+- Linux reads only BTN_LEFT/BTN_RIGHT key events from accessible evdev devices without grabbing devices or elevating permissions.
+
+Native adapter code and CI coverage do not replace physical-device and permission-denied testing. Mouse click sounds should not be advertised as fully supported until those manual checks pass on macOS, Windows, and Linux.
