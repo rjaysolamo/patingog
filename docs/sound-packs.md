@@ -94,9 +94,10 @@ Current version 2 metadata validation enforces:
 - A 64-character lowercase SHA-256 digest, a non-empty license, attribution, and source/provenance for every asset.
 - Unknown manifest fields and unknown versions are rejected.
 
-`SoundPackAsset::validate_wav_bytes` checks the actual file length, RIFF/WAVE structure, mono PCM16 encoding, sample rate, declared duration, and SHA-256 digest against the complete WAV bytes. The crate now provides a bounded in-memory ZIP codec and a local ZIP archive store. The desktop Custom sound packs panel still manages version 1 JSON manifests only; version 2 archive support is currently a library API, not an end-to-end desktop workflow. WAV decoding and playback integration remain future work and must stay outside the real-time audio callback.
+`SoundPackAsset::validate_wav_bytes` checks the actual file length, RIFF/WAVE structure, mono PCM16 encoding, sample rate, declared duration, and SHA-256 digest against the complete WAV bytes. The crate now provides a bounded in-memory ZIP codec and a local ZIP archive store. The desktop Custom sound packs panel now manages both version 1 JSON manifests and validated version 2 ZIP archives. For archives, the panel supports import, listing, export, and removal using absolute paths. It displays the validated pack metadata and WAV asset count. It does not yet decode or preview imported WAV assets, apply them to the live audio engine, or provide a native file picker; WAV decoding and playback integration remain future work and must stay outside the real-time audio callback.
+`decode_pcm16_mono_wav` converts validated PCM16 samples into normalized `f32` values. Decoding allocates a bounded sample buffer and must run before playback, never in the real-time audio callback. The desktop archive-management panel supports importing, listing, exporting, and removing validated version 2 ZIP archives. Imported WAV assets are not yet previewed or played by the live audio engine; playback integration remains future work and must stay outside the real-time audio callback.
 
-## ZIP archive codec and storage (library API; desktop UI pending)
+## ZIP archive codec, storage, and desktop management
 
 The asset-bearing version 2 manifest is packaged in a ZIP container with this layout:
 

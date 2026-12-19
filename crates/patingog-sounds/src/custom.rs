@@ -134,6 +134,7 @@ impl CustomSoundPack {
     /// Returns the synthesis profile referenced by this pack.
     pub fn audio_profile(&self) -> Result<SwitchProfile> {
         SwitchProfile::from_str(&self.profile)
+            .map_err(anyhow::Error::msg)
             .context("sound-pack profile is not supported by this PATINGOG version")
     }
 
@@ -432,6 +433,48 @@ impl SoundPackAsset {
             "WAV SHA-256 digest does not match the manifest"
         );
         Ok(())
+    }
+
+    /// Decodes validated mono PCM16 WAV bytes into normalized floating-point samples.
+    ///
+    /// Validation and allocation happen before playback; callers must not invoke
+    /// this method from the real-time audio callback.
+    pub fn decode_pcm16_mono_wav(&self, bytes: &[u8]) -> Result<Vec<f32>> {
+        self.validate_wav_bytes(bytes)?;
+
+        let mut offset = 12_usize;
+        while offset < bytes.len() {
+            let chunk_size = u32::from_le_bytes([
+                bytes[offset + 4],
+                bytes[offset + 5],
+                bytes[offset + 6],
+                bytes[offset + 7],
+            ]) as usize;
+            let chunk_start = offset
+                .checked_add(8)
+                .context("WAV chunk offset overflowed")?;
+            let chunk_end = chunk_start
+                .checked_add(chunk_size)
+                .context("WAV chunk size overflowed")?;
+
+            if &bytes[offset..offset + 4] == b"data" {
+                let data = bytes
+                    .get(chunk_start..chunk_end)
+                    .context("validated WAV data chunk is unavailable")?;
+                let mut samples = Vec::with_capacity(data.len() / 2);
+                for sample in data.as_chunks::<2>().0 {
+                    let value = i16::from_le_bytes([sample[0], sample[1]]);
+                    samples.push(f32::from(value) / 32_768.0);
+                }
+                return Ok(samples);
+            }
+
+            offset = chunk_end
+                .checked_add(chunk_size % 2)
+                .context("WAV chunk padding overflowed")?;
+        }
+
+        anyhow::bail!("validated WAV is missing its data chunk")
     }
 
     /// Returns the archive-relative asset path.
