@@ -2210,10 +2210,8 @@ mod favorite_tests {
     #[cfg(windows)]
     #[test]
     fn replacing_settings_preserves_previous_document_as_backup() -> anyhow::Result<()> {
-        let root = std::env::temp_dir().join(format!(
-            "patingog-settings-replace-{}",
-            std::process::id()
-        ));
+        let root =
+            std::env::temp_dir().join(format!("patingog-settings-replace-{}", std::process::id()));
         std::fs::create_dir_all(&root)?;
         let destination = root.join("settings.json");
         let temporary = root.join(".settings-test.tmp");
