@@ -403,16 +403,22 @@ fn ensure_audio_runtime(
     Ok((command_tx, status_tx))
 }
 
+struct InputRuntimeSignals {
+    command_sender: Signal<Option<SyncSender<RuntimeCommand>>>,
+    status_receiver: Signal<Option<Receiver<(String, bool)>>>,
+    status_sender: Signal<Option<Sender<(String, bool)>>>,
+    keyboard_stop_sender: Signal<Option<Sender<()>>>,
+    mouse_stop_sender: Signal<Option<Sender<()>>>,
+}
+
 fn start_keyboard_input(
     selected: Settings,
     sample_override: Option<ProfileSampleOverride>,
     acknowledged: bool,
-    command_sender: Signal<Option<SyncSender<RuntimeCommand>>>,
-    status_receiver: Signal<Option<Receiver<(String, bool)>>>,
-    status_sender: Signal<Option<Sender<(String, bool)>>>,
-    mut keyboard_stop_sender: Signal<Option<Sender<()>>>,
+    signals: InputRuntimeSignals,
     mut status: Signal<String>,
 ) {
+    let mut keyboard_stop_sender = signals.keyboard_stop_sender;
     if !acknowledged {
         status.set("Review and confirm the keyboard privacy notice before starting.".to_string());
         return;
@@ -424,9 +430,9 @@ fn start_keyboard_input(
     let (command_tx, worker_status) = match ensure_audio_runtime(
         selected,
         sample_override,
-        command_sender,
-        status_receiver,
-        status_sender,
+        signals.command_sender,
+        signals.status_receiver,
+        signals.status_sender,
         status,
     ) {
         Ok(channels) => channels,
@@ -497,12 +503,10 @@ fn start_mouse_input(
     selected: Settings,
     sample_override: Option<ProfileSampleOverride>,
     acknowledged: bool,
-    command_sender: Signal<Option<SyncSender<RuntimeCommand>>>,
-    status_receiver: Signal<Option<Receiver<(String, bool)>>>,
-    status_sender: Signal<Option<Sender<(String, bool)>>>,
-    mut mouse_stop_sender: Signal<Option<Sender<()>>>,
+    signals: InputRuntimeSignals,
     mut status: Signal<String>,
 ) {
+    let mut mouse_stop_sender = signals.mouse_stop_sender;
     if !acknowledged {
         status.set("Review and confirm the mouse privacy notice before starting.".to_string());
         return;
@@ -1388,10 +1392,22 @@ fn App() -> Element {
                                             preview_sound_pack_archive(id, archive_packs, settings, status);
                                         },
                                         onkeyboard: move |id| {
-                                            start_keyboard_with_archive(id, archive_packs, settings.read().clone(), privacy_acknowledged(), command_sender, status_receiver, status_sender, keyboard_stop_sender, status);
+                                            start_keyboard_with_archive(id, archive_packs, settings.read().clone(), privacy_acknowledged(), InputRuntimeSignals {
+                                                command_sender,
+                                                status_receiver,
+                                                status_sender,
+                                                keyboard_stop_sender,
+                                                mouse_stop_sender,
+                                            }, status);
                                         },
                                         onmouse: move |id| {
-                                            start_mouse_with_archive(id, archive_packs, settings.read().clone(), mouse_privacy_acknowledged(), command_sender, status_receiver, status_sender, mouse_stop_sender, status);
+                                            start_mouse_with_archive(id, archive_packs, settings.read().clone(), mouse_privacy_acknowledged(), InputRuntimeSignals {
+                                                command_sender,
+                                                status_receiver,
+                                                status_sender,
+                                                keyboard_stop_sender,
+                                                mouse_stop_sender,
+                                            }, status);
                                         },
                                         onexport: move |id| {
                                             export_sound_pack_archive(id, export_archive_path.read().clone(), status);
@@ -1507,7 +1523,13 @@ fn App() -> Element {
                                 class: "control-button",
                                 onclick: move |_| {
                                     audio_diagnostic.set("Starting audio output...".to_string());
-                                    start_keyboard_input(settings.read().clone(), None, privacy_acknowledged(), command_sender, status_receiver, status_sender, keyboard_stop_sender, status);
+                                    start_keyboard_input(settings.read().clone(), None, privacy_acknowledged(), InputRuntimeSignals {
+                                                command_sender,
+                                                status_receiver,
+                                                status_sender,
+                                                keyboard_stop_sender,
+                                                mouse_stop_sender,
+                                            }, status);
                                 },
                                 "Retry session"
                             }
@@ -1563,7 +1585,13 @@ fn App() -> Element {
                             button {
                                 class: "control-button",
                                 disabled: !mouse_privacy_acknowledged(),
-                                onclick: move |_| start_mouse_input(settings.read().clone(), None, mouse_privacy_acknowledged(), command_sender, status_receiver, status_sender, mouse_stop_sender, status),
+                                onclick: move |_| start_mouse_input(settings.read().clone(), None, mouse_privacy_acknowledged(), InputRuntimeSignals {
+                                                command_sender,
+                                                status_receiver,
+                                                status_sender,
+                                                keyboard_stop_sender,
+                                                mouse_stop_sender,
+                                            }, status),
                                 "Start mouse click sounds"
                             }
                         }
@@ -1591,7 +1619,13 @@ fn App() -> Element {
                         button {
                             class: "control-button",
                             disabled: !privacy_acknowledged(),
-                            onclick: move |_| start_keyboard_input(settings.read().clone(), None, privacy_acknowledged(), command_sender, status_receiver, status_sender, keyboard_stop_sender, status),
+                            onclick: move |_| start_keyboard_input(settings.read().clone(), None, privacy_acknowledged(), InputRuntimeSignals {
+                                                command_sender,
+                                                status_receiver,
+                                                status_sender,
+                                                keyboard_stop_sender,
+                                                mouse_stop_sender,
+                                            }, status),
                             "Start keyboard sounds"
                         }
                     }
@@ -1684,10 +1718,7 @@ fn start_keyboard_with_archive(
     archives: Signal<Vec<ImportedSoundPackArchive>>,
     selected: Settings,
     acknowledged: bool,
-    command_sender: Signal<Option<SyncSender<RuntimeCommand>>>,
-    status_receiver: Signal<Option<Receiver<(String, bool)>>>,
-    status_sender: Signal<Option<Sender<(String, bool)>>>,
-    keyboard_stop_sender: Signal<Option<Sender<()>>>,
+    signals: InputRuntimeSignals,
     mut status: Signal<String>,
 ) {
     let result = (|| -> Result<ProfileSampleOverride> {
@@ -1704,10 +1735,7 @@ fn start_keyboard_with_archive(
             selected,
             Some(sample_override),
             acknowledged,
-            command_sender,
-            status_receiver,
-            status_sender,
-            keyboard_stop_sender,
+            signals,
             status,
         ),
         Err(error) => status.set(format!("Could not use sound pack: {error:#}")),
@@ -1719,10 +1747,7 @@ fn start_mouse_with_archive(
     archives: Signal<Vec<ImportedSoundPackArchive>>,
     selected: Settings,
     acknowledged: bool,
-    command_sender: Signal<Option<SyncSender<RuntimeCommand>>>,
-    status_receiver: Signal<Option<Receiver<(String, bool)>>>,
-    status_sender: Signal<Option<Sender<(String, bool)>>>,
-    mouse_stop_sender: Signal<Option<Sender<()>>>,
+    signals: InputRuntimeSignals,
     mut status: Signal<String>,
 ) {
     let result = (|| -> Result<ProfileSampleOverride> {
@@ -1739,10 +1764,7 @@ fn start_mouse_with_archive(
             selected,
             Some(sample_override),
             acknowledged,
-            command_sender,
-            status_receiver,
-            status_sender,
-            mouse_stop_sender,
+            signals,
             status,
         ),
         Err(error) => status.set(format!("Could not use sound pack: {error:#}")),
