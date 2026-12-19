@@ -42,7 +42,7 @@ pub enum SwitchProfile {
 }
 
 impl SwitchProfile {
-    pub const ALL: [Self; 18] = [
+    pub const ALL: [Self; 20] = [
         Self::Linear,
         Self::Tactile,
         Self::Clicky,
@@ -458,6 +458,18 @@ mod tests {
         assert!(peak(0.78) > 0.3);
         assert!(peak(0.27) < 0.15);
         assert!(peak(0.61) < 0.15);
+        Ok(())
+    }
+
+    #[test]
+    fn aurora_and_voltage_render_distinct_audible_sounds() -> anyhow::Result<()> {
+        let aurora = render_key_sound(SwitchProfile::Aurora, KeyAction::Press, 44_100)?;
+        let voltage = render_key_sound(SwitchProfile::Voltage, KeyAction::Press, 44_100)?;
+
+        assert!(aurora.samples().iter().any(|sample| sample.abs() > 0.01));
+        assert!(voltage.samples().iter().any(|sample| sample.abs() > 0.01));
+        assert_ne!(aurora.samples(), voltage.samples());
+        assert_eq!(aurora.sample_rate(), voltage.sample_rate());
         Ok(())
     }
 
