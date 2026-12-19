@@ -2771,6 +2771,32 @@ footer { margin-top: 24px; }
 .theme-light .designer-chip, .theme-light .version { border-color: #b7c9a7; }
 .content { max-width: 1040px; }
 
+.app-shell { grid-template-columns: 220px minmax(0, 1fr); }
+.sidebar { padding: 32px 20px; }
+.content {
+  width: 100%;
+  max-width: 1160px;
+  padding: 40px clamp(24px, 3.5vw, 48px);
+}
+.content > header { align-items: flex-start; }
+.panel-heading { align-items: flex-start; }
+.panel { margin-top: 24px; padding: clamp(20px, 2.2vw, 28px); }
+.designer-grid { gap: 16px; }
+.diagnostic-grid { gap: 14px; }
+
+@media (max-width: 900px) {
+  .sidebar { padding-right: 16px; padding-left: 16px; }
+  .content { padding: 32px 24px; }
+}
+
+@media (max-width: 680px) {
+  .content { padding: 24px 16px; }
+  .panel { margin-top: 20px; padding: 18px; }
+  .content > header { flex-wrap: wrap; gap: 14px; }
+  .header-actions { align-items: center; flex-direction: row; }
+}
+
+
 "#;
 
 fn visualizer_status(is_running: bool, is_starting: bool) -> &'static str {
