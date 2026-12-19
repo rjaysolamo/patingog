@@ -518,9 +518,9 @@ fn start_mouse_input(
     let (command_tx, worker_status) = match ensure_audio_runtime(
         selected,
         sample_override,
-        command_sender,
-        status_receiver,
-        status_sender,
+        signals.command_sender,
+        signals.status_receiver,
+        signals.status_sender,
         status,
     ) {
         Ok(channels) => channels,
@@ -776,10 +776,13 @@ fn App() -> Element {
                 settings.read().clone(),
                 None,
                 privacy_acknowledged(),
-                command_sender,
-                status_receiver,
-                status_sender,
-                keyboard_stop_sender,
+                InputRuntimeSignals {
+                    command_sender,
+                    status_receiver,
+                    status_sender,
+                    keyboard_stop_sender,
+                    mouse_stop_sender,
+                },
                 status,
             );
         } else if stop_id.as_ref().is_some_and(|id| event.id == *id) {
