@@ -196,7 +196,11 @@ impl ProfileSampleOverride {
     /// Creates a profile-scoped override from decoded press and release samples.
     #[must_use]
     pub fn new(profile: SwitchProfile, press: AudioBuffer, release: AudioBuffer) -> Self {
-        Self { profile, press, release }
+        Self {
+            profile,
+            press,
+            release,
+        }
     }
 
     /// Returns the profile whose synthesized samples will be replaced.
@@ -264,7 +268,13 @@ impl AudioOutput {
         sound_design: SoundDesign,
         sample_override: ProfileSampleOverride,
     ) -> Result<Self> {
-        Self::new_for_device_internal(profile, device_name, sound_design, None, Some(sample_override))
+        Self::new_for_device_internal(
+            profile,
+            device_name,
+            sound_design,
+            None,
+            Some(sample_override),
+        )
     }
 
     fn new_for_device_internal(
@@ -445,10 +455,7 @@ fn clone_sample_overrides(
 
 fn resample_audio_buffer(buffer: &AudioBuffer, target_rate: u32) -> Result<AudioBuffer> {
     const MAX_PREPARED_SAMPLES: usize = 48_000;
-    ensure!(
-        !buffer.is_empty(),
-        "cannot resample an empty audio buffer"
-    );
+    ensure!(!buffer.is_empty(), "cannot resample an empty audio buffer");
     ensure!(
         (8_000..=192_000).contains(&buffer.sample_rate())
             && (8_000..=192_000).contains(&target_rate),
@@ -457,10 +464,8 @@ fn resample_audio_buffer(buffer: &AudioBuffer, target_rate: u32) -> Result<Audio
     let duration_numerator = (buffer.samples().len() as u64)
         .checked_mul(u64::from(target_rate))
         .context("resampled audio length overflowed")?;
-    let output_len = usize::try_from(
-        duration_numerator.div_ceil(u64::from(buffer.sample_rate())),
-    )
-    .context("resampled audio length does not fit this platform")?;
+    let output_len = usize::try_from(duration_numerator.div_ceil(u64::from(buffer.sample_rate())))
+        .context("resampled audio length does not fit this platform")?;
     ensure!(
         output_len > 0 && output_len <= MAX_PREPARED_SAMPLES,
         "resampled audio exceeds the prepared sample limit"
@@ -482,7 +487,9 @@ fn resample_audio_buffer(buffer: &AudioBuffer, target_rate: u32) -> Result<Audio
         })
         .collect::<Vec<_>>();
     ensure!(
-        output.iter().all(|sample| sample.is_finite() && (-1.0..=1.0).contains(sample)),
+        output
+            .iter()
+            .all(|sample| sample.is_finite() && (-1.0..=1.0).contains(sample)),
         "resampled audio contains invalid samples"
     );
     Ok(AudioBuffer::new(target_rate, output))
@@ -694,8 +701,7 @@ mod tests {
         );
         let press = super::resample_audio_buffer(&replacement.press, 48_000)?;
         let release = super::resample_audio_buffer(&replacement.release, 48_000)?;
-        let prepared =
-            super::ProfileSampleOverride::new(replacement.profile(), press, release);
+        let prepared = super::ProfileSampleOverride::new(replacement.profile(), press, release);
         super::validate_profile_sample_override(&prepared, 48_000)?;
 
         let index = prepared.profile().index();
