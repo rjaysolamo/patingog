@@ -37,3 +37,14 @@ Repeat this inventory whenever tracked media changes and before each public rele
 - [ ] Verify the provenance and redistribution rights for `assets/patingog.jpeg` and `assets/patingog-logo.svg`.
 - [ ] Review any media embedded in source code or fetched by build tooling.
 - [ ] Repeat the inventory against the release commit before distribution.
+
+
+## Current-tree recheck (2026-12-19)
+
+The earlier table above is a historical snapshot from 2026-12-14, not a statement about the current file bytes. A recheck of the current `main` tree found:
+
+- `assets/patingog.jpeg` is still tracked; its creator, source, license, attribution, and redistribution permission remain unverified.
+- `assets/patingog-logo.svg` is currently a one-newline file, not the 3,850-byte vector artwork described by the historical snapshot. It contains no SVG markup at this revision. This does not establish the provenance or rights of any earlier logo artwork, and it should not be described as a currently bundled usable logo.
+- The switch-recordings README still states that no audio recordings are bundled and that recordings must not be added without verified redistribution rights.
+
+The repository tree and source/build scan still need a release-candidate recheck. In particular, extension-based media inventories do not rule out embedded data or build-time downloads. Keep those checklist items open until inspected and recorded.
