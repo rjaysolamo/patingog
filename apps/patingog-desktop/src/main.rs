@@ -213,6 +213,29 @@ fn parse_sound_design_preset(content: &[u8]) -> Result<SoundDesignPreset> {
     Ok(preset)
 }
 
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+enum Appearance {
+    #[default]
+    Dark,
+    Light,
+}
+
+impl Appearance {
+    const fn toggle(self) -> Self {
+        match self {
+            Self::Dark => Self::Light,
+            Self::Light => Self::Dark,
+        }
+    }
+
+    const fn label(self) -> &'static str {
+        match self {
+            Self::Dark => "Dark",
+            Self::Light => "Light",
+        }
+    }
+}
+
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 struct Settings {
     #[serde(default = "current_settings_version")]
@@ -220,6 +243,8 @@ struct Settings {
     profile: SwitchProfile,
     volume: u8,
     muted: bool,
+    #[serde(default)]
+    appearance: Appearance,
     #[serde(default)]
     output_device: Option<String>,
     #[serde(default)]
@@ -353,6 +378,7 @@ impl Default for Settings {
             profile: SwitchProfile::Clicky,
             volume: DEFAULT_VOLUME,
             muted: false,
+            appearance: Appearance::Dark,
             output_device: None,
             favorites: Vec::new(),
             sound_design: SoundDesignSettings::default(),
@@ -1065,7 +1091,7 @@ fn App() -> Element {
 
     rsx! {
         style { "{theme_css}{STYLE}" }
-        div { class: "app-shell",
+        div { class: if current.appearance == Appearance::Light { "app-shell theme-light" } else { "app-shell theme-dark" },
             section { class: "sidebar",
                 div { class: "brand-lockup",
                     img {
@@ -1090,7 +1116,27 @@ fn App() -> Element {
                         h1 { "Sound preferences" }
                         p { class: "subtitle", "Tune the feel of every keystroke." }
                     }
-                    span { class: "version", "EARLY ACCESS" }
+                    div { class: "header-actions",
+                        button {
+                            class: "theme-toggle",
+                            aria_label: if current.appearance == Appearance::Dark { "Switch to light theme" } else { "Switch to dark theme" },
+                            onclick: move |_| {
+                                let next = settings.read().appearance.toggle();
+                                let updated = {
+                                    let mut current = settings.write();
+                                    current.appearance = next;
+                                    current.clone()
+                                };
+                                match save_settings(updated) {
+                                    Ok(()) => status.set(format!("{} theme enabled and saved.", next.label())),
+                                    Err(error) => status.set(format!("{} theme enabled, but preferences could not be saved: {error:#}", next.label())),
+                                }
+                            },
+                            span { class: "theme-icon", if current.appearance == Appearance::Dark { "☀" } else { "☾" } }
+                            span { if current.appearance == Appearance::Dark { "Light mode" } else { "Dark mode" } }
+                        }
+                        span { class: "version", "EARLY ACCESS" }
+                    }
                 }
                 div { class: "panel keyboard-visualizer",
                     div { class: "panel-heading",
@@ -2337,6 +2383,7 @@ mod favorite_tests {
         assert_eq!(settings.version, SETTINGS_VERSION);
         assert!(settings.favorites.is_empty());
         assert_eq!(settings.output_device, None);
+        assert_eq!(settings.appearance, super::Appearance::Dark);
         Ok(())
     }
 
@@ -2447,7 +2494,14 @@ mod favorite_tests {
         let encoded = serde_json::to_vec(&settings)?;
         let decoded = parse_settings(&encoded)?;
         assert_eq!(decoded, settings);
+        assert_eq!(decoded.appearance, super::Appearance::Light);
         Ok(())
+    }
+
+    #[test]
+    fn appearance_toggle_switches_between_light_and_dark() {
+        assert_eq!(super::Appearance::Dark.toggle(), super::Appearance::Light);
+        assert_eq!(super::Appearance::Light.toggle(), super::Appearance::Dark);
     }
 
     #[test]
@@ -2653,6 +2707,60 @@ footer { margin-top: 24px; }
 @media (max-width: 680px) { .selected-preview { align-items: flex-start; flex-direction: column; gap: 12px; } .waveform { min-width: 0; width: 100%; justify-content: flex-start; } }
 @media (max-width: 420px) { .profiles { grid-template-columns: 1fr; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; transition-duration: .01ms !important; } }
+
+/* Light appearance overrides: keep the same layout and interaction model. */
+.app-shell.theme-light {
+  --theme-bg: #f5f7fa;
+  --theme-surface: #ffffff;
+  --theme-text: #202938;
+  --theme-muted: #647084;
+  --theme-border: #dce3ec;
+  --theme-accent: #58743b;
+  color: #202938;
+  background: radial-gradient(ellipse at 82% 4%, rgba(113, 145, 75, .10), transparent 36%), #f5f7fa;
+}
+.theme-light .sidebar { background: #edf1f5; border-right-color: #dce3ec; }
+.theme-light .brand-name, .theme-light h1, .theme-light h2, .theme-light h3 { color: #202938; }
+.theme-light .sidebar-caption, .theme-light .eyebrow, .theme-light .subtitle,
+.theme-light .panel-heading p, .theme-light .status, .theme-light .pack-help,
+.theme-light .designer-note, .theme-light .creator-credit { color: #667386; }
+.theme-light .panel { background: linear-gradient(145deg, #ffffff, #f8fafc); border-color: #dce3ec; box-shadow: 0 12px 32px rgba(25, 42, 64, .07), inset 0 1px 0 rgba(255,255,255,.9); }
+.theme-light .panel:hover { border-color: #bdcda9; box-shadow: 0 16px 36px rgba(25, 42, 64, .10); }
+.theme-light .profile-card, .theme-light .designer-control, .theme-light .diagnostic-item,
+.theme-light .custom-pack-item, .theme-light .empty-favorites, .theme-light .favorite-button,
+.theme-light .device-select, .theme-light .pack-path-input, .theme-light .pack-action-button {
+  color: #273346; background: #f0f3f7; border-color: #d8e0e9;
+}
+.theme-light .profile-card small, .theme-light .custom-pack-copy small,
+.theme-light .designer-control small, .theme-light .diagnostic-detail p { color: #657286; }
+.theme-light .profile-card.selected { background: #eaf1e2; border-color: #78965b; }
+.theme-light .profile-card:hover { background: #f8fafc; box-shadow: 0 10px 22px rgba(25,42,64,.09); }
+.theme-light .favorite-button.active { color: #58743b; border-color: #78965b; background: #eaf1e2; }
+.theme-light .selected-preview { background: radial-gradient(ellipse at 80% 50%, rgba(126, 157, 87, .15), transparent 58%), linear-gradient(125deg, #edf3e8, #f8faf6 70%); border-color: #cbd9bd; box-shadow: inset 0 1px 0 rgba(255,255,255,.9), 0 10px 26px rgba(25,42,64,.07); }
+.theme-light .selected-preview h3 { color: #202938; }
+.theme-light .selected-preview p, .theme-light .preview-state { color: #667386; }
+.theme-light .keycap { color: #435066; background: linear-gradient(180deg, #ffffff, #e8edf3); border-color: #cbd4df; }
+.theme-light .visualizer-status { color: #59677a; border-color: #cbd4df; }
+.theme-light .visualizer-status.live { color: #356d48; border-color: #8db99a; }
+.theme-light .notice { color: #273346; background: #edf3e8; border-left-color: #78965b; }
+.theme-light .notice p { color: #5f6d60; }
+.theme-light .pack-archive-section { border-top-color: #dce3ec; }
+.theme-light .pack-archive-section h3 { color: #273346; }
+.theme-light .diagnostic-state { color: #58743b; border-color: #b7c9a7; }
+.theme-light .device-refresh-button { color: #4f6d34; border-color: #b7c9a7; }
+.theme-light .device-refresh-button:hover { background: #eaf1e2; }
+.theme-light .control-button, .theme-light .save-button { color: #ffffff; background: #58743b; }
+.theme-light .control-button.stop { color: #ffffff; background: #a53f45; }
+.theme-light .theme-toggle { color: #334155; background: #ffffff; border-color: #d5dde7; }
+.theme-light .theme-toggle:hover { background: #edf3e8; border-color: #b7c9a7; }
+
+.header-actions { display: flex; align-items: center; justify-content: flex-end; gap: 10px; flex: 0 0 auto; }
+.theme-toggle { display: inline-flex; align-items: center; gap: 9px; min-height: 38px; padding: 8px 12px; color: #e7edf6; background: #1d2430; border: 1px solid #3a4555; border-radius: 9px; font: inherit; font-size: 11px; font-weight: 700; cursor: pointer; transition: background 180ms ease, border-color 180ms ease, transform 180ms ease; }
+.theme-toggle:hover { background: #293342; border-color: var(--theme-accent); transform: translateY(-1px); }
+.theme-icon { display: grid; place-items: center; width: 18px; height: 18px; font-size: 16px; }
+.theme-toggle:focus-visible { outline: 3px solid var(--theme-accent); outline-offset: 3px; }
+@media (max-width: 680px) { .header-actions { align-items: flex-end; flex-direction: column-reverse; } }
+
 "#;
 
 fn visualizer_status(is_running: bool, is_starting: bool) -> &'static str {
@@ -2797,6 +2905,7 @@ mod tests {
                 profile: SwitchProfile::Clicky,
                 volume: DEFAULT_VOLUME,
                 muted: false,
+                appearance: Appearance::Dark,
                 output_device: None,
                 favorites: Vec::new(),
                 sound_design: SoundDesignSettings::default(),
@@ -2820,6 +2929,7 @@ mod tests {
             profile: SwitchProfile::Tactile,
             volume: 35,
             muted: true,
+            appearance: Appearance::Light,
             output_device: Some("Headphones".to_string()),
             favorites: Vec::new(),
             sound_design: SoundDesignSettings::default(),
