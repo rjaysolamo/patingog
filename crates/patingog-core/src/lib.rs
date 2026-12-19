@@ -36,6 +36,8 @@ pub enum SwitchProfile {
     Bubble,
     Arcade,
     Spacebar,
+    Aurora,
+    Voltage,
     Silent,
 }
 
@@ -58,6 +60,8 @@ impl SwitchProfile {
         Self::Bubble,
         Self::Arcade,
         Self::Spacebar,
+        Self::Aurora,
+        Self::Voltage,
         Self::Silent,
     ];
 
@@ -89,6 +93,8 @@ impl SwitchProfile {
             Self::Bubble => "bubble",
             Self::Arcade => "arcade",
             Self::Spacebar => "spacebar",
+            Self::Aurora => "aurora",
+            Self::Voltage => "voltage",
             Self::Silent => "silent",
         }
     }
@@ -116,9 +122,11 @@ impl FromStr for SwitchProfile {
             "bubble" => Ok(Self::Bubble),
             "arcade" => Ok(Self::Arcade),
             "spacebar" => Ok(Self::Spacebar),
+            "aurora" => Ok(Self::Aurora),
+            "voltage" => Ok(Self::Voltage),
             "silent" => Ok(Self::Silent),
             _ => bail!(
-                "unknown profile; choose linear, tactile, clicky, creamy, thock, typewriter, tak-ta-tak, marble, rain, pop, foam, ceramic, resonant, crisp, bubble, arcade, spacebar, or silent"
+                "unknown profile; choose linear, tactile, clicky, creamy, thock, typewriter, tak-ta-tak, marble, rain, pop, foam, ceramic, resonant, crisp, bubble, arcade, spacebar, aurora, voltage, or silent"
             ),
         }
     }
@@ -212,6 +220,10 @@ pub fn render_key_sound(
         (SwitchProfile::Arcade, KeyAction::Release) => 38,
         (SwitchProfile::Spacebar, KeyAction::Press) => 76,
         (SwitchProfile::Spacebar, KeyAction::Release) => 58,
+        (SwitchProfile::Aurora, KeyAction::Press) => 58,
+        (SwitchProfile::Aurora, KeyAction::Release) => 42,
+        (SwitchProfile::Voltage, KeyAction::Press) => 32,
+        (SwitchProfile::Voltage, KeyAction::Release) => 24,
         (SwitchProfile::Silent, _) => 20,
     };
     let sample_count = (u64::from(sample_rate) * duration_ms / 1_000) as usize;
@@ -233,6 +245,8 @@ pub fn render_key_sound(
         SwitchProfile::Bubble => 520.0,
         SwitchProfile::Arcade => 940.0,
         SwitchProfile::Spacebar => 82.0,
+        SwitchProfile::Aurora => 1_180.0,
+        SwitchProfile::Voltage => 680.0,
         SwitchProfile::Silent => 0.0,
     };
     let amplitude = match profile {
@@ -253,6 +267,8 @@ pub fn render_key_sound(
         SwitchProfile::Bubble => 0.32,
         SwitchProfile::Arcade => 0.36,
         SwitchProfile::Spacebar => 0.52,
+        SwitchProfile::Aurora => 0.22,
+        SwitchProfile::Voltage => 0.40,
         SwitchProfile::Silent => 0.0,
     };
     let release_scale = if action == KeyAction::Release {
@@ -316,6 +332,16 @@ pub fn render_key_sound(
             SwitchProfile::Spacebar => {
                 (base_tone * 0.7 + (phase * 0.5).sin() * 0.3) * decay * amplitude
             }
+            SwitchProfile::Aurora => {
+                let shimmer = (phase * (1.0 + position * 2.2)).sin();
+                (base_tone * 0.42 + shimmer * 0.38 + (phase * 2.5).sin() * 0.20)
+                    * (-position * 8.0).exp()
+                    * amplitude
+            }
+            SwitchProfile::Voltage => {
+                let pulse = if (phase * 0.5).sin() >= 0.0 { 1.0 } else { -1.0 };
+                (pulse * 0.58 + base_tone * 0.42) * decay * amplitude
+            }
             _ => base_tone * decay * amplitude,
         };
         noise_state ^= noise_state << 13;
@@ -337,6 +363,8 @@ pub fn render_key_sound(
             SwitchProfile::Ceramic => (-(position - 0.16).powi(2) / 0.004).exp() * 0.1,
             SwitchProfile::Resonant => (-(position - 0.1).powi(2) / 0.008).exp() * 0.14,
             SwitchProfile::Spacebar => (-(position - 0.06).powi(2) / 0.002).exp() * 0.22,
+            SwitchProfile::Aurora => (-(position - 0.18).powi(2) / 0.012).exp() * 0.08,
+            SwitchProfile::Voltage => (-(position - 0.035).powi(2) / 0.0007).exp() * 0.16,
             _ => 0.0,
         };
         let click_transient = match profile {
@@ -344,12 +372,14 @@ pub fn render_key_sound(
             SwitchProfile::Typewriter if position < 0.08 => noise * 3.2,
             SwitchProfile::Crisp if position < 0.16 => noise * 4.2,
             SwitchProfile::Arcade if position < 0.1 => noise * 2.8,
+            SwitchProfile::Voltage if position < 0.09 => noise * 3.4,
             _ => 0.0,
         };
         let envelope = match profile {
             SwitchProfile::TakTaTak => 1.0,
             SwitchProfile::Rain => (1.0 - position).powf(1.4),
             SwitchProfile::Foam => (1.0 - position).powi(4),
+            SwitchProfile::Aurora => (1.0 - position).powf(1.5),
             _ => (1.0 - position).powi(2),
         };
         let sample = if profile == SwitchProfile::Silent {
@@ -388,6 +418,8 @@ mod tests {
             SwitchProfile::Bubble,
             SwitchProfile::Arcade,
             SwitchProfile::Spacebar,
+            SwitchProfile::Aurora,
+            SwitchProfile::Voltage,
             SwitchProfile::Silent,
         ] {
             for action in [KeyAction::Press, KeyAction::Release] {
@@ -456,6 +488,8 @@ mod tests {
         assert!(SwitchProfile::from_str("bubble").is_ok_and(|p| p == SwitchProfile::Bubble));
         assert!(SwitchProfile::from_str("arcade").is_ok_and(|p| p == SwitchProfile::Arcade));
         assert!(SwitchProfile::from_str("spacebar").is_ok_and(|p| p == SwitchProfile::Spacebar));
+        assert!(SwitchProfile::from_str("aurora").is_ok_and(|p| p == SwitchProfile::Aurora));
+        assert!(SwitchProfile::from_str("voltage").is_ok_and(|p| p == SwitchProfile::Voltage));
         assert!(SwitchProfile::from_str("silent").is_ok_and(|p| p == SwitchProfile::Silent));
         assert!(SwitchProfile::from_str("invalid").is_err());
     }
