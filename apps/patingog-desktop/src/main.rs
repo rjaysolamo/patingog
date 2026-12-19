@@ -511,6 +511,7 @@ fn start_mouse_input(
 
     let (command_tx, worker_status) = match ensure_audio_runtime(
         selected,
+        sample_override,
         command_sender,
         status_receiver,
         status_sender,
