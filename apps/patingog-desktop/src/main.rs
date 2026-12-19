@@ -20,9 +20,7 @@ use patingog_core::{SoundDesign, SwitchProfile as AudioProfile};
 use patingog_input_manager::PlatformInput;
 use patingog_input_manager::mouse::PlatformMouseInput;
 use patingog_runtime::{AudioEventLoop, RuntimeCommand, runtime_command_channel};
-use patingog_sounds::{
-    CustomSoundPack, CustomSoundPackStore, ImportedSoundPackArchive, SoundPack,
-};
+use patingog_sounds::{CustomSoundPack, CustomSoundPackStore, ImportedSoundPackArchive, SoundPack};
 use serde::{Deserialize, Serialize};
 
 fn main() {
