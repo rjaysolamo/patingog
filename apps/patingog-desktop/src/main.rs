@@ -2808,8 +2808,8 @@ mod tests {
     use std::collections::BTreeMap;
 
     use super::{
-        Appearance, DEFAULT_VOLUME, SETTINGS_VERSION, Settings, SoundDesignSettings,
-        SwitchProfile, audio_engine_state, output_device_state, visualizer_status,
+        Appearance, DEFAULT_VOLUME, SETTINGS_VERSION, Settings, SoundDesignSettings, SwitchProfile,
+        audio_engine_state, output_device_state, visualizer_status,
     };
 
     #[test]
