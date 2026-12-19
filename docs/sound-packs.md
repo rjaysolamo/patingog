@@ -94,18 +94,18 @@ Current version 2 metadata validation enforces:
 - A 64-character lowercase SHA-256 digest, a non-empty license, attribution, and source/provenance for every asset.
 - Unknown manifest fields and unknown versions are rejected.
 
-`SoundPackAsset::validate_wav_bytes` now checks the actual file length and RIFF/WAVE structure, including mono PCM16 encoding, sample rate, and declared duration. It does not yet verify the SHA-256 digest or connect this validation to archive import. **Important:** this remains validation groundwork only. The crate does not yet read ZIP archives, stage/install/export asset-bearing packs, or provide an end-to-end desktop workflow. Archive parsing, actual-byte validation, safe extraction, WAV decoding, and end-to-end desktop workflows remain required before version 2 can be advertised as importable. Asset decoding must remain outside the real-time audio callback.
+`SoundPackAsset::validate_wav_bytes` checks the actual file length, RIFF/WAVE structure, mono PCM16 encoding, sample rate, declared duration, and SHA-256 digest against the complete WAV bytes. The crate now provides a bounded in-memory ZIP codec and a local ZIP archive store. The desktop Custom sound packs panel still manages version 1 JSON manifests only; version 2 archive support is currently a library API, not an end-to-end desktop workflow. WAV decoding and playback integration remain future work and must stay outside the real-time audio callback.
 
-## Proposed archive container contract (not yet importable)
+## ZIP archive codec and storage (library API; desktop UI pending)
 
-The asset-bearing version 2 manifest is intended to be packaged in a ZIP container with this layout:
+The asset-bearing version 2 manifest is packaged in a ZIP container with this layout:
 
 ```text
 manifest.json
 assets/<asset-name>.wav
 ```
 
-The ZIP is a transport container only. It cannot contain executable content, scripts, nested archives, symbolic links, or arbitrary extra files. Until an importer is implemented, this layout is a specification proposal and must not be described in the UI as supported.
+The ZIP is a transport container only. It cannot contain executable content, scripts, nested archives, symbolic links, or arbitrary extra files. The current library codec imports and exports the container entirely in memory; it never extracts an untrusted path to the filesystem. The desktop UI does not yet expose this version 2 library API.
 
 ### Container limits
 
@@ -114,18 +114,26 @@ The ZIP is a transport container only. It cannot contain executable content, scr
 - Compressed archive size: at most 1 MiB.
 - Uncompressed manifest size: at most 16 KiB.
 - Combined uncompressed asset size: at most 512 KiB, with each asset at most 128 KiB.
-- ZIP64, encrypted entries, unsupported compression methods, duplicate names, and entries with Unix symlink or non-regular file types are rejected.
-- Only ZIP compression methods `store` (0) and `deflate` (8) are allowed. The implementation must enforce an output-size ceiling while streaming decompression rather than trusting central-directory sizes.
+- Encrypted entries, duplicate names, and entries with Unix symlink or non-regular file types are rejected.
+- Both central-directory sizes and streamed entry lengths are checked against the strict manifest and asset limits.
+- Only ZIP compression method `store` (0) is currently accepted. Deflate (8) is deliberately disabled to keep the archive reader small and avoid decompression-bomb exposure.
 
 ### Import validation order
 
-1. Reject an archive that is not a regular file or exceeds the compressed-size limit. Do not follow a symlink supplied as the archive path.
-2. Inspect the central directory and reject unsupported ZIP features, duplicate entry names, invalid UTF-8 names, absolute paths, backslashes, traversal components, and non-regular entries.
+1. Reject an archive byte buffer or source file that is empty or exceeds the compressed-size limit. File-based import checks the source with `symlink_metadata` and does not follow a symlink.
+2. Inspect the central directory and reject encrypted entries, duplicate entry names, non-ASCII or unexpected entry paths, absolute paths, backslashes, traversal components, and non-regular entries.
 3. Require exactly one root `manifest.json`; parse it with the version 2 validator and enforce the manifest byte limit.
 4. Require a one-to-one match between declared asset paths and archive entries. Reject missing assets, undeclared extra entries, duplicate paths, and case-folding collisions.
-5. Stream each asset into a bounded buffer. Enforce the per-file and aggregate uncompressed limits independently of ZIP metadata.
+5. Read each stored asset into a bounded in-memory buffer. Enforce the per-file size limit and compare the actual byte count with the central-directory size; aggregate size is also bounded by the validated manifest declarations.
 6. Verify the actual byte count and SHA-256 digest against the manifest. Decode WAV data outside the audio callback and verify mono PCM16 format, sample rate, and duration against the declarations.
-7. Install the pack only after every entry passes validation. Use generated application-owned destination names and atomic staging; never extract an untrusted archive path directly onto the filesystem.
+7. The local store writes the validated ZIP bytes under the validated pack ID using a same-directory temporary file and atomic no-overwrite hard link. It does not extract archive paths. A failed validation or staging operation leaves the existing store entry unchanged.
 8. Keep import offline. The `source` field is provenance metadata only and must never trigger a network request.
 
-An archive that fails any step must leave the existing sound-pack store unchanged. The importer must not execute or load code from a pack. These checks are requirements for the future importer, not claims about functionality currently present.
+An archive that fails any step must leave the existing sound-pack store unchanged. The importer must not execute or load code from a pack. These checks describe the current library-level codec and storage boundary. Desktop UI integration, WAV decoding/playback, and physical-device testing remain outstanding.
+
+### Current library API
+
+- `export_archive` validates every supplied WAV against the manifest and emits only stored ZIP entries.
+- `import_archive` validates the complete archive in memory, rejects undeclared or missing files, verifies each WAV SHA-256, and returns the manifest plus asset bytes without filesystem extraction.
+- `CustomSoundPackStore::import_archive_bytes` / `import_archive_from` install validated archives without replacing an existing ID.
+- `list_archives`, `export_archive_to`, and `remove_archive` operate on installed `.zip` archives. Version 1 JSON methods remain unchanged and compatible.

@@ -728,7 +728,7 @@ mod tests {
         let mut gain = 0.0_f32;
         super::write_output(&mut output, 2, &bank, &mut gain);
 
-        for frame in output.chunks_exact(2) {
+        for frame in output.as_chunks::<2>().0 {
             assert_eq!(frame[0], frame[1]);
             assert!(frame[0].is_finite());
             assert!(frame[0].abs() <= OUTPUT_CEILING);
@@ -876,7 +876,7 @@ mod tests {
         for buffer_index in 0..WARMUP_BUFFERS {
             for event_index in 0..EVENTS_PER_BUFFER {
                 bank.trigger(
-                    if (buffer_index * EVENTS_PER_BUFFER + event_index) % 2 == 0 {
+                    if (buffer_index * EVENTS_PER_BUFFER + event_index).is_multiple_of(2) {
                         KeyAction::Press
                     } else {
                         KeyAction::Release
@@ -891,7 +891,7 @@ mod tests {
             let started = Instant::now();
             for event_index in 0..EVENTS_PER_BUFFER {
                 bank.trigger(
-                    if (buffer_index * EVENTS_PER_BUFFER + event_index) % 2 == 0 {
+                    if (buffer_index * EVENTS_PER_BUFFER + event_index).is_multiple_of(2) {
                         KeyAction::Press
                     } else {
                         KeyAction::Release
