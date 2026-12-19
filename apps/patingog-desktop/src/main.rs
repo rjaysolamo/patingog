@@ -2490,7 +2490,10 @@ mod favorite_tests {
 
     #[test]
     fn settings_round_trip_through_versioned_json() -> anyhow::Result<()> {
-        let settings = Settings::default();
+        let settings = Settings {
+            appearance: super::Appearance::Light,
+            ..Settings::default()
+        };
         let encoded = serde_json::to_vec(&settings)?;
         let decoded = parse_settings(&encoded)?;
         assert_eq!(decoded, settings);
