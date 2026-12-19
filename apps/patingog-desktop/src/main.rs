@@ -250,7 +250,7 @@ fn migrate_settings(mut settings: Settings) -> Result<Settings> {
     settings.favorites.sort_unstable();
     settings.favorites.dedup();
     ensure!(
-        settings.favorites.len() <= SwitchProfile::ALL.len(),
+        settings.favorites.len() <= SoundPack::ALL.len(),
         "saved favorites exceed the supported profile count"
     );
     validate_sound_design(settings.sound_design)?;
@@ -2470,6 +2470,7 @@ mod tests {
         assert_eq!(
             Settings::default(),
             Settings {
+                version: SETTINGS_VERSION,
                 profile: SwitchProfile::Clicky,
                 volume: DEFAULT_VOLUME,
                 muted: false,
@@ -2492,6 +2493,7 @@ mod tests {
     #[test]
     fn settings_round_trip_through_json() -> anyhow::Result<()> {
         let settings = Settings {
+            version: SETTINGS_VERSION,
             profile: SwitchProfile::Tactile,
             volume: 35,
             muted: true,
