@@ -215,6 +215,8 @@ fn parse_sound_design_preset(content: &[u8]) -> Result<SoundDesignPreset> {
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 struct Settings {
+    #[serde(default = "current_settings_version")]
+    version: u8,
     profile: SwitchProfile,
     volume: u8,
     muted: bool,
@@ -226,6 +228,74 @@ struct Settings {
     sound_design: SoundDesignSettings,
     #[serde(default)]
     profile_sound_designs: BTreeMap<SwitchProfile, SoundDesignSettings>,
+}
+
+const fn current_settings_version() -> u8 {
+    1
+}
+
+const SETTINGS_VERSION: u8 = 1;
+const MAX_SETTINGS_BYTES: u64 = 64 * 1024;
+
+fn migrate_settings(mut settings: Settings) -> Result<Settings> {
+    ensure!(
+        settings.version == SETTINGS_VERSION,
+        "unsupported settings version {}",
+        settings.version
+    );
+    ensure!(
+        settings.volume <= 100,
+        "saved volume must be between 0 and 100"
+    );
+    settings.volume = settings.volume.min(MAX_VOLUME);
+    settings.favorites.sort_unstable();
+    settings.favorites.dedup();
+    ensure!(
+        settings.favorites.len() <= SoundPack::ALL.len(),
+        "saved favorites exceed the supported profile count"
+    );
+    validate_sound_design(settings.sound_design)?;
+    for design in settings.profile_sound_designs.values().copied() {
+        validate_sound_design(design)?;
+    }
+    Ok(settings)
+}
+
+fn parse_settings(content: &[u8]) -> Result<Settings> {
+    ensure!(
+        !content.is_empty() && content.len() as u64 <= MAX_SETTINGS_BYTES,
+        "settings file must be between 1 byte and {MAX_SETTINGS_BYTES} bytes"
+    );
+    let settings: Settings = serde_json::from_slice(content).context("invalid settings JSON")?;
+    migrate_settings(settings)
+}
+
+fn load_settings() -> Result<Settings> {
+    let path = settings_path()?;
+    let metadata = match fs::symlink_metadata(&path) {
+        Ok(metadata) => metadata,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            return Ok(Settings::default());
+        }
+        Err(error) => {
+            return Err(error).with_context(|| format!("could not inspect {}", path.display()));
+        }
+    };
+    ensure!(
+        metadata.file_type().is_file(),
+        "settings path must be a regular, non-symlink file"
+    );
+    ensure!(
+        metadata.len() <= MAX_SETTINGS_BYTES,
+        "settings file exceeds {MAX_SETTINGS_BYTES} bytes"
+    );
+    let content = fs::read(&path).with_context(|| format!("could not read {}", path.display()))?;
+    parse_settings(&content).with_context(|| {
+        format!(
+            "could not load {}. The original file was left unchanged; move it aside only after backing it up.",
+            path.display()
+        )
+    })
 }
 
 impl SwitchProfile {
@@ -279,6 +349,7 @@ impl SwitchProfile {
 impl Default for Settings {
     fn default() -> Self {
         Self {
+            version: SETTINGS_VERSION,
             profile: SwitchProfile::Clicky,
             volume: DEFAULT_VOLUME,
             muted: false,
@@ -650,26 +721,6 @@ fn settings_path() -> Result<PathBuf> {
     Ok(directories.config_dir().join("settings.json"))
 }
 
-fn load_settings() -> Result<Settings> {
-    let path = settings_path()?;
-    if !path.exists() {
-        return Ok(Settings::default());
-    }
-
-    let content =
-        fs::read_to_string(&path).with_context(|| format!("could not read {}", path.display()))?;
-    let mut settings: Settings = serde_json::from_str(&content)
-        .with_context(|| format!("could not parse {}", path.display()))?;
-    ensure!(
-        settings.volume <= 100,
-        "saved volume must be between 0 and 100"
-    );
-    settings.volume = settings.volume.min(MAX_VOLUME);
-    settings.favorites.sort_unstable();
-    settings.favorites.dedup();
-    Ok(settings)
-}
-
 fn toggle_profile_favorite(favorites: &mut Vec<SwitchProfile>, profile: SwitchProfile) {
     if let Some(index) = favorites.iter().position(|favorite| *favorite == profile) {
         favorites.remove(index);
@@ -714,11 +765,94 @@ fn save_settings(settings: Settings) -> Result<()> {
     fs::create_dir_all(directory)
         .with_context(|| format!("could not create {}", directory.display()))?;
 
+    match fs::symlink_metadata(&path) {
+        Ok(metadata) => ensure!(
+            metadata.file_type().is_file(),
+            "settings path must be a regular, non-symlink file"
+        ),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => {
+            return Err(error).with_context(|| format!("could not inspect {}", path.display()));
+        }
+    }
+
+    let mut settings = migrate_settings(settings)?;
+    settings.version = SETTINGS_VERSION;
     let content =
         serde_json::to_vec_pretty(&settings).context("could not serialize PATINGOG settings")?;
-    fs::write(&path, content).with_context(|| format!("could not write {}", path.display()))
+    ensure!(
+        content.len() as u64 <= MAX_SETTINGS_BYTES,
+        "settings file exceeds {MAX_SETTINGS_BYTES} bytes"
+    );
+
+    let (temporary, mut file) = unique_settings_temporary_file(&path)?;
+    use std::io::Write;
+    if let Err(error) = file.write_all(&content).and_then(|()| file.sync_all()) {
+        drop(file);
+        let _ = fs::remove_file(&temporary);
+        return Err(error).with_context(|| format!("could not write {}", temporary.display()));
+    }
+    drop(file);
+
+    replace_settings_file(&temporary, &path)
 }
 
+fn unique_settings_temporary_file(path: &Path) -> Result<(PathBuf, fs::File)> {
+    for attempt in 0..16_u8 {
+        let temporary =
+            path.with_file_name(format!(".settings-{}-{attempt}.tmp", std::process::id()));
+        match fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&temporary)
+        {
+            Ok(file) => return Ok((temporary, file)),
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(error) => {
+                return Err(error)
+                    .with_context(|| format!("could not create {}", temporary.display()));
+            }
+        }
+    }
+    anyhow::bail!("could not reserve a unique temporary settings file after 16 attempts")
+}
+
+#[cfg(not(windows))]
+fn replace_settings_file(temporary: &Path, destination: &Path) -> Result<()> {
+    fs::rename(temporary, destination)
+        .with_context(|| format!("could not replace {}", destination.display()))
+}
+
+#[cfg(windows)]
+fn replace_settings_file(temporary: &Path, destination: &Path) -> Result<()> {
+    if destination.exists() {
+        let backup = destination.with_extension("json.bak");
+        ensure!(
+            !backup.exists(),
+            "settings backup {} already exists; preserve it before retrying",
+            backup.display()
+        );
+        fs::rename(destination, &backup)
+            .with_context(|| format!("could not back up {}", destination.display()))?;
+        if let Err(error) = fs::rename(temporary, destination) {
+            let restore = fs::rename(&backup, destination);
+            let _ = fs::remove_file(temporary);
+            return Err(error).with_context(|| {
+                if restore.is_ok() {
+                    format!("could not install settings; previous settings restored at {}", destination.display())
+                } else {
+                    format!(
+                        "could not install settings; previous settings remain at {} and need manual recovery",
+                        backup.display()
+                    )
+                }
+            });
+        }
+        return Ok(());
+    }
+    fs::rename(temporary, destination)
+        .with_context(|| format!("could not install {}", destination.display()))
+}
 #[component]
 fn App() -> Element {
     let mut settings = use_signal(Settings::default);
@@ -2165,7 +2299,9 @@ fn SoundCard(
 
 #[cfg(test)]
 mod favorite_tests {
-    use super::{SwitchProfile, toggle_profile_favorite};
+    use super::{
+        SETTINGS_VERSION, Settings, SwitchProfile, parse_settings, toggle_profile_favorite,
+    };
 
     #[test]
     fn adding_and_removing_a_favorite_is_idempotent() {
@@ -2195,8 +2331,128 @@ mod favorite_tests {
     }
 
     #[test]
-    fn reset_sound_design_restores_and_persists_deterministic_defaults() {
-        let mut settings = super::Settings {
+    fn settings_migrate_legacy_documents_and_apply_defaults() -> anyhow::Result<()> {
+        let content = br#"{"profile":"Clicky","volume":20,"muted":false}"#;
+        let settings = parse_settings(content)?;
+        assert_eq!(settings.version, SETTINGS_VERSION);
+        assert!(settings.favorites.is_empty());
+        assert_eq!(settings.output_device, None);
+        Ok(())
+    }
+
+    #[test]
+    fn settings_reject_unknown_versions() {
+        let content = br#"{"version":2,"profile":"Clicky","volume":20,"muted":false}"#;
+        assert!(parse_settings(content).is_err());
+    }
+
+    #[test]
+    fn settings_reject_invalid_sound_design() {
+        let content = br#"{"profile":"Clicky","volume":20,"muted":false,"sound_design":{"pitch_percent":201,"attack_ms":0,"decay_ms":0,"sustain_percent":100,"release_ms":0}}"#;
+        assert!(parse_settings(content).is_err());
+    }
+
+    #[test]
+    fn settings_reject_oversized_and_empty_documents() {
+        assert!(parse_settings(&[]).is_err());
+        let oversized = vec![b' '; super::MAX_SETTINGS_BYTES as usize + 1];
+        assert!(parse_settings(&oversized).is_err());
+    }
+
+    #[test]
+    fn settings_migration_deduplicates_favorites_and_clamps_legacy_volume() -> anyhow::Result<()> {
+        let content = br#"{"profile":"Thock","volume":80,"muted":false,"favorites":["Thock","Linear","Thock"]}"#;
+        let settings = parse_settings(content)?;
+        assert_eq!(settings.volume, super::MAX_VOLUME);
+        assert_eq!(
+            settings.favorites,
+            vec![SwitchProfile::Linear, SwitchProfile::Thock]
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn settings_migration_rejects_volume_outside_legacy_range() {
+        let content = br#"{"profile":"Clicky","volume":101,"muted":false}"#;
+        assert!(parse_settings(content).is_err());
+    }
+
+    #[test]
+    fn temporary_settings_path_is_unique_and_sibling_scoped() -> anyhow::Result<()> {
+        let root = std::env::temp_dir().join(format!(
+            "patingog-settings-temp-path-{}",
+            std::process::id()
+        ));
+        std::fs::create_dir_all(&root)?;
+        let destination = root.join("settings.json");
+        let (first, first_file) = super::unique_settings_temporary_file(&destination)?;
+        let (second, second_file) = super::unique_settings_temporary_file(&destination)?;
+        drop(first_file);
+        drop(second_file);
+        assert_ne!(first, second);
+        assert_eq!(first.parent(), destination.parent());
+        assert_eq!(second.parent(), destination.parent());
+        std::fs::remove_file(first)?;
+        std::fs::remove_file(second)?;
+        std::fs::remove_dir(root)?;
+        Ok(())
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn replacing_settings_keeps_new_document_and_removes_temp() -> anyhow::Result<()> {
+        let root =
+            std::env::temp_dir().join(format!("patingog-settings-replace-{}", std::process::id()));
+        std::fs::create_dir_all(&root)?;
+        let destination = root.join("settings.json");
+        let temporary = root.join(".settings-test.tmp");
+        std::fs::write(&destination, b"old")?;
+        std::fs::write(&temporary, b"new")?;
+
+        super::replace_settings_file(&temporary, &destination)?;
+
+        assert_eq!(std::fs::read(&destination)?, b"new");
+        assert!(!temporary.exists());
+        std::fs::remove_file(destination)?;
+        std::fs::remove_dir(root)?;
+        Ok(())
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn replacing_settings_preserves_previous_document_as_backup() -> anyhow::Result<()> {
+        let root =
+            std::env::temp_dir().join(format!("patingog-settings-replace-{}", std::process::id()));
+        std::fs::create_dir_all(&root)?;
+        let destination = root.join("settings.json");
+        let temporary = root.join(".settings-test.tmp");
+        let backup = root.join("settings.json.bak");
+        std::fs::write(&destination, b"old")?;
+        std::fs::write(&temporary, b"new")?;
+
+        super::replace_settings_file(&temporary, &destination)?;
+
+        assert_eq!(std::fs::read(&destination)?, b"new");
+        assert_eq!(std::fs::read(&backup)?, b"old");
+        assert!(!temporary.exists());
+        std::fs::remove_file(destination)?;
+        std::fs::remove_file(backup)?;
+        std::fs::remove_dir(root)?;
+        Ok(())
+    }
+
+    #[test]
+    fn settings_round_trip_through_versioned_json() -> anyhow::Result<()> {
+        let settings = Settings::default();
+        let encoded = serde_json::to_vec(&settings)?;
+        let decoded = parse_settings(&encoded)?;
+        assert_eq!(decoded, settings);
+        Ok(())
+    }
+
+    #[test]
+    fn reset_sound_design_restores_deterministic_defaults() {
+        let mut settings = Settings {
             sound_design: super::SoundDesignSettings {
                 pitch_percent: 175,
                 attack_ms: 45,
@@ -2204,12 +2460,10 @@ mod favorite_tests {
                 sustain_percent: 65,
                 release_ms: 80,
             },
-            ..super::Settings::default()
+            ..Settings::default()
         };
-
         let profile = settings.profile;
         super::reset_sound_design(&mut settings, profile);
-
         assert_eq!(
             super::sound_design_for(&settings, profile),
             super::SoundDesignSettings::default()
@@ -2218,7 +2472,7 @@ mod favorite_tests {
 
     #[test]
     fn sound_design_is_isolated_per_profile() {
-        let mut settings = super::Settings::default();
+        let mut settings = Settings::default();
         let custom = super::SoundDesignSettings {
             pitch_percent: 175,
             attack_ms: 45,
@@ -2226,32 +2480,20 @@ mod favorite_tests {
             sustain_percent: 65,
             release_ms: 80,
         };
-        super::set_profile_sound_design(&mut settings, super::SwitchProfile::Thock, custom);
+        super::set_profile_sound_design(&mut settings, SwitchProfile::Thock, custom);
         assert_eq!(
-            super::sound_design_for(&settings, super::SwitchProfile::Thock),
+            super::sound_design_for(&settings, SwitchProfile::Thock),
             custom
         );
         assert_eq!(
-            super::sound_design_for(&settings, super::SwitchProfile::Clicky),
+            super::sound_design_for(&settings, SwitchProfile::Clicky),
             super::SoundDesignSettings::default()
         );
-        super::reset_sound_design(&mut settings, super::SwitchProfile::Thock);
-
+        super::reset_sound_design(&mut settings, SwitchProfile::Thock);
         assert_eq!(
-            super::sound_design_for(&settings, super::SwitchProfile::Thock),
+            super::sound_design_for(&settings, SwitchProfile::Thock),
             super::SoundDesignSettings::default()
         );
-    }
-
-    #[test]
-    fn older_settings_without_favorites_remain_compatible() {
-        let parsed = serde_json::from_str::<super::Settings>(
-            r#"{"profile":"Clicky","volume":20,"muted":false}"#,
-        );
-        assert!(parsed.is_ok());
-        if let Ok(settings) = parsed {
-            assert!(settings.favorites.is_empty());
-        }
     }
 }
 
@@ -2451,8 +2693,8 @@ mod tests {
     use std::collections::BTreeMap;
 
     use super::{
-        DEFAULT_VOLUME, Settings, SoundDesignSettings, SwitchProfile, audio_engine_state,
-        output_device_state, visualizer_status,
+        DEFAULT_VOLUME, SETTINGS_VERSION, Settings, SoundDesignSettings, SwitchProfile,
+        audio_engine_state, output_device_state, visualizer_status,
     };
 
     #[test]
@@ -2551,6 +2793,7 @@ mod tests {
         assert_eq!(
             Settings::default(),
             Settings {
+                version: SETTINGS_VERSION,
                 profile: SwitchProfile::Clicky,
                 volume: DEFAULT_VOLUME,
                 muted: false,
@@ -2573,6 +2816,7 @@ mod tests {
     #[test]
     fn settings_round_trip_through_json() -> anyhow::Result<()> {
         let settings = Settings {
+            version: SETTINGS_VERSION,
             profile: SwitchProfile::Tactile,
             volume: 35,
             muted: true,
