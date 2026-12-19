@@ -2161,7 +2161,10 @@ mod favorite_tests {
             release_ms: 80,
         };
         super::set_profile_sound_design(&mut settings, SwitchProfile::Thock, custom);
-        assert_eq!(super::sound_design_for(&settings, SwitchProfile::Thock), custom);
+        assert_eq!(
+            super::sound_design_for(&settings, SwitchProfile::Thock),
+            custom
+        );
         assert_eq!(
             super::sound_design_for(&settings, SwitchProfile::Clicky),
             super::SoundDesignSettings::default()
