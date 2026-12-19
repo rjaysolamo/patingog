@@ -70,7 +70,7 @@ A version 2 manifest declares each audio file and its provenance:
   "profile": "thock",
   "assets": [
     {
-      "path": "assets/thock-press.wav",
+      "path": "assets/licensed-thock-down.wav",
       "format": "wav_pcm16_mono",
       "size_bytes": 12000,
       "duration_ms": 120,
