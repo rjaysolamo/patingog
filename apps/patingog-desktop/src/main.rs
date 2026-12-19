@@ -1493,7 +1493,6 @@ fn switch_profile_from_audio(profile: AudioProfile) -> SwitchProfile {
 }
 
 #[component]
-#[component]
 fn SoundPackArchiveCard(
     archive: ImportedSoundPackArchive,
     onexport: EventHandler<String>,
