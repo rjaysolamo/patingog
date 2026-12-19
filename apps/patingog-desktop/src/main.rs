@@ -2471,8 +2471,8 @@ mod tests {
     use std::collections::BTreeMap;
 
     use super::{
-        DEFAULT_VOLUME, SETTINGS_VERSION, Settings, SoundDesignSettings, SwitchProfile, audio_engine_state,
-        output_device_state, visualizer_status,
+        DEFAULT_VOLUME, SETTINGS_VERSION, Settings, SoundDesignSettings, SwitchProfile,
+        audio_engine_state, output_device_state, visualizer_status,
     };
 
     #[test]
