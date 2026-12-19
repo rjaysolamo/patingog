@@ -2074,8 +2074,7 @@ fn SoundCard(
 #[cfg(test)]
 mod favorite_tests {
     use super::{
-        SETTINGS_VERSION, Settings, SwitchProfile, parse_settings,
-        toggle_profile_favorite,
+        SETTINGS_VERSION, Settings, SwitchProfile, parse_settings, toggle_profile_favorite,
     };
 
     #[test]
