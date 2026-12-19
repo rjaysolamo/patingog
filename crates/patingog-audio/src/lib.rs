@@ -184,6 +184,28 @@ pub struct AudioDiagnostics {
     pub stream_error: bool,
 }
 
+/// A press/release override for one built-in switch profile.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ProfileSampleOverride {
+    profile: SwitchProfile,
+    press: AudioBuffer,
+    release: AudioBuffer,
+}
+
+impl ProfileSampleOverride {
+    /// Creates a profile-scoped override from decoded press and release samples.
+    #[must_use]
+    pub fn new(profile: SwitchProfile, press: AudioBuffer, release: AudioBuffer) -> Self {
+        Self { profile, press, release }
+    }
+
+    /// Returns the profile whose synthesized samples will be replaced.
+    #[must_use]
+    pub const fn profile(&self) -> SwitchProfile {
+        self.profile
+    }
+}
+
 /// Persistent system audio output with a small lock-free sound voice pool.
 ///
 /// Construct this once and call trigger for key press/release events. The audio
@@ -195,6 +217,7 @@ pub struct AudioOutput {
     selected_device: Option<String>,
     sound_design: SoundDesign,
     sample_overrides: Option<Arc<[(AudioBuffer, AudioBuffer)]>>,
+    profile_sample_override: Option<Arc<ProfileSampleOverride>>,
 }
 
 impl AudioOutput {
@@ -214,7 +237,7 @@ impl AudioOutput {
         device_name: Option<&str>,
         sound_design: SoundDesign,
     ) -> Result<Self> {
-        Self::new_for_device_internal(profile, device_name, sound_design, None)
+        Self::new_for_device_internal(profile, device_name, sound_design, None, None)
     }
 
     /// Opens an output device using preloaded press/release sample pairs for every profile.
@@ -231,11 +254,25 @@ impl AudioOutput {
         Self::new_for_device_internal(profile, device_name, sound_design, Some(samples))
     }
 
+    /// Opens an output device with a preloaded sample override for one profile.
+    ///
+    /// Other profiles retain their synthesized press/release sounds. Samples must
+    /// already be decoded at the device sample rate before the stream is created.
+    pub fn new_for_device_with_profile_sample(
+        profile: SwitchProfile,
+        device_name: Option<&str>,
+        sound_design: SoundDesign,
+        sample_override: ProfileSampleOverride,
+    ) -> Result<Self> {
+        Self::new_for_device_internal(profile, device_name, sound_design, None, Some(sample_override))
+    }
+
     fn new_for_device_internal(
         profile: SwitchProfile,
         device_name: Option<&str>,
         sound_design: SoundDesign,
         sample_overrides: Option<&[(AudioBuffer, AudioBuffer)]>,
+        profile_sample_override: Option<ProfileSampleOverride>,
     ) -> Result<Self> {
         sound_design.validate()?;
         let host = cpal::default_host();
@@ -254,11 +291,26 @@ impl AudioOutput {
             .context("cannot read audio device configuration")?;
         let config: StreamConfig = supported.into();
         let sample_rate = config.sample_rate;
-        let profiles = render_profiles(sample_rate, sound_design)?;
+        let mut profiles = render_profiles(sample_rate, sound_design)?;
         let sample_overrides = sample_overrides.map(|samples| Arc::from(samples.to_vec()));
+        let profile_sample_override = profile_sample_override.map(Arc::new);
         let voices = Arc::new(match sample_overrides.as_deref() {
             Some(samples) => VoiceBank::with_sample_overrides(samples, profile, sample_rate)?,
-            None => VoiceBank::new(&profiles, profile),
+            None => {
+                if let Some(sample_override) = profile_sample_override.as_deref() {
+                    validate_profile_sample_override(sample_override, sample_rate)?;
+                    let index = sample_override.profile().index();
+                    if let Some(pair) = profiles.get_mut(index) {
+                        *pair = (
+                            sample_override.press.clone(),
+                            sample_override.release.clone(),
+                        );
+                    } else {
+                        anyhow::bail!("sample override profile index is invalid");
+                    }
+                }
+                VoiceBank::new(&profiles, profile)
+            }
         });
         let stream_error = Arc::new(AtomicBool::new(false));
         let channels = usize::from(config.channels).max(1);
@@ -295,6 +347,7 @@ impl AudioOutput {
             selected_device: device_name.map(str::to_owned),
             sound_design,
             sample_overrides,
+            profile_sample_override,
         })
     }
 
@@ -350,11 +403,19 @@ impl AudioOutput {
         let volume = self.voices.volume.load(Ordering::Acquire) as u8;
         let muted = self.voices.muted.load(Ordering::Acquire);
         let sample_overrides = clone_sample_overrides(self.sample_overrides.as_deref());
+        let profile_sample_override = self.profile_sample_override.as_deref().map(|sample| {
+            ProfileSampleOverride::new(
+                sample.profile(),
+                sample.press.clone(),
+                sample.release.clone(),
+            )
+        });
         let replacement = Self::new_for_device_internal(
             profile,
             self.selected_device.as_deref(),
             self.sound_design,
             sample_overrides.as_deref(),
+            profile_sample_override,
         )
         .context("could not recreate the selected audio output")?;
         replacement.set_volume(volume)?;
@@ -378,6 +439,31 @@ fn clone_sample_overrides(
     samples: Option<&[(AudioBuffer, AudioBuffer)]>,
 ) -> Option<Vec<(AudioBuffer, AudioBuffer)>> {
     samples.map(|samples| samples.to_vec())
+}
+
+fn validate_profile_sample_override(
+    sample_override: &ProfileSampleOverride,
+    sample_rate: u32,
+) -> Result<()> {
+    ensure!(
+        !sample_override.press.is_empty() && !sample_override.release.is_empty(),
+        "profile sample override contains empty audio"
+    );
+    ensure!(
+        sample_override.press.sample_rate() == sample_rate
+            && sample_override.release.sample_rate() == sample_rate,
+        "profile sample override must use the output sample rate ({sample_rate} Hz)"
+    );
+    ensure!(
+        sample_override
+            .press
+            .samples()
+            .iter()
+            .chain(sample_override.release.samples())
+            .all(|sample| sample.is_finite() && (-1.0..=1.0).contains(sample)),
+        "profile sample override contains invalid audio values"
+    );
+    Ok(())
 }
 
 fn build_stream<T>(
