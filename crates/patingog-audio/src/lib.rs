@@ -487,7 +487,7 @@ mod tests {
     fn recovery_preserves_custom_sample_overrides() -> Result<()> {
         let samples = sample_pairs(44_100);
         let recovered = super::clone_sample_overrides(Some(&samples))
-            .context("custom samples should be retained for recovery")?;
+            .ok_or_else(|| anyhow::anyhow!("custom samples should be retained for recovery"))?;
         let bank = VoiceBank::with_sample_overrides(
             &recovered,
             SwitchProfile::Clicky,
