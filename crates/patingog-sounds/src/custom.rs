@@ -674,6 +674,28 @@ impl SoundPackArchiveManifest {
     pub fn assets(&self) -> &[SoundPackAsset] {
         &self.assets
     }
+
+    /// Returns the exact press/release WAV pair for this pack.
+    ///
+    /// Asset roles are selected by the stable pack ID rather than asset order.
+    /// Missing pair members fail closed and never fall back to a guessed path.
+    pub fn sample_pair(&self) -> Result<(&SoundPackAsset, &SoundPackAsset)> {
+        let down_path = format!("assets/{}-down.wav", self.id);
+        let up_path = format!("assets/{}-up.wav", self.id);
+        let down = self.assets.iter().find(|asset| asset.path() == down_path);
+        let up = self.assets.iter().find(|asset| asset.path() == up_path);
+        ensure!(
+            self.assets.iter().filter(|asset| asset.path() == down_path).count() == 1,
+            "sound pack must contain exactly one {down_path} press asset"
+        );
+        ensure!(
+            self.assets.iter().filter(|asset| asset.path() == up_path).count() == 1,
+            "sound pack must contain exactly one {up_path} release asset"
+        );
+        let down = down.context("sound-pack press asset is missing")?;
+        let up = up.context("sound-pack release asset is missing")?;
+        Ok((down, up))
+    }
 }
 
 #[cfg(test)]
