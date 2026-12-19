@@ -130,7 +130,7 @@ The ZIP is a transport container only. It cannot contain executable content, scr
 7. The local store writes the validated ZIP bytes under the validated pack ID using a same-directory temporary file and atomic no-overwrite hard link. It does not extract archive paths. A failed validation or staging operation leaves the existing store entry unchanged.
 8. Keep import offline. The `source` field is provenance metadata only and must never trigger a network request.
 
-An archive that fails any step must leave the existing sound-pack store unchanged. The importer must not execute or load code from a pack. These checks describe the current library-level codec and storage boundary. Desktop UI integration, WAV decoding/playback, and physical-device testing remain outstanding.
+An archive that fails any step must leave the existing sound-pack store unchanged. The importer must not execute or load code from a pack. These checks describe the current library-level codec and storage boundary. The desktop UI already supports archive import, listing, export, and removal, and the audio crate exposes bounded PCM16 WAV decoding. Imported archive samples are not yet wired into the desktop preview or live keyboard playback path; physical-device playback validation also remains outstanding.
 
 ### Current library API
 
