@@ -761,12 +761,7 @@ fn save_settings(settings: Settings) -> Result<()> {
         "settings file exceeds {MAX_SETTINGS_BYTES} bytes"
     );
 
-    let temporary = unique_settings_temporary_path(&path)?;
-    let mut file = fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&temporary)
-        .with_context(|| format!("could not create {}", temporary.display()))?;
+    let (temporary, mut file) = unique_settings_temporary_file(&path)?;
     use std::io::Write;
     if let Err(error) = file.write_all(&content).and_then(|()| file.sync_all()) {
         drop(file);
@@ -778,7 +773,7 @@ fn save_settings(settings: Settings) -> Result<()> {
     replace_settings_file(&temporary, &path)
 }
 
-fn unique_settings_temporary_path(path: &Path) -> Result<PathBuf> {
+fn unique_settings_temporary_file(path: &Path) -> Result<(PathBuf, fs::File)> {
     for attempt in 0..16_u8 {
         let temporary = path.with_file_name(format!(
             ".settings-{}-{attempt}.tmp",
@@ -789,10 +784,7 @@ fn unique_settings_temporary_path(path: &Path) -> Result<PathBuf> {
             .create_new(true)
             .open(&temporary)
         {
-            Ok(file) => {
-                drop(file);
-                return Ok(temporary);
-            }
+            Ok(file) => return Ok((temporary, file)),
             Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
             Err(error) => {
                 return Err(error)
@@ -2183,8 +2175,10 @@ mod favorite_tests {
     #[test]
     fn temporary_settings_path_is_unique_and_sibling_scoped() -> anyhow::Result<()> {
         let destination = Path::new("/tmp/patingog/settings.json");
-        let first = super::unique_settings_temporary_path(destination)?;
-        let second = super::unique_settings_temporary_path(destination)?;
+        let (first, first_file) = super::unique_settings_temporary_file(destination)?;
+        let (second, second_file) = super::unique_settings_temporary_file(destination)?;
+        drop(first_file);
+        drop(second_file);
         assert_ne!(first, second);
         assert_eq!(first.parent(), destination.parent());
         assert_eq!(second.parent(), destination.parent());
