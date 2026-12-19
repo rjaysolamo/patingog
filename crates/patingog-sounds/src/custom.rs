@@ -685,11 +685,19 @@ impl SoundPackArchiveManifest {
         let down = self.assets.iter().find(|asset| asset.path() == down_path);
         let up = self.assets.iter().find(|asset| asset.path() == up_path);
         ensure!(
-            self.assets.iter().filter(|asset| asset.path() == down_path).count() == 1,
+            self.assets
+                .iter()
+                .filter(|asset| asset.path() == down_path)
+                .count()
+                == 1,
             "sound pack must contain exactly one {down_path} press asset"
         );
         ensure!(
-            self.assets.iter().filter(|asset| asset.path() == up_path).count() == 1,
+            self.assets
+                .iter()
+                .filter(|asset| asset.path() == up_path)
+                .count()
+                == 1,
             "sound pack must contain exactly one {up_path} release asset"
         );
         let down = down.context("sound-pack press asset is missing")?;
@@ -898,7 +906,6 @@ mod tests {
         assert!(manifest.sample_pair().is_err());
         Ok(())
     }
-
 
     fn valid_pcm16_wav() -> Vec<u8> {
         const SAMPLE_RATE: u32 = 8_000;
