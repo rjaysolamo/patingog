@@ -48,6 +48,8 @@ enum SwitchProfile {
     Bubble,
     Arcade,
     Spacebar,
+    Aurora,
+    Voltage,
     Silent,
 }
 
@@ -343,6 +345,8 @@ impl SwitchProfile {
             Self::Bubble => SoundPack::Bubble,
             Self::Arcade => SoundPack::Arcade,
             Self::Spacebar => SoundPack::Spacebar,
+            Self::Aurora => SoundPack::Aurora,
+            Self::Voltage => SoundPack::Voltage,
             Self::Silent => SoundPack::Silent,
         }
     }
@@ -366,6 +370,8 @@ impl SwitchProfile {
             Self::Bubble => AudioProfile::Bubble,
             Self::Arcade => AudioProfile::Arcade,
             Self::Spacebar => AudioProfile::Spacebar,
+            Self::Aurora => AudioProfile::Aurora,
+            Self::Voltage => AudioProfile::Voltage,
             Self::Silent => AudioProfile::Silent,
         }
     }
@@ -1249,6 +1255,12 @@ fn App() -> Element {
                         if !favorites_only() || current.favorites.contains(&SwitchProfile::Spacebar) {
                             SoundCard { title: "Spacebar", description: "Deep, weighty spacebar thump", selected: current.profile == SwitchProfile::Spacebar, favorited: current.favorites.contains(&SwitchProfile::Spacebar), motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::Spacebar, settings, command_sender, status, selection_transition, selection_motion), onfavorite: move |_| toggle_favorite(SwitchProfile::Spacebar, settings, status) }
                         }
+                        if !favorites_only() || current.favorites.contains(&SwitchProfile::Aurora) {
+                            SoundCard { title: "Aurora", description: "Airy, shimmering glass-like tones", selected: current.profile == SwitchProfile::Aurora, favorited: current.favorites.contains(&SwitchProfile::Aurora), motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::Aurora, settings, command_sender, status, selection_transition, selection_motion), onfavorite: move |_| toggle_favorite(SwitchProfile::Aurora, settings, status) }
+                        }
+                        if !favorites_only() || current.favorites.contains(&SwitchProfile::Voltage) {
+                            SoundCard { title: "Voltage", description: "Punchy electronic pulse with a sharp attack", selected: current.profile == SwitchProfile::Voltage, favorited: current.favorites.contains(&SwitchProfile::Voltage), motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::Voltage, settings, command_sender, status, selection_transition, selection_motion), onfavorite: move |_| toggle_favorite(SwitchProfile::Voltage, settings, status) }
+                        }
                         if !favorites_only() || current.favorites.contains(&SwitchProfile::Silent) {
                             SoundCard { title: "Silent", description: "No keyboard sound", selected: current.profile == SwitchProfile::Silent, favorited: current.favorites.contains(&SwitchProfile::Silent), motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::Silent, settings, command_sender, status, selection_transition, selection_motion), onfavorite: move |_| toggle_favorite(SwitchProfile::Silent, settings, status) }
                         }
@@ -2111,6 +2123,8 @@ fn switch_profile_from_audio(profile: AudioProfile) -> SwitchProfile {
         AudioProfile::Bubble => SwitchProfile::Bubble,
         AudioProfile::Arcade => SwitchProfile::Arcade,
         AudioProfile::Spacebar => SwitchProfile::Spacebar,
+        AudioProfile::Aurora => SwitchProfile::Aurora,
+        AudioProfile::Voltage => SwitchProfile::Voltage,
         AudioProfile::Silent => SwitchProfile::Silent,
     }
 }
