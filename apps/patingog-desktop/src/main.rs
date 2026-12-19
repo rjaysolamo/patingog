@@ -1817,6 +1817,9 @@ fn switch_profile_from_audio(profile: AudioProfile) -> SwitchProfile {
 #[component]
 fn SoundPackArchiveCard(
     archive: ImportedSoundPackArchive,
+    onpreview: EventHandler<String>,
+    onkeyboard: EventHandler<String>,
+    onmouse: EventHandler<String>,
     onexport: EventHandler<String>,
     onremove: EventHandler<String>,
 ) -> Element {
@@ -1828,14 +1831,45 @@ fn SoundPackArchiveCard(
     let profile_label = profile
         .map(|profile| profile.as_str())
         .unwrap_or("unsupported");
+    let playable = archive.manifest().sample_pair().is_ok();
     rsx! {
         div { class: "custom-pack-item",
             div { class: "custom-pack-copy",
                 strong { "{name}" }
                 small { "{description}" }
                 span { class: "pack-profile-label", "V2 AUDIO · {asset_count} WAV ASSETS · {profile_label}" }
+                if !playable {
+                    small { "Add assets/{id}-down.wav and assets/{id}-up.wav to enable playback." }
+                }
             }
             div { class: "custom-pack-actions",
+                button {
+                    class: "pack-action-button",
+                    disabled: !playable,
+                    onclick: {
+                        let id = id.clone();
+                        move |_| onpreview.call(id.clone())
+                    },
+                    "Preview"
+                }
+                button {
+                    class: "pack-action-button",
+                    disabled: !playable,
+                    onclick: {
+                        let id = id.clone();
+                        move |_| onkeyboard.call(id.clone())
+                    },
+                    "Use with keyboard"
+                }
+                button {
+                    class: "pack-action-button",
+                    disabled: !playable,
+                    onclick: {
+                        let id = id.clone();
+                        move |_| onmouse.call(id.clone())
+                    },
+                    "Use with mouse"
+                }
                 button {
                     class: "pack-action-button",
                     onclick: {
