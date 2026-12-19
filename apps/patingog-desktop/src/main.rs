@@ -1589,7 +1589,7 @@ fn App() -> Element {
                         button {
                             class: "control-button",
                             disabled: !privacy_acknowledged(),
-                            onclick: move |_| start_keyboard_input(settings.read().clone(), privacy_acknowledged(), command_sender, status_receiver, status_sender, keyboard_stop_sender, status),
+                            onclick: move |_| start_keyboard_input(settings.read().clone(), None, privacy_acknowledged(), command_sender, status_receiver, status_sender, keyboard_stop_sender, status),
                             "Start keyboard sounds"
                         }
                     }
@@ -1665,7 +1665,7 @@ fn preview_sound_pack_archive(
             profile,
             selected.volume,
             selected.output_device.as_deref(),
-            sound_design_for(&selected, selected.profile).into(),
+            sound_design_for(&selected, switch_profile_from_audio(profile)).into(),
             sample_override,
         )
         .context("sound-pack preview failed")?;
