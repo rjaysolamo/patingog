@@ -1382,6 +1382,15 @@ fn App() -> Element {
                                 for archive in archives {
                                     SoundPackArchiveCard {
                                         archive: archive,
+                                        onpreview: move |id| {
+                                            preview_sound_pack_archive(id, archive_packs, settings, status);
+                                        },
+                                        onkeyboard: move |id| {
+                                            start_keyboard_with_archive(id, archive_packs, settings.read().clone(), privacy_acknowledged(), command_sender, status_receiver, status_sender, keyboard_stop_sender, status);
+                                        },
+                                        onmouse: move |id| {
+                                            start_mouse_with_archive(id, archive_packs, settings.read().clone(), mouse_privacy_acknowledged(), command_sender, status_receiver, status_sender, mouse_stop_sender, status);
+                                        },
                                         onexport: move |id| {
                                             export_sound_pack_archive(id, export_archive_path.read().clone(), status);
                                         },
@@ -1552,7 +1561,7 @@ fn App() -> Element {
                             button {
                                 class: "control-button",
                                 disabled: !mouse_privacy_acknowledged(),
-                                onclick: move |_| start_mouse_input(settings.read().clone(), mouse_privacy_acknowledged(), command_sender, status_receiver, status_sender, mouse_stop_sender, status),
+                                onclick: move |_| start_mouse_input(settings.read().clone(), None, mouse_privacy_acknowledged(), command_sender, status_receiver, status_sender, mouse_stop_sender, status),
                                 "Start mouse click sounds"
                             }
                         }
@@ -1634,6 +1643,108 @@ fn load_archive_sample_override(
     let up = decode_wav(up_asset.bytes()).context("could not decode sound-pack release WAV")?;
     let profile = manifest.audio_profile()?;
     Ok(ProfileSampleOverride::new(profile, down, up))
+}
+
+fn preview_sound_pack_archive(
+    id: String,
+    archives: Signal<Vec<ImportedSoundPackArchive>>,
+    settings: Signal<Settings>,
+    mut status: Signal<String>,
+) {
+    let result = (|| -> Result<()> {
+        let archive = archives
+            .read()
+            .iter()
+            .find(|archive| archive.manifest().id() == id)
+            .cloned()
+            .context("sound-pack archive is not installed")?;
+        let sample_override = load_archive_sample_override(&archive)?;
+        let profile = archive.manifest().audio_profile()?;
+        let selected = settings.read().clone();
+        patingog_runtime::preview_sound_on_device_with_profile_sample(
+            profile,
+            selected.volume,
+            selected.output_device.as_deref(),
+            sound_design_for(&selected, selected.profile).into(),
+            sample_override,
+        )
+        .context("sound-pack preview failed")?;
+        Ok(())
+    })();
+    match result {
+        Ok(()) => status.set(format!("Previewed licensed sound pack: {id}.")),
+        Err(error) => status.set(format!("Could not preview sound pack: {error:#}")),
+    }
+}
+
+fn start_keyboard_with_archive(
+    id: String,
+    archives: Signal<Vec<ImportedSoundPackArchive>>,
+    selected: Settings,
+    acknowledged: bool,
+    command_sender: Signal<Option<SyncSender<RuntimeCommand>>>,
+    status_receiver: Signal<Option<Receiver<(String, bool)>>>,
+    status_sender: Signal<Option<Sender<(String, bool)>>>,
+    keyboard_stop_sender: Signal<Option<Sender<()>>>,
+    mut status: Signal<String>,
+) {
+    let result = (|| -> Result<ProfileSampleOverride> {
+        let archive = archives
+            .read()
+            .iter()
+            .find(|archive| archive.manifest().id() == id)
+            .cloned()
+            .context("sound-pack archive is not installed")?;
+        load_archive_sample_override(&archive)
+    })();
+    match result {
+        Ok(sample_override) => start_keyboard_input(
+            selected,
+            Some(sample_override),
+            acknowledged,
+            command_sender,
+            status_receiver,
+            status_sender,
+            keyboard_stop_sender,
+            status,
+        ),
+        Err(error) => status.set(format!("Could not use sound pack: {error:#}")),
+    }
+}
+
+fn start_mouse_with_archive(
+    id: String,
+    archives: Signal<Vec<ImportedSoundPackArchive>>,
+    selected: Settings,
+    acknowledged: bool,
+    command_sender: Signal<Option<SyncSender<RuntimeCommand>>>,
+    status_receiver: Signal<Option<Receiver<(String, bool)>>>,
+    status_sender: Signal<Option<Sender<(String, bool)>>>,
+    mouse_stop_sender: Signal<Option<Sender<()>>>,
+    mut status: Signal<String>,
+) {
+    let result = (|| -> Result<ProfileSampleOverride> {
+        let archive = archives
+            .read()
+            .iter()
+            .find(|archive| archive.manifest().id() == id)
+            .cloned()
+            .context("sound-pack archive is not installed")?;
+        load_archive_sample_override(&archive)
+    })();
+    match result {
+        Ok(sample_override) => start_mouse_input(
+            selected,
+            Some(sample_override),
+            acknowledged,
+            command_sender,
+            status_receiver,
+            status_sender,
+            mouse_stop_sender,
+            status,
+        ),
+        Err(error) => status.set(format!("Could not use sound pack: {error:#}")),
+    }
 }
 
 fn import_sound_pack_archive(
