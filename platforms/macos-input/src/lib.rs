@@ -16,6 +16,9 @@ mod platform {
         CallbackResult,
     };
     use patingog_core::KeyAction;
+    use patingog_input::mouse::{
+        MouseAction, MouseButton, MouseInputBackend, MouseInputEventSender,
+    };
     use patingog_input::{InputBackend, InputEventSender};
 
     const INPUT_MONITORING_SETTINGS: &str =
@@ -183,11 +186,220 @@ mod platform {
         }
     }
 
+    fn mouse_action_for_type(event_type: CGEventType) -> Option<MouseAction> {
+        let (button, action) = match event_type {
+            CGEventType::LeftMouseDown => (MouseButton::Primary, KeyAction::Press),
+            CGEventType::LeftMouseUp => (MouseButton::Primary, KeyAction::Release),
+            CGEventType::RightMouseDown => (MouseButton::Secondary, KeyAction::Press),
+            CGEventType::RightMouseUp => (MouseButton::Secondary, KeyAction::Release),
+            _ => return None,
+        };
+
+        Some(MouseAction { button, action })
+    }
+
+    /// macOS passive mouse-button listener with an independent lifecycle.
+    ///
+    /// The callback classifies only the four primary/secondary button event
+    /// types and never reads the native event object.
+    pub struct MacOsMouseInputBackend {
+        run_loop: Option<CFRunLoop>,
+        worker: Option<JoinHandle<Result<()>>>,
+    }
+
+    impl MacOsMouseInputBackend {
+        /// Creates a stopped backend without requesting permission.
+        #[must_use]
+        pub const fn new() -> Self {
+            Self {
+                run_loop: None,
+                worker: None,
+            }
+        }
+
+        /// Opens Input Monitoring settings when the application lacks permission.
+        ///
+        /// The user must enable PATINGOG and then explicitly press Start again.
+        pub fn request_permission() -> Result<bool> {
+            MacOsInputBackend::request_permission()
+        }
+
+        /// Checks whether macOS permits a listen-only mouse event tap.
+        #[must_use]
+        pub fn has_permission() -> bool {
+            CGEventTap::new(
+                CGEventTapLocation::Session,
+                CGEventTapPlacement::HeadInsertEventTap,
+                CGEventTapOptions::ListenOnly,
+                vec![
+                    CGEventType::LeftMouseDown,
+                    CGEventType::LeftMouseUp,
+                    CGEventType::RightMouseDown,
+                    CGEventType::RightMouseUp,
+                ],
+                |_proxy, _event_type, _event| CallbackResult::Keep,
+            )
+            .is_ok()
+        }
+
+        fn stop_worker(&mut self) -> Result<()> {
+            if let Some(run_loop) = self.run_loop.take() {
+                run_loop.stop();
+            }
+            if let Some(worker) = self.worker.take() {
+                worker
+                    .join()
+                    .map_err(|_| anyhow!("macOS mouse listener thread panicked"))??;
+            }
+            Ok(())
+        }
+    }
+
+    impl Default for MacOsMouseInputBackend {
+        fn default() -> Self {
+            Self::new()
+        }
+    }
+
+    impl MouseInputBackend for MacOsMouseInputBackend {
+        fn start(&mut self, events: MouseInputEventSender) -> Result<()> {
+            ensure!(
+                self.worker.is_none(),
+                "macOS mouse listener is already running"
+            );
+            ensure!(
+                Self::has_permission(),
+                "Input Monitoring permission is required; enable PATINGOG in System Settings > Privacy & Security > Input Monitoring"
+            );
+
+            let (ready_sender, ready_receiver) = mpsc::sync_channel(1);
+            let error_sender = ready_sender.clone();
+            let worker = thread::Builder::new()
+                .name("patingog-macos-mouse-input".to_owned())
+                .spawn(move || run_mouse_tap(events, ready_sender, error_sender))
+                .context("failed to start macOS mouse listener thread")?;
+
+            let run_loop = match ready_receiver.recv() {
+                Ok(Ok(run_loop)) => run_loop,
+                Ok(Err(message)) => {
+                    let _worker_result = worker
+                        .join()
+                        .map_err(|_| anyhow!("macOS mouse listener thread panicked"))?;
+                    bail!("{message}");
+                }
+                Err(error) => {
+                    let worker_result = worker
+                        .join()
+                        .map_err(|_| anyhow!("macOS mouse listener thread panicked"))?;
+                    worker_result?;
+                    return Err(error).context("macOS mouse listener failed during startup");
+                }
+            };
+
+            self.run_loop = Some(run_loop);
+            self.worker = Some(worker);
+            Ok(())
+        }
+
+        fn stop(&mut self) -> Result<()> {
+            self.stop_worker()
+        }
+    }
+
+    impl Drop for MacOsMouseInputBackend {
+        fn drop(&mut self) {
+            if let Err(error) = self.stop_worker() {
+                eprintln!("patingog: failed to stop macOS mouse listener: {error:#}");
+            }
+        }
+    }
+
+    fn run_mouse_tap(
+        events: MouseInputEventSender,
+        ready_sender: SyncSender<Result<CFRunLoop, String>>,
+        error_sender: SyncSender<Result<CFRunLoop, String>>,
+    ) -> Result<()> {
+        let result = CGEventTap::with_enabled(
+            CGEventTapLocation::Session,
+            CGEventTapPlacement::HeadInsertEventTap,
+            CGEventTapOptions::ListenOnly,
+            vec![
+                CGEventType::LeftMouseDown,
+                CGEventType::LeftMouseUp,
+                CGEventType::RightMouseDown,
+                CGEventType::RightMouseUp,
+            ],
+            move |_proxy, event_type, _event| {
+                if let Some(action) = mouse_action_for_type(event_type) {
+                    let _ = events.try_send(action);
+                }
+                CallbackResult::Keep
+            },
+            || {
+                ready_sender
+                    .send(Ok(CFRunLoop::get_current()))
+                    .map_err(|_| anyhow!("macOS mouse startup receiver disconnected"))?;
+                CFRunLoop::run_current();
+                Ok::<(), anyhow::Error>(())
+            },
+        );
+
+        match result {
+            Ok(run_loop_result) => run_loop_result,
+            Err(()) => {
+                let message = "failed to create listen-only macOS mouse event tap; check Input Monitoring permission";
+                let _ = error_sender.send(Err(message.to_owned()));
+                bail!("{message}");
+            }
+        }
+    }
+
     #[cfg(test)]
     mod tests {
-        use super::action_for_type;
+        use super::{action_for_type, mouse_action_for_type};
         use core_graphics::event::CGEventType;
         use patingog_core::KeyAction;
+        use patingog_input::mouse::{MouseAction, MouseButton};
+
+        #[test]
+        fn maps_only_primary_and_secondary_mouse_button_events() {
+            assert_eq!(
+                mouse_action_for_type(CGEventType::LeftMouseDown),
+                Some(MouseAction {
+                    button: MouseButton::Primary,
+                    action: KeyAction::Press
+                })
+            );
+            assert_eq!(
+                mouse_action_for_type(CGEventType::LeftMouseUp),
+                Some(MouseAction {
+                    button: MouseButton::Primary,
+                    action: KeyAction::Release
+                })
+            );
+            assert_eq!(
+                mouse_action_for_type(CGEventType::RightMouseDown),
+                Some(MouseAction {
+                    button: MouseButton::Secondary,
+                    action: KeyAction::Press
+                })
+            );
+            assert_eq!(
+                mouse_action_for_type(CGEventType::RightMouseUp),
+                Some(MouseAction {
+                    button: MouseButton::Secondary,
+                    action: KeyAction::Release
+                })
+            );
+        }
+
+        #[test]
+        fn ignores_motion_scroll_and_other_mouse_events() {
+            assert_eq!(mouse_action_for_type(CGEventType::MouseMoved), None);
+            assert_eq!(mouse_action_for_type(CGEventType::ScrollWheel), None);
+            assert_eq!(mouse_action_for_type(CGEventType::OtherMouseDown), None);
+            assert_eq!(mouse_action_for_type(CGEventType::OtherMouseUp), None);
+        }
 
         #[test]
         fn maps_only_key_down_and_key_up() {
@@ -208,10 +420,49 @@ mod platform {
 #[cfg(not(target_os = "macos"))]
 mod platform {
     use anyhow::{Result, bail};
+    use patingog_input::mouse::{MouseInputBackend, MouseInputEventSender};
     use patingog_input::{InputBackend, InputEventSender};
 
     /// macOS-only keyboard input adapter.
     pub struct MacOsInputBackend;
+
+    /// macOS-only mouse input adapter.
+    pub struct MacOsMouseInputBackend;
+
+    impl MacOsMouseInputBackend {
+        /// Creates a stopped backend.
+        #[must_use]
+        pub const fn new() -> Self {
+            Self
+        }
+
+        /// macOS Input Monitoring is unavailable on this operating system.
+        pub fn request_permission() -> Result<bool> {
+            bail!("macOS Input Monitoring permission is available only on macOS")
+        }
+
+        /// Returns false because macOS mouse monitoring is unavailable here.
+        #[must_use]
+        pub const fn has_permission() -> bool {
+            false
+        }
+    }
+
+    impl Default for MacOsMouseInputBackend {
+        fn default() -> Self {
+            Self::new()
+        }
+    }
+
+    impl MouseInputBackend for MacOsMouseInputBackend {
+        fn start(&mut self, _events: MouseInputEventSender) -> Result<()> {
+            bail!("the PATINGOG macOS mouse input adapter can run only on macOS")
+        }
+
+        fn stop(&mut self) -> Result<()> {
+            Ok(())
+        }
+    }
 
     impl MacOsInputBackend {
         /// Creates a stopped backend.
@@ -249,4 +500,4 @@ mod platform {
     }
 }
 
-pub use platform::MacOsInputBackend;
+pub use platform::{MacOsInputBackend, MacOsMouseInputBackend};

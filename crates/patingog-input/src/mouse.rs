@@ -7,6 +7,7 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, SyncSender, TrySendError};
+use std::time::Duration;
 
 use anyhow::{Context, Result};
 use patingog_core::KeyAction;
@@ -73,6 +74,13 @@ impl MouseInputEventReceiver {
             .try_recv()
             .context("no mouse action is currently available")
     }
+
+    /// Waits briefly for a mouse action without blocking shutdown indefinitely.
+    pub fn recv_timeout(&self, timeout: Duration) -> Result<MouseAction> {
+        self.receiver
+            .recv_timeout(timeout)
+            .context("failed to receive mouse action")
+    }
 }
 
 /// Creates a bounded channel for one mouse backend and one consumer.
@@ -109,6 +117,7 @@ mod tests {
     use super::{MouseAction, MouseButton, mouse_event_channel};
     use anyhow::Result;
     use patingog_core::KeyAction;
+    use std::time::Duration;
 
     #[test]
     fn transports_only_normalized_primary_and_secondary_actions() -> Result<()> {
@@ -170,6 +179,16 @@ mod tests {
 
         sender.try_send(action)?;
         assert_eq!(receiver.try_recv()?, action);
+        Ok(())
+    }
+
+    #[test]
+    fn timed_receive_reports_empty_and_disconnected_channels() -> Result<()> {
+        let (sender, receiver) = mouse_event_channel(1);
+        assert!(receiver.recv_timeout(Duration::from_millis(1)).is_err());
+
+        drop(sender);
+        assert!(receiver.recv_timeout(Duration::from_millis(1)).is_err());
         Ok(())
     }
 

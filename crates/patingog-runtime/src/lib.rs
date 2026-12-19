@@ -2,7 +2,7 @@
 
 #[cfg(test)]
 use std::sync::mpsc::RecvError;
-use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, TryRecvError};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender, SyncSender, TryRecvError};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -18,7 +18,21 @@ pub enum RuntimeCommand {
     SetMuted(bool),
     SetProfile(SwitchProfile),
     TestSound,
+    /// Plays one normalized action supplied by an additional input source.
+    TriggerAction(KeyAction),
     Shutdown,
+}
+
+/// Maximum number of pending runtime commands. Input workers may wait for
+/// capacity, but native input callbacks only write to their separate bounded,
+/// non-blocking event channels.
+pub const RUNTIME_COMMAND_CAPACITY: usize = 256;
+/// Maximum commands processed before the runtime checks recovery and input state.
+pub const RUNTIME_COMMAND_BATCH_LIMIT: usize = 64;
+
+/// Creates the bounded command queue shared by independent input workers.
+pub fn runtime_command_channel() -> (SyncSender<RuntimeCommand>, Receiver<RuntimeCommand>) {
+    mpsc::sync_channel(RUNTIME_COMMAND_CAPACITY)
 }
 
 /// Plays a short sound preview without starting keyboard monitoring.
@@ -54,7 +68,7 @@ pub fn preview_sound_on_device_with_design(
 
 /// Consumes input actions and schedules their matching sounds.
 pub struct AudioEventLoop {
-    receiver: InputEventReceiver,
+    receiver: Option<InputEventReceiver>,
     output: AudioOutput,
 }
 
@@ -87,12 +101,35 @@ impl AudioEventLoop {
     ) -> Result<Self> {
         let output = AudioOutput::new_for_device_with_design(profile, device_name, sound_design)
             .context("failed to initialize PATINGOG audio")?;
-        Ok(Self { receiver, output })
+        Ok(Self {
+            receiver: Some(receiver),
+            output,
+        })
+    }
+
+    /// Initializes an audio engine that accepts actions through runtime commands only.
+    ///
+    /// This is used when a non-keyboard input source, such as mouse clicks, is
+    /// active without keyboard monitoring.
+    pub fn new_command_only_with_output_device_and_design(
+        profile: SwitchProfile,
+        device_name: Option<&str>,
+        sound_design: SoundDesign,
+    ) -> Result<Self> {
+        let output = AudioOutput::new_for_device_with_design(profile, device_name, sound_design)
+            .context("failed to initialize PATINGOG audio")?;
+        Ok(Self {
+            receiver: None,
+            output,
+        })
     }
 
     /// Plays input actions until the input channel is disconnected.
     pub fn run(self) -> Result<()> {
-        consume_events_with_recovery(self.receiver, self.output)
+        let Some(receiver) = self.receiver else {
+            bail!("command-only audio runtime requires run_with_commands")
+        };
+        consume_events_with_recovery(receiver, self.output)
     }
 
     /// Applies live controls and plays input actions until shutdown is requested.
@@ -116,7 +153,10 @@ impl AudioEventLoop {
     /// Keeping this loop on the thread that creates the audio stream is
     /// required by CoreAudio, whose CPAL stream is not Send on macOS.
     pub fn run_until_shutdown(self, shutdown: Receiver<()>) -> Result<()> {
-        consume_events_until_with_recovery(self.receiver, shutdown, self.output)
+        let receiver = self
+            .receiver
+            .context("keyboard input receiver is unavailable for this runtime")?;
+        consume_events_until_with_recovery(receiver, shutdown, self.output)
     }
 }
 
@@ -259,7 +299,7 @@ fn consume_events_until_with_recovery(
 }
 
 fn consume_audio_events_with_commands(
-    receiver: InputEventReceiver,
+    receiver: Option<InputEventReceiver>,
     commands: Receiver<RuntimeCommand>,
     mut output: AudioOutput,
     status: Option<Sender<(String, bool)>>,
@@ -267,41 +307,58 @@ fn consume_audio_events_with_commands(
     let mut attempts = 0;
     let mut retry_at = None;
     loop {
-        match commands.try_recv() {
-            Ok(RuntimeCommand::Shutdown) | Err(TryRecvError::Disconnected) => return Ok(()),
-            Ok(RuntimeCommand::SetVolume(volume)) => output.set_volume(volume)?,
-            Ok(RuntimeCommand::SetMuted(muted)) => output.set_muted(muted),
-            Ok(RuntimeCommand::SetProfile(profile)) => output.set_profile(profile),
-            Ok(RuntimeCommand::TestSound) => trigger_or_recover(
-                &mut output,
-                KeyAction::Press,
-                &mut attempts,
-                &mut retry_at,
-                status.as_ref(),
-            )?,
-            Err(TryRecvError::Empty) => {}
+        for _ in 0..RUNTIME_COMMAND_BATCH_LIMIT {
+            let command = match commands.try_recv() {
+                Ok(command) => command,
+                Err(TryRecvError::Empty) => break,
+                Err(TryRecvError::Disconnected) => return Ok(()),
+            };
+            match command {
+                RuntimeCommand::Shutdown => return Ok(()),
+                RuntimeCommand::SetVolume(volume) => output.set_volume(volume)?,
+                RuntimeCommand::SetMuted(muted) => output.set_muted(muted),
+                RuntimeCommand::SetProfile(profile) => output.set_profile(profile),
+                RuntimeCommand::TriggerAction(action) => trigger_or_recover(
+                    &mut output,
+                    action,
+                    &mut attempts,
+                    &mut retry_at,
+                    status.as_ref(),
+                )?,
+                RuntimeCommand::TestSound => trigger_or_recover(
+                    &mut output,
+                    KeyAction::Press,
+                    &mut attempts,
+                    &mut retry_at,
+                    status.as_ref(),
+                )?,
+            }
         }
         recover_if_needed(&mut output, &mut attempts, &mut retry_at, status.as_ref())?;
-        match receiver.recv_timeout(Duration::from_millis(25)) {
-            Ok(action) => trigger_or_recover(
-                &mut output,
-                action,
-                &mut attempts,
-                &mut retry_at,
-                status.as_ref(),
-            )?,
-            Err(error)
-                if error
-                    .downcast_ref::<RecvTimeoutError>()
-                    .is_some_and(|kind| *kind == RecvTimeoutError::Timeout) => {}
-            Err(error)
-                if error
-                    .downcast_ref::<RecvTimeoutError>()
-                    .is_some_and(|kind| *kind == RecvTimeoutError::Disconnected) =>
-            {
-                return Ok(());
+        if let Some(receiver) = receiver.as_ref() {
+            match receiver.recv_timeout(Duration::from_millis(5)) {
+                Ok(action) => trigger_or_recover(
+                    &mut output,
+                    action,
+                    &mut attempts,
+                    &mut retry_at,
+                    status.as_ref(),
+                )?,
+                Err(error)
+                    if error
+                        .downcast_ref::<RecvTimeoutError>()
+                        .is_some_and(|kind| *kind == RecvTimeoutError::Timeout) => {}
+                Err(error)
+                    if error
+                        .downcast_ref::<RecvTimeoutError>()
+                        .is_some_and(|kind| *kind == RecvTimeoutError::Disconnected) =>
+                {
+                    return Ok(());
+                }
+                Err(error) => return Err(error).context("failed to receive keyboard action"),
             }
-            Err(error) => return Err(error).context("failed to receive keyboard action"),
+        } else {
+            thread::sleep(Duration::from_millis(5));
         }
     }
 }
@@ -330,6 +387,9 @@ fn consume_events_with_commands(
     loop {
         match commands.try_recv() {
             Ok(RuntimeCommand::Shutdown) | Err(TryRecvError::Disconnected) => return Ok(()),
+            Ok(RuntimeCommand::TriggerAction(action)) => {
+                trigger(action).context("failed to play additional input action")?
+            }
             Ok(command) => update(command).context("failed to update audio settings")?,
             Err(TryRecvError::Empty) => {}
         }
@@ -393,6 +453,22 @@ mod tests {
     use patingog_input::event_channel;
     use std::sync::mpsc;
     use std::time::Duration;
+
+    #[test]
+    fn runtime_command_channel_is_bounded() -> Result<()> {
+        let (sender, receiver) = super::runtime_command_channel();
+        for _ in 0..super::RUNTIME_COMMAND_CAPACITY {
+            sender.try_send(RuntimeCommand::TestSound)?;
+        }
+        assert!(matches!(
+            sender.try_send(RuntimeCommand::Shutdown),
+            Err(std::sync::mpsc::TrySendError::Full(
+                RuntimeCommand::Shutdown
+            ))
+        ));
+        assert_eq!(receiver.try_recv()?, RuntimeCommand::TestSound);
+        Ok(())
+    }
 
     #[test]
     fn recovery_backoff_is_bounded_and_attempt_count_is_limited() {
@@ -477,6 +553,29 @@ mod tests {
                 RuntimeCommand::SetMuted(true),
             ]
         );
+        Ok(())
+    }
+
+    #[test]
+    fn forwards_additional_input_action_commands_to_audio() -> Result<()> {
+        let (_sender, receiver) = event_channel(1);
+        let (command_sender, command_receiver) = mpsc::channel();
+        command_sender.send(RuntimeCommand::TriggerAction(KeyAction::Press))?;
+        command_sender.send(RuntimeCommand::TriggerAction(KeyAction::Release))?;
+        command_sender.send(RuntimeCommand::Shutdown)?;
+
+        let mut actions = Vec::new();
+        consume_events_with_commands(
+            receiver,
+            command_receiver,
+            |action| {
+                actions.push(action);
+                Ok(())
+            },
+            |_| Ok(()),
+        )?;
+
+        assert_eq!(actions, [KeyAction::Press, KeyAction::Release]);
         Ok(())
     }
 
