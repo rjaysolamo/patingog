@@ -17,11 +17,26 @@ The CI dependency metadata inventory reports SPDX license expressions and licens
 That inventory is a screening tool, not a compatibility determination. The following work remains before release:
 
 - Review direct and transitive dependency licenses for compatibility with the project's distribution model.
-- Extend reproducible inventory coverage to standalone manifests under `platforms/*-input`, `platforms/input-manager`, and `apps/*`.
-- Record and resolve any dependencies with missing, ambiguous, or incompatible terms.
-- Re-run the review when dependency versions change.
+- Standalone manifest inventory coverage is complete for `platforms/*-input`, `platforms/input-manager`, and `apps/*` (PR #131). This closes coverage, not compatibility review.
+- Review the actual SPDX expressions and license texts for every direct and transitive package in the locked workspace and standalone manifests; record the package, locked version, source, declared expression, reviewed license text, compatibility rationale, and reviewer decision.
+- Treat missing, `NOASSERTION`, `NONE`, custom, compound, or ambiguous expressions as unresolved until their license text and distribution terms are inspected. Do not convert unknown metadata into an approval.
+- Check optional features and target-specific dependencies, not only the default build graph. Record any package excluded from the shipped application and why.
+- Re-run the review when `Cargo.lock`, any Cargo manifest, feature selection, or build tooling changes.
 
 Do not claim that dependency compatibility is fully certified solely because the metadata inventory passes.
+
+## Reproducible dependency review procedure
+
+Run the metadata inventory workflow against the exact commit being reviewed, then capture the locked dependency graph for each workspace and standalone manifest:
+
+```sh
+cargo metadata --format-version 1 --locked --all-features
+cargo tree --locked --all-features --workspace
+```
+
+For each standalone manifest, run the same commands with `--manifest-path`. Preserve the command output and commit SHA with the review record. Metadata and dependency-tree output identify packages and declared terms; they do not replace inspection of the license text or a compatibility decision. Review build scripts and build-time downloads separately because they may introduce material that is absent from the Cargo package graph.
+
+A review is complete only when every shipped dependency and build-fetched component has a recorded decision. A green metadata-inventory workflow is necessary evidence of coverage, not evidence that every license is compatible.
 
 ## Sound recordings and other non-code assets
 
@@ -65,9 +80,9 @@ This repository does not currently impose a separate Developer Certificate of Or
 - [x] Canonical MIT and Apache-2.0 license texts added.
 - [x] Root workspace and publishable package metadata aligned with the license choice.
 - [x] README and contribution guide updated.
-- [ ] Direct and transitive dependency license compatibility reviewed.
-- [ ] Standalone manifest dependency inventory coverage completed.
-- [ ] Every bundled non-code asset has verified provenance and redistribution rights.
+- [ ] Direct and transitive dependency license compatibility reviewed from the locked package graph and license texts.
+- [x] Standalone manifest dependency inventory coverage completed (PR #131).
+- [ ] Every bundled non-code asset has verified provenance and redistribution rights, including `assets/patingog.jpeg` and `assets/patingog-logo.svg`.
 - [ ] No unlicensed or proprietary sound recordings are included.
 - [ ] Build and core local use do not require an account, subscription, or paid service.
 - [ ] Release artifacts and source-build instructions are documented and tested.
