@@ -186,6 +186,18 @@ mod platform {
         }
     }
 
+    fn mouse_action_for_type(event_type: CGEventType) -> Option<MouseAction> {
+        let (button, action) = match event_type {
+            CGEventType::LeftMouseDown => (MouseButton::Primary, KeyAction::Press),
+            CGEventType::LeftMouseUp => (MouseButton::Primary, KeyAction::Release),
+            CGEventType::RightMouseDown => (MouseButton::Secondary, KeyAction::Press),
+            CGEventType::RightMouseUp => (MouseButton::Secondary, KeyAction::Release),
+            _ => return None,
+        };
+
+        Some(MouseAction { button, action })
+    }
+
     /// macOS passive mouse-button listener with an independent lifecycle.
     ///
     /// The callback classifies only the four primary/secondary button event
@@ -340,18 +352,6 @@ mod platform {
                 bail!("{message}");
             }
         }
-    }
-
-    fn mouse_action_for_type(event_type: CGEventType) -> Option<MouseAction> {
-        let (button, action) = match event_type {
-            CGEventType::LeftMouseDown => (MouseButton::Primary, KeyAction::Press),
-            CGEventType::LeftMouseUp => (MouseButton::Primary, KeyAction::Release),
-            CGEventType::RightMouseDown => (MouseButton::Secondary, KeyAction::Press),
-            CGEventType::RightMouseUp => (MouseButton::Secondary, KeyAction::Release),
-            _ => return None,
-        };
-
-        Some(MouseAction { button, action })
     }
 
     #[cfg(test)]
