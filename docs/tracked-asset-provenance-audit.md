@@ -38,7 +38,6 @@ Repeat this inventory whenever tracked media changes and before each public rele
 - [ ] Review any media embedded in source code or fetched by build tooling.
 - [ ] Repeat the inventory against the release commit before distribution.
 
-
 ## Current-tree recheck (2026-12-19)
 
 The earlier table above is a historical snapshot from 2026-12-14, not a statement about the current file bytes. A recheck of the current `main` tree found:
