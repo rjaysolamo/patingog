@@ -293,24 +293,26 @@ impl AudioOutput {
         let sample_rate = config.sample_rate;
         let mut profiles = render_profiles(sample_rate, sound_design)?;
         let sample_overrides = sample_overrides.map(|samples| Arc::from(samples.to_vec()));
-        let profile_sample_override = profile_sample_override.map(Arc::new);
+        let profile_sample_override = match profile_sample_override {
+            Some(sample_override) => {
+                let prepared = ProfileSampleOverride::new(
+                    sample_override.profile(),
+                    resample_audio_buffer(&sample_override.press, sample_rate)?,
+                    resample_audio_buffer(&sample_override.release, sample_rate)?,
+                );
+                validate_profile_sample_override(&prepared, sample_rate)?;
+                let index = prepared.profile().index();
+                let pair = profiles
+                    .get_mut(index)
+                    .context("sample override profile index is invalid")?;
+                *pair = (prepared.press.clone(), prepared.release.clone());
+                Some(Arc::new(prepared))
+            }
+            None => None,
+        };
         let voices = Arc::new(match sample_overrides.as_deref() {
             Some(samples) => VoiceBank::with_sample_overrides(samples, profile, sample_rate)?,
-            None => {
-                if let Some(sample_override) = profile_sample_override.as_deref() {
-                    validate_profile_sample_override(sample_override, sample_rate)?;
-                    let index = sample_override.profile().index();
-                    if let Some(pair) = profiles.get_mut(index) {
-                        *pair = (
-                            sample_override.press.clone(),
-                            sample_override.release.clone(),
-                        );
-                    } else {
-                        anyhow::bail!("sample override profile index is invalid");
-                    }
-                }
-                VoiceBank::new(&profiles, profile)
-            }
+            None => VoiceBank::new(&profiles, profile),
         });
         let stream_error = Arc::new(AtomicBool::new(false));
         let channels = usize::from(config.channels).max(1);
@@ -439,6 +441,51 @@ fn clone_sample_overrides(
     samples: Option<&[(AudioBuffer, AudioBuffer)]>,
 ) -> Option<Vec<(AudioBuffer, AudioBuffer)>> {
     samples.map(|samples| samples.to_vec())
+}
+
+fn resample_audio_buffer(buffer: &AudioBuffer, target_rate: u32) -> Result<AudioBuffer> {
+    const MAX_PREPARED_SAMPLES: usize = 48_000;
+    ensure!(
+        !buffer.is_empty(),
+        "cannot resample an empty audio buffer"
+    );
+    ensure!(
+        (8_000..=192_000).contains(&buffer.sample_rate())
+            && (8_000..=192_000).contains(&target_rate),
+        "sample rates must be between 8 kHz and 192 kHz"
+    );
+    let duration_numerator = (buffer.samples().len() as u64)
+        .checked_mul(u64::from(target_rate))
+        .context("resampled audio length overflowed")?;
+    let output_len = usize::try_from(
+        duration_numerator.div_ceil(u64::from(buffer.sample_rate())),
+    )
+    .context("resampled audio length does not fit this platform")?;
+    ensure!(
+        output_len > 0 && output_len <= MAX_PREPARED_SAMPLES,
+        "resampled audio exceeds the prepared sample limit"
+    );
+    if buffer.sample_rate() == target_rate {
+        return Ok(buffer.clone());
+    }
+
+    let input = buffer.samples();
+    let last_index = input.len().saturating_sub(1);
+    let output = (0..output_len)
+        .map(|index| {
+            let source_position =
+                (index as f64) * f64::from(buffer.sample_rate()) / f64::from(target_rate);
+            let left = (source_position.floor() as usize).min(last_index);
+            let right = left.saturating_add(1).min(last_index);
+            let fraction = (source_position - left as f64) as f32;
+            input[left] + (input[right] - input[left]) * fraction
+        })
+        .collect::<Vec<_>>();
+    ensure!(
+        output.iter().all(|sample| sample.is_finite() && (-1.0..=1.0).contains(sample)),
+        "resampled audio contains invalid samples"
+    );
+    Ok(AudioBuffer::new(target_rate, output))
 }
 
 fn validate_profile_sample_override(
@@ -614,6 +661,27 @@ mod tests {
         assert_eq!(bank.callback_count.load(Ordering::Relaxed), 2);
         assert_eq!(bank.rendered_frames.load(Ordering::Relaxed), 16);
         Ok(())
+    }
+
+    #[test]
+    fn resamples_supported_wav_buffers_before_playback() -> Result<()> {
+        let original = AudioBuffer::new(8_000, vec![0.0, 0.5, -0.5, 0.0]);
+        let resampled = super::resample_audio_buffer(&original, 48_000)?;
+        assert_eq!(resampled.sample_rate(), 48_000);
+        assert_eq!(resampled.samples().len(), 24);
+        assert_eq!(resampled.samples()[0], 0.0);
+        assert_eq!(resampled.samples()[6], 0.5);
+        assert_eq!(resampled.samples()[18], -0.5);
+        Ok(())
+    }
+
+    #[test]
+    fn resampler_rejects_empty_or_excessively_long_buffers() {
+        let empty = AudioBuffer::new(8_000, Vec::new());
+        assert!(super::resample_audio_buffer(&empty, 48_000).is_err());
+
+        let oversized = AudioBuffer::new(192_000, vec![0.0; 96_001]);
+        assert!(super::resample_audio_buffer(&oversized, 192_000).is_err());
     }
 
     #[test]
