@@ -177,6 +177,10 @@ pub fn import_archive(bytes: &[u8]) -> Result<ImportedSoundPackArchive> {
             "sound-pack ZIP entries must be regular files"
         );
         let name = entry.name().to_owned();
+        let name = entry
+            .name()
+            .context("ZIP entry name is not valid UTF-8")?
+            .into_owned();
         ensure!(
             names.insert(name.clone()),
             "sound-pack ZIP entry names must be unique"

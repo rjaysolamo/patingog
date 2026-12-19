@@ -85,9 +85,7 @@ impl CustomSoundPackStore {
             archives.push(archive);
         }
 
-        archives.sort_unstable_by(|left, right| {
-            left.manifest().id().cmp(right.manifest().id())
-        });
+        archives.sort_unstable_by(|left, right| left.manifest().id().cmp(right.manifest().id()));
         Ok(archives)
     }
 
@@ -195,9 +193,9 @@ fn validate_pack_id(id: &str) -> Result<()> {
     ensure!(
         !id.is_empty()
             && id.len() <= 48
-            && id.bytes().all(|byte| {
-                byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-'
-            })
+            && id
+                .bytes()
+                .all(|byte| { byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-' })
             && id.as_bytes()[0].is_ascii_lowercase()
             && (id.as_bytes()[id.len() - 1].is_ascii_lowercase()
                 || id.as_bytes()[id.len() - 1].is_ascii_digit()),
@@ -295,7 +293,6 @@ mod tests {
 
     static NEXT_TEMPORARY_DIRECTORY: AtomicU64 = AtomicU64::new(0);
 
-
     fn valid_archive_bytes() -> anyhow::Result<Vec<u8>> {
         let sample_rate = 8_000_u32;
         let sample_count = 960_u32;
@@ -336,10 +333,7 @@ mod tests {
         )?;
         export_archive(
             &manifest,
-            &[SoundPackArchiveAsset::new(
-                "assets/thock-press.wav",
-                wav,
-            )],
+            &[SoundPackArchiveAsset::new("assets/thock-press.wav", wav)],
         )
     }
 
