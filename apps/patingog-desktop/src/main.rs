@@ -214,6 +214,8 @@ fn parse_sound_design_preset(content: &[u8]) -> Result<SoundDesignPreset> {
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 struct Settings {
+    #[serde(default = "current_settings_version")]
+    version: u8,
     profile: SwitchProfile,
     volume: u8,
     muted: bool,
@@ -225,6 +227,76 @@ struct Settings {
     sound_design: SoundDesignSettings,
     #[serde(default)]
     profile_sound_designs: BTreeMap<SwitchProfile, SoundDesignSettings>,
+}
+
+const fn current_settings_version() -> u8 {
+    1
+}
+
+const SETTINGS_VERSION: u8 = 1;
+const MAX_SETTINGS_BYTES: u64 = 64 * 1024;
+
+fn migrate_settings(mut settings: Settings) -> Result<Settings> {
+    ensure!(
+        settings.version == SETTINGS_VERSION,
+        "unsupported settings version {}",
+        settings.version
+    );
+    ensure!(
+        settings.volume <= 100,
+        "saved volume must be between 0 and 100"
+    );
+    settings.volume = settings.volume.min(MAX_VOLUME);
+    settings.favorites.sort_unstable();
+    settings.favorites.dedup();
+    ensure!(
+        settings.favorites.len() <= SwitchProfile::ALL.len(),
+        "saved favorites exceed the supported profile count"
+    );
+    validate_sound_design(settings.sound_design)?;
+    for design in settings.profile_sound_designs.values().copied() {
+        validate_sound_design(design)?;
+    }
+    Ok(settings)
+}
+
+fn parse_settings(content: &[u8]) -> Result<Settings> {
+    ensure!(
+        !content.is_empty() && content.len() as u64 <= MAX_SETTINGS_BYTES,
+        "settings file must be between 1 byte and {MAX_SETTINGS_BYTES} bytes"
+    );
+    let settings: Settings =
+        serde_json::from_slice(content).context("invalid settings JSON")?;
+    migrate_settings(settings)
+}
+
+fn load_settings() -> Result<Settings> {
+    let path = settings_path()?;
+    let metadata = match fs::symlink_metadata(&path) {
+        Ok(metadata) => metadata,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            return Ok(Settings::default());
+        }
+        Err(error) => {
+            return Err(error).with_context(|| format!("could not inspect {}", path.display()));
+        }
+    };
+    ensure!(
+        metadata.file_type().is_file(),
+        "settings path must be a regular, non-symlink file"
+    );
+    ensure!(
+        metadata.len() <= MAX_SETTINGS_BYTES,
+        "settings file exceeds {MAX_SETTINGS_BYTES} bytes"
+    );
+    let content =
+        fs::read(&path).with_context(|| format!("could not read {}", path.display()))?;
+    parse_settings(&content).with_context(|| {
+        format!(
+            "could not load {}. The original file was left unchanged; move it aside only after backing it up.",
+            path.display()
+        )
+    })
 }
 
 impl SwitchProfile {
@@ -278,6 +350,7 @@ impl SwitchProfile {
 impl Default for Settings {
     fn default() -> Self {
         Self {
+            version: SETTINGS_VERSION,
             profile: SwitchProfile::Clicky,
             volume: DEFAULT_VOLUME,
             muted: false,
@@ -679,9 +752,32 @@ fn save_settings(settings: Settings) -> Result<()> {
     fs::create_dir_all(directory)
         .with_context(|| format!("could not create {}", directory.display()))?;
 
+    let mut settings = migrate_settings(settings)?;
+    settings.version = SETTINGS_VERSION;
     let content =
         serde_json::to_vec_pretty(&settings).context("could not serialize PATINGOG settings")?;
-    fs::write(&path, content).with_context(|| format!("could not write {}", path.display()))
+    ensure!(
+        content.len() as u64 <= MAX_SETTINGS_BYTES,
+        "settings file exceeds {MAX_SETTINGS_BYTES} bytes"
+    );
+    let temporary = directory.join(format!(".settings-{}.tmp", std::process::id()));
+    let mut file = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&temporary)
+        .with_context(|| format!("could not create {}", temporary.display()))?;
+    use std::io::Write;
+    if let Err(error) = file.write_all(&content).and_then(|()| file.sync_all()) {
+        drop(file);
+        let _ = fs::remove_file(&temporary);
+        return Err(error).with_context(|| format!("could not write {}", temporary.display()));
+    }
+    drop(file);
+    if let Err(error) = fs::rename(&temporary, &path) {
+        let _ = fs::remove_file(&temporary);
+        return Err(error).with_context(|| format!("could not replace {}", path.display()));
+    }
+    Ok(())
 }
 
 #[component]
