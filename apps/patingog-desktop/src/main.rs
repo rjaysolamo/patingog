@@ -17,7 +17,7 @@ use patingog_audio::{DEFAULT_VOLUME, MAX_VOLUME, output_devices};
 use patingog_core::{SoundDesign, SwitchProfile as AudioProfile};
 use patingog_input_manager::PlatformInput;
 use patingog_runtime::{AudioEventLoop, RuntimeCommand};
-use patingog_sounds::{CustomSoundPack, CustomSoundPackStore, SoundPack};
+use patingog_sounds::{CustomSoundPack, CustomSoundPackStore, ImportedSoundPackArchive, SoundPack};
 use serde::{Deserialize, Serialize};
 
 fn main() {
@@ -501,6 +501,9 @@ fn App() -> Element {
     let mut custom_packs = use_signal(Vec::<CustomSoundPack>::new);
     let mut import_manifest_path = use_signal(String::new);
     let mut export_manifest_path = use_signal(String::new);
+    let mut archive_packs = use_signal(Vec::<ImportedSoundPackArchive>::new);
+    let mut import_archive_path = use_signal(String::new);
+    let mut export_archive_path = use_signal(String::new);
     let mut import_design_path = use_signal(String::new);
     let mut export_design_path = use_signal(String::new);
     let mut selection_transition = use_signal(|| None::<(StyleTransition<f64>, Instant)>);
@@ -559,6 +562,13 @@ fn App() -> Element {
         Err(error) => status.set(format!("Custom sound packs could not be loaded: {error:#}")),
     });
 
+    use_effect(move || match load_archive_packs() {
+        Ok(packs) => archive_packs.set(packs),
+        Err(error) => status.set(format!(
+            "Sound-pack archives could not be loaded: {error:#}"
+        )),
+    });
+
     use_future(move || async move {
         loop {
             let frame_delay = if selection_transition.read().is_some() {
@@ -605,6 +615,7 @@ fn App() -> Element {
     let current = settings.read().clone();
     let current_design = sound_design_for(&current, current.profile);
     let packs = custom_packs.read().clone();
+    let archives = archive_packs.read().clone();
     let devices = available_devices.read().clone();
     let selected_device_missing = current
         .output_device
@@ -1075,6 +1086,58 @@ fn App() -> Element {
                             oninput: move |event| export_manifest_path.set(event.value()),
                         }
                     }
+                    div { class: "pack-archive-section",
+                        div { class: "panel-heading",
+                            div {
+                                h3 { "Licensed audio archives" }
+                                p { "Import and manage validated version 2 ZIP packs." }
+                            }
+                            span { class: "diagnostic-state", "{archives.len()} ARCHIVES" }
+                        }
+                        div { class: "pack-import-row",
+                            input {
+                                r#type: "text",
+                                class: "pack-path-input",
+                                placeholder: "Absolute path to a .zip archive",
+                                aria_label: "Sound-pack ZIP archive file path",
+                                value: "{import_archive_path}",
+                                oninput: move |event| import_archive_path.set(event.value()),
+                            }
+                            button {
+                                class: "device-refresh-button",
+                                onclick: move |_| import_sound_pack_archive(import_archive_path.read().clone(), archive_packs, status),
+                                "Import ZIP"
+                            }
+                        }
+                        p { class: "pack-help", "ZIP files are validated in memory. Only declared PCM16 WAV assets are accepted; existing pack IDs are never overwritten. No archive paths are extracted." }
+                        if archives.is_empty() {
+                            div { class: "empty-favorites", "No licensed audio archives installed." }
+                        } else {
+                            div { class: "custom-pack-list",
+                                for archive in archives {
+                                    SoundPackArchiveCard {
+                                        archive: archive,
+                                        onexport: move |id| {
+                                            export_sound_pack_archive(id, export_archive_path.read().clone(), status);
+                                        },
+                                        onremove: move |id| {
+                                            remove_sound_pack_archive(id, archive_packs, status);
+                                        },
+                                    }
+                                }
+                            }
+                        }
+                        div { class: "pack-export-row",
+                            input {
+                                r#type: "text",
+                                class: "pack-path-input",
+                                placeholder: "Absolute destination path for ZIP export",
+                                aria_label: "Sound-pack ZIP export destination path",
+                                value: "{export_archive_path}",
+                                oninput: move |event| export_archive_path.set(event.value()),
+                            }
+                        }
+                    }
                 }
                 div { class: "panel",
                     div { class: "panel-heading",
@@ -1247,6 +1310,86 @@ fn custom_packs_directory() -> Result<PathBuf> {
     Ok(directories.config_dir().join("sound-packs"))
 }
 
+fn load_archive_packs() -> Result<Vec<ImportedSoundPackArchive>> {
+    CustomSoundPackStore::open(custom_packs_directory()?)?.list_archives()
+}
+
+fn import_sound_pack_archive(
+    source: String,
+    mut archives: Signal<Vec<ImportedSoundPackArchive>>,
+    mut status: Signal<String>,
+) {
+    let result = (|| -> Result<ImportedSoundPackArchive> {
+        ensure!(!source.trim().is_empty(), "choose a ZIP archive path first");
+        let source_path = Path::new(&source);
+        ensure!(
+            source_path.is_absolute(),
+            "archive source path must be absolute"
+        );
+        CustomSoundPackStore::open(custom_packs_directory()?)?.import_archive_from(source_path)
+    })();
+
+    match result {
+        Ok(archive) => match load_archive_packs() {
+            Ok(updated) => {
+                archives.set(updated);
+                status.set(format!(
+                    "Imported licensed sound-pack archive: {}.",
+                    archive.manifest().name()
+                ));
+            }
+            Err(error) => status.set(format!(
+                "Archive imported but the library could not refresh: {error:#}"
+            )),
+        },
+        Err(error) => status.set(format!("Could not import sound-pack archive: {error:#}")),
+    }
+}
+
+fn export_sound_pack_archive(id: String, destination: String, mut status: Signal<String>) {
+    let result = (|| -> Result<()> {
+        ensure!(
+            !destination.trim().is_empty(),
+            "choose a ZIP export path first"
+        );
+        let destination_path = Path::new(&destination);
+        ensure!(
+            destination_path.is_absolute(),
+            "export destination path must be absolute"
+        );
+        CustomSoundPackStore::open(custom_packs_directory()?)?
+            .export_archive_to(&id, destination_path)
+    })();
+
+    match result {
+        Ok(()) => status.set(format!("Exported licensed sound-pack archive: {id}.")),
+        Err(error) => status.set(format!("Could not export sound-pack archive: {error:#}")),
+    }
+}
+
+fn remove_sound_pack_archive(
+    id: String,
+    mut archives: Signal<Vec<ImportedSoundPackArchive>>,
+    mut status: Signal<String>,
+) {
+    let result = custom_packs_directory()
+        .and_then(CustomSoundPackStore::open)
+        .and_then(|store| store.remove_archive(&id));
+
+    match result {
+        Ok(()) => match load_archive_packs() {
+            Ok(updated) => {
+                archives.set(updated);
+                status.set(format!("Removed licensed sound-pack archive: {id}."));
+            }
+            Err(error) => status.set(format!(
+                "Archive removed but the library could not refresh: {error:#}"
+            )),
+        },
+        Err(error) => status.set(format!("Could not remove sound-pack archive: {error:#}")),
+    }
+}
+
 fn load_custom_packs() -> Result<Vec<CustomSoundPack>> {
     CustomSoundPackStore::open(custom_packs_directory()?)?.list()
 }
@@ -1346,6 +1489,49 @@ fn switch_profile_from_audio(profile: AudioProfile) -> SwitchProfile {
         AudioProfile::Arcade => SwitchProfile::Arcade,
         AudioProfile::Spacebar => SwitchProfile::Spacebar,
         AudioProfile::Silent => SwitchProfile::Silent,
+    }
+}
+
+#[component]
+fn SoundPackArchiveCard(
+    archive: ImportedSoundPackArchive,
+    onexport: EventHandler<String>,
+    onremove: EventHandler<String>,
+) -> Element {
+    let id = archive.manifest().id().to_owned();
+    let name = archive.manifest().name().to_owned();
+    let description = archive.manifest().description().to_owned();
+    let asset_count = archive.assets().len();
+    let profile = archive.manifest().audio_profile();
+    let profile_label = profile
+        .map(|profile| profile.as_str())
+        .unwrap_or("unsupported");
+    rsx! {
+        div { class: "custom-pack-item",
+            div { class: "custom-pack-copy",
+                strong { "{name}" }
+                small { "{description}" }
+                span { class: "pack-profile-label", "V2 AUDIO · {asset_count} WAV ASSETS · {profile_label}" }
+            }
+            div { class: "custom-pack-actions",
+                button {
+                    class: "pack-action-button",
+                    onclick: {
+                        let id = id.clone();
+                        move |_| onexport.call(id.clone())
+                    },
+                    "Export ZIP"
+                }
+                button {
+                    class: "pack-action-button danger",
+                    onclick: {
+                        let id = id.clone();
+                        move |_| onremove.call(id.clone())
+                    },
+                    "Remove"
+                }
+            }
+        }
     }
 }
 
@@ -1639,6 +1825,8 @@ input[type=range] { width: 100%; margin-top: 28px; accent-color: var(--theme-acc
 .pack-import-row, .pack-export-row { display: flex; gap: 10px; margin-top: 18px; }
 .pack-path-input { flex: 1; min-width: 0; padding: 11px 13px; color: #edf0f5; background: #1d2430; border: 1px solid #303a49; border-radius: 8px; font: inherit; font-size: 11px; }
 .pack-help { margin: 10px 0 0; color: #929cab; font-size: 10px; line-height: 1.5; }
+.pack-archive-section { margin-top: 24px; padding-top: 20px; border-top: 1px solid #303a49; }
+.pack-archive-section h3 { margin: 0; color: #edf0f5; font-size: 13px; }
 .custom-pack-list { display: grid; gap: 10px; margin-top: 18px; }
 .custom-pack-item { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 15px; background: #1a212c; border: 1px solid #303a49; border-radius: 10px; }
 .custom-pack-copy { display: flex; min-width: 0; flex-direction: column; gap: 5px; }
