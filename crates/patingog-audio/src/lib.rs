@@ -377,7 +377,7 @@ impl AudioOutput {
 fn clone_sample_overrides(
     samples: Option<&[(AudioBuffer, AudioBuffer)]>,
 ) -> Option<Vec<(AudioBuffer, AudioBuffer)>> {
-    samples.map(<[(AudioBuffer, AudioBuffer)]>::to_vec)
+    samples.map(|samples| samples.to_vec())
 }
 
 fn build_stream<T>(
