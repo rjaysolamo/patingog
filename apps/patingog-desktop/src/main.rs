@@ -15,7 +15,10 @@ use dioxus::prelude::*;
 use directories::ProjectDirs;
 use katang_easing::Ease;
 use katang_style::{StyleTransition, Theme, TransitionSpec};
-use patingog_audio::{DEFAULT_VOLUME, MAX_VOLUME, output_devices};
+use patingog_audio::sample::decode_wav;
+use patingog_audio::{
+    DEFAULT_VOLUME, MAX_VOLUME, ProfileSampleOverride, output_devices,
+};
 use patingog_core::{SoundDesign, SwitchProfile as AudioProfile};
 use patingog_input_manager::PlatformInput;
 use patingog_input_manager::mouse::PlatformMouseInput;
@@ -1580,6 +1583,30 @@ fn custom_packs_directory() -> Result<PathBuf> {
 
 fn load_archive_packs() -> Result<Vec<ImportedSoundPackArchive>> {
     CustomSoundPackStore::open(custom_packs_directory()?)?.list_archives()
+}
+
+fn load_archive_sample_override(
+    archive: &ImportedSoundPackArchive,
+) -> Result<ProfileSampleOverride> {
+    let manifest = archive.manifest();
+    let (down_metadata, up_metadata) = manifest.sample_pair()?;
+    let down_asset = archive
+        .assets()
+        .iter()
+        .find(|asset| asset.path() == down_metadata.path())
+        .context("sound-pack press WAV bytes are missing")?;
+    let up_asset = archive
+        .assets()
+        .iter()
+        .find(|asset| asset.path() == up_metadata.path())
+        .context("sound-pack release WAV bytes are missing")?;
+
+    down_metadata.validate_wav_bytes(down_asset.bytes())?;
+    up_metadata.validate_wav_bytes(up_asset.bytes())?;
+    let down = decode_wav(down_asset.bytes()).context("could not decode sound-pack press WAV")?;
+    let up = decode_wav(up_asset.bytes()).context("could not decode sound-pack release WAV")?;
+    let profile = manifest.audio_profile()?;
+    Ok(ProfileSampleOverride::new(profile, down, up))
 }
 
 fn import_sound_pack_archive(
