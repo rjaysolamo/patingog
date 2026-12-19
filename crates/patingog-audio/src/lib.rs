@@ -685,6 +685,31 @@ mod tests {
     }
 
     #[test]
+    fn resampled_profile_sample_override_replaces_only_its_profile() -> Result<()> {
+        let mut profiles = render_profiles(48_000, SoundDesign::default())?;
+        let replacement = super::ProfileSampleOverride::new(
+            SwitchProfile::Thock,
+            AudioBuffer::new(8_000, vec![0.0, 0.5, -0.5, 0.0]),
+            AudioBuffer::new(8_000, vec![0.0, -0.5, 0.5, 0.0]),
+        );
+        let press = super::resample_audio_buffer(&replacement.press, 48_000)?;
+        let release = super::resample_audio_buffer(&replacement.release, 48_000)?;
+        let prepared =
+            super::ProfileSampleOverride::new(replacement.profile(), press, release);
+        super::validate_profile_sample_override(&prepared, 48_000)?;
+
+        let index = prepared.profile().index();
+        profiles[index] = (prepared.press.clone(), prepared.release.clone());
+        let bank = VoiceBank::new(&profiles, SwitchProfile::Thock);
+
+        assert_eq!(bank.press[index].len(), 24);
+        assert_eq!(bank.release[index].len(), 24);
+        assert_eq!(bank.press[index][6], 0.5);
+        assert_eq!(bank.release[index][6], -0.5);
+        Ok(())
+    }
+
+    #[test]
     fn profile_sample_override_replaces_only_the_selected_synthesized_pair() -> Result<()> {
         let mut profiles = render_profiles(44_100, SoundDesign::default())?;
         let before: Vec<_> = profiles
