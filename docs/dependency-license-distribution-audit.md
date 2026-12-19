@@ -74,4 +74,3 @@ PATINGOG-authored source code is offered under MIT OR Apache-2.0. Core local fun
 - [ ] Verify creator, source, license, attribution, and redistribution rights for the JPEG and SVG assets.
 - [ ] Complete the source-code and build-tool media scan.
 - [ ] Re-run the audit against the exact release commit.
-
