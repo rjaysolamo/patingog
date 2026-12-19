@@ -186,10 +186,10 @@ fn recover_if_needed(
 
     match output.recover() {
         Ok(()) => {
-            if *attempts > 0 {
-                if let Some(status) = status {
-                    let _ = status.send(("Audio output recovered.".to_string(), true));
-                }
+            if *attempts > 0
+                && let Some(status) = status
+            {
+                let _ = status.send(("Audio output recovered.".to_string(), true));
             }
             *attempts = 0;
             *retry_at = None;

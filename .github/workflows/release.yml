@@ -60,11 +60,21 @@ jobs:
         shell: bash
         run: |
           mkdir -p dist
-          if [[ "${RUNNER_OS}" == "Windows" ]]; then
-            cp target/release/patingog-cli.exe dist/
-          else
-            cp target/release/patingog-cli dist/
-          fi
+          case "${RUNNER_OS}" in
+            Windows)
+              cp target/release/patingog-cli.exe dist/patingog-cli-windows.exe
+              ;;
+            macOS)
+              cp target/release/patingog-cli dist/patingog-cli-macos
+              ;;
+            Linux)
+              cp target/release/patingog-cli dist/patingog-cli-linux
+              ;;
+            *)
+              echo "Unsupported release runner: ${RUNNER_OS}" >&2
+              exit 1
+              ;;
+          esac
           test "$(find dist -maxdepth 1 -type f | wc -l)" -eq 1
       - uses: actions/upload-artifact@v7
         with:
@@ -110,7 +120,7 @@ jobs:
         run: |
           mkdir -p dist
           find apps/patingog-desktop/target/dx/patingog-desktop/bundle -type f \( -name '*.deb' -o -name '*.msi' -o -name '*.dmg' \) -exec cp {} dist/ \;
-          test -n "$(find dist -maxdepth 1 -type f -print -quit)"
+          test "$(find dist -maxdepth 1 -type f | wc -l)" -eq 1
       - uses: actions/upload-artifact@v7
         with:
           name: patingog-${{ github.run_number }}-${{ matrix.artifact }}
@@ -127,7 +137,7 @@ jobs:
       id-token: write
       attestations: write
     steps:
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@v8
         with:
           path: release-assets
           merge-multiple: true
@@ -136,6 +146,22 @@ jobs:
         run: |
           find . -maxdepth 1 -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS
           test -s SHA256SUMS
+      - name: Verify release checksums and artifact count
+        working-directory: release-assets
+        shell: bash
+        run: |
+          expected_files=6
+          actual_files="$(find . -maxdepth 1 -type f ! -name SHA256SUMS | wc -l)"
+          checksum_entries="$(wc -l < SHA256SUMS)"
+          test "$actual_files" -eq "$expected_files"
+          test "$checksum_entries" -eq "$expected_files"
+          test -f patingog-cli-linux
+          test -f patingog-cli-macos
+          test -f patingog-cli-windows.exe
+          test "$(find . -maxdepth 1 -type f -name '*.deb' | wc -l)" -eq 1
+          test "$(find . -maxdepth 1 -type f -name '*.msi' | wc -l)" -eq 1
+          test "$(find . -maxdepth 1 -type f -name '*.dmg' | wc -l)" -eq 1
+          sha256sum --check SHA256SUMS
       - name: Generate signed artifact provenance
         uses: actions/attest@v4
         with:

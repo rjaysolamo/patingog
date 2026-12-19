@@ -85,5 +85,20 @@ rather than allowing memory use to grow without limit. The runtime processes at
 most 64 commands per cycle, checks audio recovery, and then performs its bounded
 wait; a continuously busy command queue cannot starve recovery checks.
 
+Keyboard and mouse receivers expose only an aggregate dropped-action count;
+the counter contains no event identity, button identity, timestamp, or history.
 Performance work must preserve the privacy contract: no characters, key
 identities, or typed text are recorded or transmitted.
+
+## Local audio runtime counters
+
+`AudioOutput::diagnostics()` exposes a point-in-time local snapshot of:
+
+- accepted trigger calls;
+- voice-pool overwrites when a new trigger replaces an active voice;
+- audio callback invocations and rendered output frames;
+- whether CPAL has reported a stream error.
+
+The counters are in-process only. They do not record key identities, input history, or typed content, and they are not transmitted. Callback counters use relaxed atomic increments; they do not allocate, lock, log, or perform I/O.
+
+These counters do **not** measure callback execution duration or prove the absence of hardware underruns. Use an external profiler and device-specific loopback/diagnostic tooling for those measurements. Voice-pool overwrites are not the same as bounded input-queue drops; record both separately when profiling a full session.

@@ -22,6 +22,8 @@ impl PlatformMouseInput {
         Self::with_backend(platform_mouse_backend())
     }
 
+    /// Creates a stopped mouse manager around the selected platform backend.
+    #[must_use]
     pub fn with_backend(backend: Box<dyn MouseInputBackend>) -> Self {
         Self {
             backend,

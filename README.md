@@ -1,7 +1,5 @@
 # PATINGOG
 
-![PATINGOG — Mechanical Sound Engine](assets/patingog-logo.svg)
-
 ![PATINGOG application preview](assets/patingog.jpeg)
 
 **Mechanical sounds. Software freedom.**
