@@ -775,10 +775,8 @@ fn save_settings(settings: Settings) -> Result<()> {
 
 fn unique_settings_temporary_file(path: &Path) -> Result<(PathBuf, fs::File)> {
     for attempt in 0..16_u8 {
-        let temporary = path.with_file_name(format!(
-            ".settings-{}-{attempt}.tmp",
-            std::process::id()
-        ));
+        let temporary =
+            path.with_file_name(format!(".settings-{}-{attempt}.tmp", std::process::id()));
         match fs::OpenOptions::new()
             .write(true)
             .create_new(true)
