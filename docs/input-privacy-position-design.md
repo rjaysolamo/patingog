@@ -62,6 +62,16 @@ This is a source-level review, not proof of runtime behavior on every OS/device.
 | Windows | Low-level hook maps key-down/up message identifiers and ignores the keyboard payload. | Inspect only minimum physical scan-code/extended-position fields inside the adapter, normalize immediately, and never inspect virtual-key values or text. |
 | Linux | evdev reader checks event type/value and currently ignores event codes. | Use EV_KEY code only inside the adapter to map a supported physical position. Never forward raw codes, device paths, or device identity. Ignore unmapped codes and repeats. |
 
+### Source-level native-field review
+
+The current adapters remain action-only. A source review identifies these candidate fields for a future, separately reviewed mapper:
+
+- **macOS:** the keyboard callback currently ignores its `CGEvent`. A future mapper may read only the physical keycode field (`kCGKeyboardEventKeycode`) for key-down/up events. It must not call character or keyboard-layout translation APIs.
+- **Windows:** the low-level hook currently ignores its payload. A future mapper may inspect only `KBDLLHOOKSTRUCT.scanCode` and the extended-key flag in `flags`, after validating the hook code and message. It must not inspect `vkCode` or use text APIs.
+- **Linux:** the keyboard reader currently checks `EV_KEY` and the press/release value without reading the event code. A future mapper may use `input_event.code` only for `EV_KEY`; values other than press/release must be dropped. Device paths, names, and identity remain outside the event contract.
+
+This is a source-level field-boundary review, not approval of numeric mapping tables and not evidence of native-device behavior. Explicit mapping tables, known/unknown/malformed tests, queue-boundary tests, and native OS verification are still required. Until those gates pass, all adapters must keep forwarding action-only events.
+
 Permission behavior remains unchanged:
 
 - macOS requires Input Monitoring permission, requested only after the user opts in.
