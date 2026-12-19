@@ -2073,8 +2073,6 @@ fn SoundCard(
 
 #[cfg(test)]
 mod favorite_tests {
-    use std::path::Path;
-
     use super::{
         SETTINGS_VERSION, Settings, SwitchProfile, migrate_settings, parse_settings,
         toggle_profile_favorite,
