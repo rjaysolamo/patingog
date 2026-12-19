@@ -2156,8 +2156,10 @@ mod favorite_tests {
 
     #[test]
     fn settings_migration_rejects_excessive_favorites() {
-        let mut settings = Settings::default();
-        settings.favorites = vec![SwitchProfile::Linear; 19];
+        let settings = Settings {
+            favorites: vec![SwitchProfile::Linear; 19],
+            ..Settings::default()
+        };
         assert!(migrate_settings(settings).is_err());
     }
 
