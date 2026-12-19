@@ -488,8 +488,7 @@ mod tests {
         let samples = sample_pairs(44_100);
         let recovered = super::clone_sample_overrides(Some(&samples))
             .ok_or_else(|| anyhow::anyhow!("custom samples should be retained for recovery"))?;
-        let bank =
-            VoiceBank::with_sample_overrides(&recovered, SwitchProfile::Clicky, 44_100)?;
+        let bank = VoiceBank::with_sample_overrides(&recovered, SwitchProfile::Clicky, 44_100)?;
 
         assert_eq!(bank.press[0].as_ref(), &[0.25, 0.0, -0.25]);
         assert_eq!(bank.release[0].as_ref(), &[-0.25, 0.0, 0.25]);
