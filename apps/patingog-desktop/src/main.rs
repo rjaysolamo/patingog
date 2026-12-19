@@ -2346,8 +2346,7 @@ fn SoundCard(
 #[cfg(test)]
 mod favorite_tests {
     use super::{
-        Appearance, SETTINGS_VERSION, Settings, SwitchProfile, parse_settings,
-        toggle_profile_favorite,
+        SETTINGS_VERSION, Settings, SwitchProfile, parse_settings, toggle_profile_favorite,
     };
 
     #[test]
@@ -2809,8 +2808,8 @@ mod tests {
     use std::collections::BTreeMap;
 
     use super::{
-        DEFAULT_VOLUME, SETTINGS_VERSION, Settings, SoundDesignSettings, SwitchProfile,
-        audio_engine_state, output_device_state, visualizer_status,
+        Appearance, DEFAULT_VOLUME, SETTINGS_VERSION, Settings, SoundDesignSettings,
+        SwitchProfile, audio_engine_state, output_device_state, visualizer_status,
     };
 
     #[test]
