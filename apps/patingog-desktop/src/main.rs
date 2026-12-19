@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender, TryRecvError};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -16,6 +16,7 @@ use katang_style::{StyleTransition, Theme, TransitionSpec};
 use patingog_audio::{DEFAULT_VOLUME, MAX_VOLUME, output_devices};
 use patingog_core::{SoundDesign, SwitchProfile as AudioProfile};
 use patingog_input_manager::PlatformInput;
+use patingog_input_manager::mouse::PlatformMouseInput;
 use patingog_runtime::{AudioEventLoop, RuntimeCommand};
 use patingog_sounds::{CustomSoundPack, CustomSoundPackStore, SoundPack};
 use serde::{Deserialize, Serialize};
@@ -320,80 +321,257 @@ fn create_tray_menu() -> Result<TrayMenu> {
     })
 }
 
-fn start_runtime(
+type AudioRuntimeChannels = (Sender<RuntimeCommand>, Sender<(String, bool)>);
+
+fn ensure_audio_runtime(
     selected: Settings,
-    acknowledged: bool,
     mut command_sender: Signal<Option<Sender<RuntimeCommand>>>,
     mut status_receiver: Signal<Option<Receiver<(String, bool)>>>,
+    mut status_sender: Signal<Option<Sender<(String, bool)>>>,
     mut status: Signal<String>,
-) {
-    if !acknowledged {
-        status.set(
-            "Review the keyboard-monitoring privacy notice and confirm before starting."
-                .to_string(),
-        );
-        return;
-    }
-    if command_sender.read().is_some() {
-        return;
+) -> Result<AudioRuntimeChannels> {
+    if let Some(sender) = command_sender.read().as_ref().cloned() {
+        let status = status_sender
+            .read()
+            .as_ref()
+            .cloned()
+            .context("audio runtime status channel is unavailable")?;
+        return Ok((sender, status));
     }
 
     let (command_tx, command_rx) = mpsc::channel();
     let (status_tx, status_rx) = mpsc::channel();
-    let _ = command_tx.send(RuntimeCommand::SetVolume(selected.volume));
-    let _ = command_tx.send(RuntimeCommand::SetMuted(selected.muted));
-    command_sender.set(Some(command_tx));
+    command_sender.set(Some(command_tx.clone()));
     status_receiver.set(Some(status_rx));
-    status.set("Starting keyboard sounds...".to_string());
+    status_sender.set(Some(status_tx.clone()));
+    status.set("Starting audio engine...".to_string());
+
+    let worker_status = status_tx.clone();
+    thread::spawn(move || {
+        let result = AudioEventLoop::new_command_only_with_output_device_and_design(
+            selected.profile.audio_profile(),
+            selected.output_device.as_deref(),
+            sound_design_for(&selected, selected.profile).into(),
+        )
+        .context("could not initialize PATINGOG audio")
+        .and_then(|runtime| {
+            worker_status
+                .send(("Audio runtime active.".to_string(), true))
+                .context("audio runtime status receiver disconnected")?;
+            runtime.run_with_commands_and_status(command_rx, worker_status.clone())
+        });
+
+        match result {
+            Ok(()) => {
+                let _ = worker_status.send(("Audio runtime stopped.".to_string(), false));
+            }
+            Err(error) => {
+                let _ = worker_status.send((format!("Audio runtime failed: {error:#}"), false));
+            }
+        }
+    });
+
+    Ok((command_tx, status_tx))
+}
+
+fn start_keyboard_input(
+    selected: Settings,
+    acknowledged: bool,
+    command_sender: Signal<Option<Sender<RuntimeCommand>>>,
+    status_receiver: Signal<Option<Receiver<(String, bool)>>>,
+    status_sender: Signal<Option<Sender<(String, bool)>>>,
+    mut keyboard_stop_sender: Signal<Option<Sender<()>>>,
+    mut status: Signal<String>,
+) {
+    if !acknowledged {
+        status.set("Review and confirm the keyboard privacy notice before starting.".to_string());
+        return;
+    }
+    if keyboard_stop_sender.read().is_some() {
+        return;
+    }
+
+    let (command_tx, worker_status) = match ensure_audio_runtime(
+        selected,
+        command_sender,
+        status_receiver,
+        status_sender,
+        status,
+    ) {
+        Ok(channels) => channels,
+        Err(error) => {
+            status.set(format!("Could not start audio runtime: {error:#}"));
+            return;
+        }
+    };
+
+    let (stop_tx, stop_rx) = mpsc::channel();
+    keyboard_stop_sender.set(Some(stop_tx));
+    status.set("Starting keyboard monitoring...".to_string());
 
     thread::spawn(move || {
         let mut input = PlatformInput::new();
         let result = (|| -> Result<()> {
+            match stop_rx.try_recv() {
+                Ok(()) | Err(TryRecvError::Disconnected) => return Ok(()),
+                Err(TryRecvError::Empty) => {}
+            }
+
             input
                 .request_permission()
                 .context("keyboard input permission was not granted")?;
             let receiver = input.start(256).context("could not start keyboard input")?;
-            let runtime_result = AudioEventLoop::new_with_output_device_and_design(
-                receiver,
-                selected.profile.audio_profile(),
-                selected.output_device.as_deref(),
-                sound_design_for(&selected, selected.profile).into(),
-            )
-            .context("could not initialize keyboard sound playback")
-            .and_then(|runtime| {
-                let _ = status_tx.send(("Keyboard sounds are active.".to_string(), true));
-                runtime.run_with_commands_and_status(command_rx, status_tx.clone())
-            });
-            let stop_result = input.stop().context("failed to stop keyboard input");
-            runtime_result?;
-            stop_result?;
-            Ok(())
+            let _ = worker_status.send(("Keyboard monitoring active.".to_string(), true));
+
+            loop {
+                match stop_rx.try_recv() {
+                    Ok(()) | Err(TryRecvError::Disconnected) => break,
+                    Err(TryRecvError::Empty) => {}
+                }
+
+                match receiver.recv_timeout(Duration::from_millis(5)) {
+                    Ok(action) => command_tx
+                        .send(RuntimeCommand::TriggerAction(action))
+                        .context("audio runtime stopped while keyboard monitoring was active")?,
+                    Err(error)
+                        if error
+                            .downcast_ref::<RecvTimeoutError>()
+                            .is_some_and(|kind| *kind == RecvTimeoutError::Timeout) => {}
+                    Err(error)
+                        if error
+                            .downcast_ref::<RecvTimeoutError>()
+                            .is_some_and(|kind| *kind == RecvTimeoutError::Disconnected) =>
+                    {
+                        break;
+                    }
+                    Err(error) => return Err(error).context("failed to receive keyboard action"),
+                }
+            }
+
+            input.stop().context("failed to stop keyboard input")
         })();
 
         match result {
             Ok(()) => {
-                let _ = status_tx.send(("Keyboard sounds stopped.".to_string(), false));
+                let _ = worker_status.send(("Keyboard monitoring stopped.".to_string(), true));
             }
             Err(error) => {
-                let detail = format!("Could not run keyboard sounds: {error:#}");
-                let message = if detail.contains("keyboard input permission")
-                    || detail.contains("could not start keyboard input")
-                {
-                    format!("{detail}. {}", permission_guidance())
-                } else {
-                    detail
-                };
-                let _ = status_tx.send((message, false));
+                let _ = worker_status.send((format!("Keyboard input failed: {error:#}"), true));
             }
         }
     });
 }
 
+fn start_mouse_input(
+    selected: Settings,
+    acknowledged: bool,
+    command_sender: Signal<Option<Sender<RuntimeCommand>>>,
+    status_receiver: Signal<Option<Receiver<(String, bool)>>>,
+    status_sender: Signal<Option<Sender<(String, bool)>>>,
+    mut mouse_stop_sender: Signal<Option<Sender<()>>>,
+    mut status: Signal<String>,
+) {
+    if !acknowledged {
+        status.set("Review and confirm the mouse privacy notice before starting.".to_string());
+        return;
+    }
+    if mouse_stop_sender.read().is_some() {
+        return;
+    }
+
+    let (command_tx, worker_status) = match ensure_audio_runtime(
+        selected,
+        command_sender,
+        status_receiver,
+        status_sender,
+        status,
+    ) {
+        Ok(channels) => channels,
+        Err(error) => {
+            status.set(format!("Could not start audio runtime: {error:#}"));
+            return;
+        }
+    };
+
+    let (stop_tx, stop_rx) = mpsc::channel();
+    mouse_stop_sender.set(Some(stop_tx));
+    status.set("Starting mouse click monitoring...".to_string());
+
+    thread::spawn(move || {
+        let mut mouse = PlatformMouseInput::new();
+        let result = (|| -> Result<()> {
+            match stop_rx.try_recv() {
+                Ok(()) | Err(TryRecvError::Disconnected) => return Ok(()),
+                Err(TryRecvError::Empty) => {}
+            }
+
+            mouse
+                .request_permission()
+                .context("mouse input permission was not granted")?;
+            let receiver = mouse.start(64).context("could not start mouse input")?;
+            let _ = worker_status.send(("Mouse click monitoring active.".to_string(), true));
+
+            loop {
+                match stop_rx.try_recv() {
+                    Ok(()) | Err(TryRecvError::Disconnected) => break,
+                    Err(TryRecvError::Empty) => {}
+                }
+
+                match receiver.recv_timeout(Duration::from_millis(5)) {
+                    Ok(action) => command_tx
+                        .send(RuntimeCommand::TriggerAction(action.action))
+                        .context("audio runtime stopped while mouse monitoring was active")?,
+                    Err(error)
+                        if error
+                            .downcast_ref::<RecvTimeoutError>()
+                            .is_some_and(|kind| *kind == RecvTimeoutError::Timeout) => {}
+                    Err(error)
+                        if error
+                            .downcast_ref::<RecvTimeoutError>()
+                            .is_some_and(|kind| *kind == RecvTimeoutError::Disconnected) =>
+                    {
+                        break;
+                    }
+                    Err(error) => return Err(error).context("failed to receive mouse action"),
+                }
+            }
+
+            mouse.stop().context("failed to stop mouse input")
+        })();
+
+        match result {
+            Ok(()) => {
+                let _ = worker_status.send(("Mouse click monitoring stopped.".to_string(), true));
+            }
+            Err(error) => {
+                let _ = worker_status.send((format!("Mouse input failed: {error:#}"), true));
+            }
+        }
+    });
+}
+
+fn stop_keyboard_input(
+    keyboard_stop_sender: Signal<Option<Sender<()>>>,
+    mut status: Signal<String>,
+) {
+    if let Some(sender) = keyboard_stop_sender.read().as_ref().cloned() {
+        let _ = sender.send(());
+    }
+    status.set("Stopping keyboard monitoring...".to_string());
+}
+
+fn stop_mouse_input(mouse_stop_sender: Signal<Option<Sender<()>>>, mut status: Signal<String>) {
+    if let Some(sender) = mouse_stop_sender.read().as_ref().cloned() {
+        let _ = sender.send(());
+    }
+    status.set("Stopping mouse click monitoring...".to_string());
+}
+
 fn permission_guidance() -> &'static str {
     if cfg!(target_os = "macos") {
-        "On macOS, open System Settings > Privacy & Security > Input Monitoring, enable PATINGOG, then quit and reopen the app."
+        "On macOS, open System Settings > Privacy & Security > Input Monitoring and enable PATINGOG. Press Start again after granting access."
     } else if cfg!(target_os = "windows") {
-        "On Windows, run PATINGOG in a normal interactive desktop session. Secure desktop screens are not supported; check security software if the hook is blocked."
+        "On Windows, run PATINGOG in a normal interactive desktop session. Secure desktop screens are not supported; check security software if the input hook is blocked."
     } else if cfg!(target_os = "linux") {
         "On Linux, grant your user access to the required /dev/input/event* devices through your distribution's input group or udev policy, then sign out and back in. Do not make input devices world-writable."
     } else {
@@ -407,7 +585,7 @@ fn stop_runtime(
 ) {
     if let Some(sender) = command_sender.read().as_ref() {
         let _ = sender.send(RuntimeCommand::Shutdown);
-        status.set("Stopping keyboard sounds...".to_string());
+        status.set("Stopping active input sounds...".to_string());
     }
 }
 
@@ -489,13 +667,17 @@ fn save_settings(settings: Settings) -> Result<()> {
 #[component]
 fn App() -> Element {
     let mut settings = use_signal(Settings::default);
-    let mut status = use_signal(|| "Keyboard sounds are stopped.".to_string());
+    let mut status = use_signal(|| "Input sounds are stopped.".to_string());
     let mut audio_diagnostic = use_signal(|| "No audio errors reported.".to_string());
     let mut available_devices = use_signal(Vec::<String>::new);
     let mut command_sender = use_signal(|| None::<Sender<RuntimeCommand>>);
     let mut status_receiver = use_signal(|| None::<Receiver<(String, bool)>>);
+    let mut status_sender = use_signal(|| None::<Sender<(String, bool)>>);
+    let mut keyboard_stop_sender = use_signal(|| None::<Sender<()>>);
+    let mut mouse_stop_sender = use_signal(|| None::<Sender<()>>);
     let mut is_running = use_signal(|| false);
     let mut privacy_acknowledged = use_signal(|| false);
+    let mut mouse_privacy_acknowledged = use_signal(|| false);
     let mut selection_motion = use_signal(|| 1.0_f64);
     let mut favorites_only = use_signal(|| false);
     let mut custom_packs = use_signal(Vec::<CustomSoundPack>::new);
@@ -532,15 +714,17 @@ fn App() -> Element {
             window.set_visible(true);
             window.set_focus();
         } else if start_id.as_ref().is_some_and(|id| event.id == *id) {
-            start_runtime(
+            start_keyboard_input(
                 settings.read().clone(),
                 privacy_acknowledged(),
                 command_sender,
                 status_receiver,
+                status_sender,
+                keyboard_stop_sender,
                 status,
             );
         } else if stop_id.as_ref().is_some_and(|id| event.id == *id) {
-            stop_runtime(command_sender, status);
+            stop_keyboard_input(keyboard_stop_sender, status);
         }
     });
 
@@ -584,20 +768,51 @@ fn App() -> Element {
                     .map(|receiver| receiver.try_iter().collect::<Vec<_>>())
                     .unwrap_or_default()
             };
-            for (message, running) in updates {
+            for (message, _running) in updates {
                 if message.starts_with("Recovering audio output")
                     || message == "Audio output recovered."
-                    || message == "Keyboard sounds are active."
-                    || message.starts_with("Could not run keyboard sounds:")
+                    || message.starts_with("Audio runtime failed:")
                 {
                     audio_diagnostic.set(message.clone());
                 }
-                status.set(message);
-                is_running.set(running);
-                if !running {
+
+                if message == "Audio runtime active." {
+                    is_running.set(true);
+                } else if message == "Audio runtime stopped."
+                    || message.starts_with("Audio runtime failed:")
+                {
+                    is_running.set(false);
+                    if let Some(sender) = keyboard_stop_sender.read().as_ref().cloned() {
+                        let _ = sender.send(());
+                    }
+                    if let Some(sender) = mouse_stop_sender.read().as_ref().cloned() {
+                        let _ = sender.send(());
+                    }
+                    keyboard_stop_sender.set(None);
+                    mouse_stop_sender.set(None);
                     command_sender.set(None);
                     status_receiver.set(None);
+                    status_sender.set(None);
                 }
+
+                if message == "Keyboard monitoring stopped."
+                    || message.starts_with("Keyboard input failed:")
+                {
+                    keyboard_stop_sender.set(None);
+                    if mouse_stop_sender.read().is_none() && command_sender.read().is_some() {
+                        stop_runtime(command_sender, status);
+                    }
+                }
+                if message == "Mouse click monitoring stopped."
+                    || message.starts_with("Mouse input failed:")
+                {
+                    mouse_stop_sender.set(None);
+                    if keyboard_stop_sender.read().is_none() && command_sender.read().is_some() {
+                        stop_runtime(command_sender, status);
+                    }
+                }
+
+                status.set(message);
             }
         }
     });
@@ -1080,7 +1295,7 @@ fn App() -> Element {
                     div { class: "panel-heading",
                         div {
                             h2 { "Audio output" }
-                            p { "Choose where PATINGOG plays keyboard sounds." }
+                            p { "Choose where PATINGOG plays keyboard and mouse click sounds." }
                         }
                         button {
                             class: "device-refresh-button",
@@ -1168,7 +1383,7 @@ fn App() -> Element {
                                 class: "control-button",
                                 onclick: move |_| {
                                     audio_diagnostic.set("Starting audio output...".to_string());
-                                    start_runtime(settings.read().clone(), privacy_acknowledged(), command_sender, status_receiver, status);
+                                    start_keyboard_input(settings.read().clone(), privacy_acknowledged(), command_sender, status_receiver, status_sender, keyboard_stop_sender, status);
                                 },
                                 "Retry session"
                             }
@@ -1179,24 +1394,59 @@ fn App() -> Element {
                     strong { "Before you enable keyboard sounds" }
                     p { "PATINGOG needs operating-system-level keyboard event access so it can react to key presses and releases. This is used only to trigger sounds. The app's input adapters forward press/release actions and do not read characters, key identities, scan codes, or typed text. Input events are not saved or sent over the network." }
                     p { "{permission_guidance()}" }
-                    p { "Monitoring remains off until you confirm here and choose Start. You can stop it at any time in this window or from the system tray. Closing the window only hides the app; it does not stop an active session." }
+                    p { "Keyboard monitoring remains off until you confirm here and choose Start. Mouse monitoring has a separate control below." }
                     button {
                         class: "device-refresh-button",
-                        disabled: is_running() || command_sender.read().is_some(),
+                        disabled: keyboard_stop_sender.read().is_some(),
                         onclick: move |_| {
                             let acknowledged = !privacy_acknowledged();
                             privacy_acknowledged.set(acknowledged);
                             status.set(if acknowledged {
-                                "Privacy notice acknowledged. Keyboard monitoring is still stopped until you press Start.".to_string()
+                                "Keyboard privacy notice acknowledged. Monitoring is still stopped until you press Start.".to_string()
                             } else {
-                                "Confirmation cleared. Keyboard monitoring cannot start until you confirm again.".to_string()
+                                "Keyboard privacy confirmation cleared.".to_string()
                             });
                         },
-                        if privacy_acknowledged() { "Privacy notice acknowledged" } else { "I understand — allow keyboard monitoring" }
+                        if privacy_acknowledged() { "Keyboard privacy notice acknowledged" } else { "I understand — allow keyboard monitoring" }
+                    }
+                }
+                div { class: "notice",
+                    strong { "Optional mouse click sounds" }
+                    p { "Mouse monitoring is separate from keyboard monitoring and is disabled by default. PATINGOG recognizes only primary and secondary button press/release actions. It does not read pointer coordinates, movement, scrolling, middle/extra buttons, window information, or native event payloads." }
+                    p { "On macOS, enable PATINGOG under System Settings > Privacy & Security > Input Monitoring when prompted. On Windows, run in a normal interactive desktop session. On Linux, grant your user access to the relevant evdev input devices; PATINGOG never elevates permissions." }
+                    button {
+                        class: "device-refresh-button",
+                        disabled: mouse_stop_sender.read().is_some(),
+                        onclick: move |_| {
+                            let acknowledged = !mouse_privacy_acknowledged();
+                            mouse_privacy_acknowledged.set(acknowledged);
+                            status.set(if acknowledged {
+                                "Mouse privacy notice acknowledged. Click monitoring is still stopped until you press Start.".to_string()
+                            } else {
+                                "Mouse privacy confirmation cleared.".to_string()
+                            });
+                        },
+                        if mouse_privacy_acknowledged() { "Mouse privacy notice acknowledged" } else { "I understand — allow mouse click monitoring" }
+                    }
+                    div { class: "runtime-controls",
+                        if mouse_stop_sender.read().is_some() {
+                            button {
+                                class: "control-button stop",
+                                onclick: move |_| stop_mouse_input(mouse_stop_sender, status),
+                                "Stop mouse click sounds"
+                            }
+                        } else {
+                            button {
+                                class: "control-button",
+                                disabled: !mouse_privacy_acknowledged(),
+                                onclick: move |_| start_mouse_input(settings.read().clone(), mouse_privacy_acknowledged(), command_sender, status_receiver, status_sender, mouse_stop_sender, status),
+                                "Start mouse click sounds"
+                            }
+                        }
                     }
                 }
                 div { class: "runtime-controls",
-                    if is_running() {
+                    if command_sender.read().is_some() {
                         button {
                             class: "control-button",
                             onclick: move |_| {
@@ -1206,21 +1456,19 @@ fn App() -> Element {
                             },
                             "Test sound"
                         }
+                    }
+                    if keyboard_stop_sender.read().is_some() {
                         button {
                             class: "control-button stop",
-                            onclick: move |_| {
-                                stop_runtime(command_sender, status);
-                            },
+                            onclick: move |_| stop_keyboard_input(keyboard_stop_sender, status),
                             "Stop keyboard sounds"
                         }
                     } else {
                         button {
                             class: "control-button",
-                            disabled: command_sender.read().is_some() || !privacy_acknowledged(),
-                            onclick: move |_| {
-                                start_runtime(settings.read().clone(), privacy_acknowledged(), command_sender, status_receiver, status);
-                            },
-                            if command_sender.read().is_some() { "Starting..." } else if !privacy_acknowledged() { "Review privacy notice first" } else { "Start keyboard sounds" }
+                            disabled: !privacy_acknowledged(),
+                            onclick: move |_| start_keyboard_input(settings.read().clone(), privacy_acknowledged(), command_sender, status_receiver, status_sender, keyboard_stop_sender, status),
+                            "Start keyboard sounds"
                         }
                     }
                 }
