@@ -11,7 +11,7 @@ PATINGOG is a free, open-source, Rust-powered mechanical keyboard sound engine f
 ## Current implementation
 
 - Pure Rust sound synthesis in patingog-core, with an opt-in sound-design API for bounded pitch and ADSR envelope controls.
-- Eighteen selectable synthesized sound packs: Linear, Brown Switch, Blue Switch, Creamy, Thock, Typewriter, Tak-Ta-Tak, Marble, Rain, Pop, Foam, Ceramic, Resonant, Crisp, Bubble, Arcade, Spacebar, and Silent.
+- Twenty selectable synthesized sound packs: Linear, Brown Switch, Blue Switch, Creamy, Thock, Typewriter, Tak-Ta-Tak, Marble, Rain, Pop, Foam, Ceramic, Resonant, Crisp, Bubble, Arcade, Spacebar, Aurora, Voltage, and Silent.
 - A reusable `patingog-sounds` catalog crate shared by application frontends.
 - Sound previews that do not require keyboard monitoring; selected profiles can be changed live during an active session.
 - Press and release sound generation.
@@ -48,6 +48,8 @@ cargo run -p patingog-cli -- play --profile rain
 cargo run -p patingog-cli -- play --profile pop
 cargo run -p patingog-cli -- play --profile ceramic
 cargo run -p patingog-cli -- play --profile spacebar
+cargo run -p patingog-cli -- play --profile aurora
+cargo run -p patingog-cli -- play --profile voltage
 ```
 
 Export a WAV preview:
@@ -58,6 +60,8 @@ cargo run -p patingog-cli -- preview --profile linear --output linear.wav
 cargo run -p patingog-cli -- preview --profile tactile --output tactile.wav
 cargo run -p patingog-cli -- preview --profile bubble --output bubble.wav
 cargo run -p patingog-cli -- preview --profile arcade --output arcade.wav
+cargo run -p patingog-cli -- preview --profile aurora --output aurora.wav
+cargo run -p patingog-cli -- preview --profile voltage --output voltage.wav
 ```
 
 Run the live keyboard-to-audio listener (from the repository root):

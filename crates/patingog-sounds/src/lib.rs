@@ -38,12 +38,14 @@ pub enum SoundPack {
     Bubble,
     Arcade,
     Spacebar,
+    Aurora,
+    Voltage,
     Silent,
 }
 
 impl SoundPack {
     /// All built-in packs in their display order.
-    pub const ALL: [Self; 18] = [
+    pub const ALL: [Self; 20] = [
         Self::Linear,
         Self::Tactile,
         Self::Clicky,
@@ -61,6 +63,8 @@ impl SoundPack {
         Self::Bubble,
         Self::Arcade,
         Self::Spacebar,
+        Self::Aurora,
+        Self::Voltage,
         Self::Silent,
     ];
 
@@ -85,6 +89,8 @@ impl SoundPack {
             Self::Bubble => "Bubble",
             Self::Arcade => "Arcade",
             Self::Spacebar => "Spacebar",
+            Self::Aurora => "Aurora",
+            Self::Voltage => "Voltage",
             Self::Silent => "Silent",
         }
     }
@@ -110,6 +116,8 @@ impl SoundPack {
             Self::Bubble => "A playful, rising bubbly tone",
             Self::Arcade => "Retro square-wave inspired clicks",
             Self::Spacebar => "Deep, weighty spacebar thump",
+            Self::Aurora => "Airy, shimmering glass-like tones",
+            Self::Voltage => "Punchy electronic pulse with a sharp attack",
             Self::Silent => "No keyboard sound",
         }
     }
@@ -135,6 +143,8 @@ impl SoundPack {
             Self::Bubble => SwitchProfile::Bubble,
             Self::Arcade => SwitchProfile::Arcade,
             Self::Spacebar => SwitchProfile::Spacebar,
+            Self::Aurora => SwitchProfile::Aurora,
+            Self::Voltage => SwitchProfile::Voltage,
             Self::Silent => SwitchProfile::Silent,
         }
     }
