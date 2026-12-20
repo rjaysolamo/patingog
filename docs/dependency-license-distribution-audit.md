@@ -72,5 +72,22 @@ PATINGOG-authored source code is offered under MIT OR Apache-2.0. Core local fun
 - [ ] Record package-by-package compatibility and required notices/attributions.
 - [ ] Review build scripts and native/system components for bundled or fetched third-party material.
 - [ ] Verify creator, source, license, attribution, and redistribution rights for the JPEG and SVG assets.
-- [ ] Complete the source-code and build-tool media scan.
+- [x] Scan tracked Rust source and Cargo manifests for embedded or source-fetched media.
+- [ ] Inspect third-party crate build scripts, external build tooling, and release artifacts for fetched or bundled media.
 - [ ] Re-run the audit against the exact release commit.
+
+## Source and build-configuration media scan (2026-12-20)
+
+A recursive, non-truncated Git tree scan was performed against `main` at commit `a677ebd69c075651b87ac9af5cdf1463cd88ec0f`. The tree contained 131 entries, including 20 Rust source files and 13 Cargo manifests.
+
+Observed in the inspected repository tree and source:
+
+- No tracked `build.rs` file was present.
+- None of the 13 Cargo manifests declared a `build` script or a `[build-dependencies]` section.
+- No Git- or path-sourced dependency declaration was found in those manifests; the locked third-party graph is registry-sourced.
+- A source scan of all 20 Rust files found no `include_bytes!` or `include_str!` asset embedding.
+- No external media download/client call was found in the Rust source. The only URL literals in Rust source are `https://example.invalid/recording` placeholders used by sound-pack fixtures/tests.
+- The macOS adapter invokes the system `open` command only to display the user's Input Monitoring settings; it is not a media fetch.
+- The tracked `assets/` tree contains the JPEG, the current one-newline SVG file, and the switch-recordings README. No tracked audio, video, or font files were found by the tree inventory.
+
+**Scope limitation:** this is a source-tree and manifest scan, not proof that the complete build is free of fetched third-party material. The exact source archives and build scripts of all 102 registry packages, external toolchain installers/actions, and the release artifact contents have not been audited for bundled or downloaded media. Keep the build-tool media item open until those inputs are separately reviewed. This scan does not verify the JPEG's rights or approve any dependency license.
