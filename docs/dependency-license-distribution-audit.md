@@ -2,7 +2,7 @@
 
 ## Scope and evidence
 
-This review uses the committed `Cargo.lock` and every Cargo manifest currently included by the repository's dependency-license metadata job:
+This review distinguishes the root workspace lockfile from the separately resolved manifests included by the dependency-license metadata job. The CI job enumerates these manifests:
 
 - `Cargo.toml`
 - `platforms/input-manager/Cargo.toml`
@@ -12,7 +12,7 @@ This review uses the committed `Cargo.lock` and every Cargo manifest currently i
 - `apps/patingog-desktop/Cargo.toml`
 - `apps/patingog-listener/Cargo.toml`
 
-The lockfile contains 108 package entries: six PATINGOG workspace packages and 102 registry-sourced packages. The graph includes target-specific platform dependencies; a package being unused on the current host does not remove it from this distribution review.
+The committed root `Cargo.lock` contains 108 package entries: six PATINGOG workspace packages and 102 registry-sourced packages. That count describes the root workspace graph only. Six additional manifests are declared as independent Cargo workspaces (`[workspace]`) and have no committed `Cargo.lock` in the repository tree: the input manager, Linux/macOS/Windows adapters, desktop app, and listener. CI currently runs `cargo metadata` for those manifests without `--locked`, so their resolved third-party versions can change as registry releases change. Their package graphs are not included in the 102-package root-lockfile count. Target-specific packages must be included even when unused on the current CI host.
 
 This is a source-tree audit record, not a legal opinion. The existing CI inventory proves only that third-party package metadata declares an SPDX license expression or a license file. It does not establish that the license text was inspected, that the expression is accurate, or that redistribution obligations are satisfied.
 
@@ -37,9 +37,9 @@ The lockfile also includes transitive dependencies and platform-specific package
 
 ## Compatibility decision
 
-**Status: not yet approved.** No package is marked compatible solely because its Cargo metadata contains a license expression. A complete decision still requires a version-matched review of all 102 registry packages, including:
+**Status: not yet approved.** No package is marked compatible solely because its Cargo metadata contains a license expression. The 102 registry packages in the root lockfile are only the root-workspace scope; the independent manifests add separately resolved package graphs that are not yet pinned. A complete decision still requires a version-matched review of every registry package across all supported lockfiles, including:
 
-1. Retrieve the exact crate source/archive for the locked name and version.
+1. First make each independently resolved manifest reproducible (for example, commit and enforce a lockfile for each distributable application/adapter, or deliberately consolidate it into the root workspace). Then retrieve the exact crate source/archive for every name and version in each resulting lockfile.
 2. Compare its normalized Cargo license expression and any `license-file` with the actual included license and notice files.
 3. Resolve SPDX expressions correctly: `OR` is an alternative grant; `AND` requires satisfying both licenses.
 4. Record attribution, notice, source-offer, patent, copyleft, and redistribution conditions that apply to the way PATINGOG ships each dependency.
@@ -68,7 +68,8 @@ PATINGOG-authored source code is offered under MIT OR Apache-2.0. Core local fun
 - [x] Identify all Cargo manifests covered by the repository metadata inventory.
 - [x] Count locked packages and separate workspace packages from registry packages.
 - [x] Record direct dependencies and target-specific dependencies from the manifests.
-- [ ] Inspect actual license texts for all 102 locked registry package versions.
+- [ ] Pin dependency resolution for the six standalone manifests (or consolidate them into the root workspace) and make CI enforce the resulting lockfiles.
+- [ ] Inspect actual license texts for every registry package in every supported lockfile; the current root lockfile alone contains 102 registry package entries.
 - [ ] Record package-by-package compatibility and required notices/attributions.
 - [ ] Review build scripts and native/system components for bundled or fetched third-party material.
 - [ ] Verify creator, source, license, attribution, and redistribution rights for the JPEG and SVG assets.
