@@ -72,7 +72,8 @@ PATINGOG-authored source code is offered under MIT OR Apache-2.0. Core local fun
 - [ ] Record package-by-package compatibility and required notices/attributions.
 - [ ] Review build scripts and native/system components for bundled or fetched third-party material.
 - [ ] Verify creator, source, license, attribution, and redistribution rights for the JPEG and SVG assets.
-- [ ] Complete the source-code and build-tool media scan.
+- [x] Scan tracked Rust source and Cargo manifests for embedded or source-fetched media.
+- [ ] Inspect third-party crate build scripts, external build tooling, and release artifacts for fetched or bundled media.
 - [ ] Re-run the audit against the exact release commit.
 
 ## Source and build-configuration media scan (2026-12-20)
