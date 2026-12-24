@@ -2600,7 +2600,7 @@ fn SoundCard(
 #[cfg(test)]
 mod favorite_tests {
     use super::{
-        SETTINGS_VERSION, Settings, SwitchProfile, VisualizerSettings, parse_settings, toggle_profile_favorite,
+        SETTINGS_VERSION, Settings, SwitchProfile, parse_settings, toggle_profile_favorite,
     };
 
     #[test]
@@ -3135,6 +3135,7 @@ mod tests {
 
     use super::{
         Appearance, DEFAULT_VOLUME, SETTINGS_VERSION, Settings, SoundDesignSettings, SwitchProfile,
+        VisualizerSettings,
         audio_engine_state, output_device_state, visualizer_status,
     };
 
