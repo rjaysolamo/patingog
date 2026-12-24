@@ -1384,7 +1384,10 @@ fn App() -> Element {
                                 }
                             }
                             div { class: "saved-looks",
-                                div { class: "saved-looks-heading" strong { "Saved looks" } span { "{visualizer.saved_looks.len()} / 12" } }
+                                div { class: "saved-looks-heading",
+                                    strong { "Saved looks" }
+                                    span { "{visualizer.saved_looks.len()} / 12" }
+                                }
                                 div { class: "save-look-row",
                                     input { r#type: "text", maxlength: "32", placeholder: "Name this look", aria_label: "Saved visualizer look name",
                                         value: "{visualizer_look_name}", oninput: move |event| visualizer_look_name.set(event.value()),
