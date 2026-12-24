@@ -240,26 +240,78 @@ impl Appearance {
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
 enum VisualizerKind {
-    #[default] Bars, Wave, Circle, Particles, Ring, Stars, Liquid,
+    #[default]
+    Bars,
+    Wave,
+    Circle,
+    Particles,
+    Ring,
+    Stars,
+    Liquid,
 }
 impl VisualizerKind {
-    const ALL: [Self; 7] = [Self::Bars, Self::Wave, Self::Circle, Self::Particles, Self::Ring, Self::Stars, Self::Liquid];
+    const ALL: [Self; 7] = [
+        Self::Bars,
+        Self::Wave,
+        Self::Circle,
+        Self::Particles,
+        Self::Ring,
+        Self::Stars,
+        Self::Liquid,
+    ];
+
     const fn label(self) -> &'static str {
-        match self { Self::Bars => "Bars", Self::Wave => "Wave", Self::Circle => "Circle", Self::Particles => "Particles", Self::Ring => "Ring", Self::Stars => "Stars", Self::Liquid => "Liquid" }
+        match self {
+            Self::Bars => "Bars",
+            Self::Wave => "Wave",
+            Self::Circle => "Circle",
+            Self::Particles => "Particles",
+            Self::Ring => "Ring",
+            Self::Stars => "Stars",
+            Self::Liquid => "Liquid",
+        }
     }
+
     const fn class_name(self) -> &'static str {
-        match self { Self::Bars => "bars", Self::Wave => "wave", Self::Circle => "circle", Self::Particles => "particles", Self::Ring => "ring", Self::Stars => "stars", Self::Liquid => "liquid" }
+        match self {
+            Self::Bars => "bars",
+            Self::Wave => "wave",
+            Self::Circle => "circle",
+            Self::Particles => "particles",
+            Self::Ring => "ring",
+            Self::Stars => "stars",
+            Self::Liquid => "liquid",
+        }
     }
 }
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
-enum VisualizerPalette { #[default] Sunset, Aurora, Ocean, Mono }
+enum VisualizerPalette {
+    #[default]
+    Sunset,
+    Aurora,
+    Ocean,
+    Mono,
+}
+
 impl VisualizerPalette {
     const ALL: [Self; 4] = [Self::Sunset, Self::Aurora, Self::Ocean, Self::Mono];
+
     const fn label(self) -> &'static str {
-        match self { Self::Sunset => "Sunset", Self::Aurora => "Aurora", Self::Ocean => "Ocean", Self::Mono => "Mono" }
+        match self {
+            Self::Sunset => "Sunset",
+            Self::Aurora => "Aurora",
+            Self::Ocean => "Ocean",
+            Self::Mono => "Mono",
+        }
     }
+
     const fn class_name(self) -> &'static str {
-        match self { Self::Sunset => "sunset", Self::Aurora => "aurora", Self::Ocean => "ocean", Self::Mono => "mono" }
+        match self {
+            Self::Sunset => "sunset",
+            Self::Aurora => "aurora",
+            Self::Ocean => "ocean",
+            Self::Mono => "mono",
+        }
     }
 }
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
@@ -275,30 +327,62 @@ struct SavedVisualizerLook {
 }
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 struct VisualizerSettings {
-    #[serde(default)] kind: VisualizerKind,
-    #[serde(default)] palette: VisualizerPalette,
-    #[serde(default = "default_visualizer_percent")] background_percent: u8,
-    #[serde(default = "default_visualizer_percent")] line_thickness: u8,
-    #[serde(default = "default_visualizer_percent")] sensitivity: u8,
-    #[serde(default = "default_visualizer_percent")] speed: u8,
-    #[serde(default)] headphone_delay_ms: u16,
-    #[serde(default)] saved_looks: Vec<SavedVisualizerLook>,
+    #[serde(default)]
+    kind: VisualizerKind,
+    #[serde(default)]
+    palette: VisualizerPalette,
+    #[serde(default = "default_visualizer_percent")]
+    background_percent: u8,
+    #[serde(default = "default_visualizer_percent")]
+    line_thickness: u8,
+    #[serde(default = "default_visualizer_percent")]
+    sensitivity: u8,
+    #[serde(default = "default_visualizer_percent")]
+    speed: u8,
+    #[serde(default)]
+    headphone_delay_ms: u16,
+    #[serde(default)]
+    saved_looks: Vec<SavedVisualizerLook>,
 }
-const fn default_visualizer_percent() -> u8 { 100 }
+
+const fn default_visualizer_percent() -> u8 {
+    100
+}
 impl Default for VisualizerSettings {
     fn default() -> Self {
-        Self { kind: VisualizerKind::Bars, palette: VisualizerPalette::Sunset, background_percent: 100, line_thickness: 100, sensitivity: 100, speed: 100, headphone_delay_ms: 0, saved_looks: Vec::new() }
+        Self {
+            kind: VisualizerKind::Bars,
+            palette: VisualizerPalette::Sunset,
+            background_percent: 100,
+            line_thickness: 100,
+            sensitivity: 100,
+            speed: 100,
+            headphone_delay_ms: 0,
+            saved_looks: Vec::new(),
+        }
     }
 }
 impl VisualizerSettings {
     fn apply_look(&mut self, look: &SavedVisualizerLook) {
-        self.kind = look.kind; self.palette = look.palette; self.background_percent = look.background_percent;
-        self.line_thickness = look.line_thickness; self.sensitivity = look.sensitivity; self.speed = look.speed;
+        self.kind = look.kind;
+        self.palette = look.palette;
+        self.background_percent = look.background_percent;
+        self.line_thickness = look.line_thickness;
+        self.sensitivity = look.sensitivity;
+        self.speed = look.speed;
         self.headphone_delay_ms = look.headphone_delay_ms;
     }
     fn snapshot(&self, name: String) -> SavedVisualizerLook {
-        SavedVisualizerLook { name, kind: self.kind, palette: self.palette, background_percent: self.background_percent,
-            line_thickness: self.line_thickness, sensitivity: self.sensitivity, speed: self.speed, headphone_delay_ms: self.headphone_delay_ms }
+        SavedVisualizerLook {
+            name,
+            kind: self.kind,
+            palette: self.palette,
+            background_percent: self.background_percent,
+            line_thickness: self.line_thickness,
+            sensitivity: self.sensitivity,
+            speed: self.speed,
+            headphone_delay_ms: self.headphone_delay_ms,
+        }
     }
 }
 
@@ -351,15 +435,34 @@ fn migrate_settings(mut settings: Settings) -> Result<Settings> {
     for design in settings.profile_sound_designs.values().copied() {
         validate_sound_design(design)?;
     }
-    ensure!(settings.visualizer.background_percent <= 100 && settings.visualizer.line_thickness <= 100
-        && settings.visualizer.sensitivity <= 100 && settings.visualizer.speed <= 100,
-        "visualizer percentages must be between 0 and 100");
-    ensure!(settings.visualizer.headphone_delay_ms <= 500, "headphone delay must be between 0 and 500 ms");
-    ensure!(settings.visualizer.saved_looks.len() <= 12, "at most 12 visualizer looks can be saved");
+    ensure!(
+        settings.visualizer.background_percent <= 100
+            && settings.visualizer.line_thickness <= 100
+            && settings.visualizer.sensitivity <= 100
+            && settings.visualizer.speed <= 100,
+        "visualizer percentages must be between 0 and 100"
+    );
+    ensure!(
+        settings.visualizer.headphone_delay_ms <= 500,
+        "headphone delay must be between 0 and 500 ms"
+    );
+    ensure!(
+        settings.visualizer.saved_looks.len() <= 12,
+        "at most 12 visualizer looks can be saved"
+    );
     for look in &settings.visualizer.saved_looks {
-        ensure!(!look.name.trim().is_empty() && look.name.len() <= 32, "saved look names must contain 1 to 32 bytes");
-        ensure!(look.background_percent <= 100 && look.line_thickness <= 100 && look.sensitivity <= 100
-            && look.speed <= 100 && look.headphone_delay_ms <= 500, "saved visualizer settings are outside supported ranges");
+        ensure!(
+            !look.name.trim().is_empty() && look.name.len() <= 32,
+            "saved look names must contain 1 to 32 bytes"
+        );
+        ensure!(
+            look.background_percent <= 100
+                && look.line_thickness <= 100
+                && look.sensitivity <= 100
+                && look.speed <= 100
+                && look.headphone_delay_ms <= 500,
+            "saved visualizer settings are outside supported ranges"
+        );
     }
     Ok(settings)
 }
@@ -2491,7 +2594,11 @@ fn CustomPackCard(
 
 #[component]
 fn VisualizerArt(kind: VisualizerKind, palette: VisualizerPalette) -> Element {
-    let class_name = format!("viz-art viz-{} palette-{}", kind.class_name(), palette.class_name());
+    let class_name = format!(
+        "viz-art viz-{} palette-{}",
+        kind.class_name(),
+        palette.class_name()
+    );
     match kind {
         VisualizerKind::Bars => rsx! { div { class: "{class_name}",
             for (index, height) in [28,42,58,76,91,100,94,82,60,48,55,73,88,96,78,66,74,83,70,58,44,32].into_iter().enumerate() {
@@ -3135,8 +3242,7 @@ mod tests {
 
     use super::{
         Appearance, DEFAULT_VOLUME, SETTINGS_VERSION, Settings, SoundDesignSettings, SwitchProfile,
-        VisualizerSettings,
-        audio_engine_state, output_device_state, visualizer_status,
+        VisualizerSettings, audio_engine_state, output_device_state, visualizer_status,
     };
 
     #[test]
