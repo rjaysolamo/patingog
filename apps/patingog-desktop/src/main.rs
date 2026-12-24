@@ -1293,15 +1293,20 @@ fn App() -> Element {
                                             if name.is_empty() { status.set("Enter a name before saving this look.".to_string()); }
                                             else {
                                                 let mut updated = settings.read().clone();
-                                                let saved = updated.visualizer.snapshot(name.clone());
-                                                if let Some(existing) = updated.visualizer.saved_looks.iter_mut().find(|look| look.name.eq_ignore_ascii_case(&name)) {
-                                                    *existing = saved;
-                                                } else if updated.visualizer.saved_looks.len() >= 12 {
+                                                let exists = updated.visualizer.saved_looks.iter().any(|look| look.name.eq_ignore_ascii_case(&name));
+                                                if !exists && updated.visualizer.saved_looks.len() >= 12 {
                                                     status.set("Saved looks are full. Remove one before adding another.".to_string());
-                                                } else { updated.visualizer.saved_looks.push(saved); }
-                                                match save_settings(updated.clone()) {
-                                                    Ok(()) => { settings.set(updated); status.set(format!("Saved visualizer look: {name}.")); }
-                                                    Err(error) => status.set(format!("Could not save visualizer look: {error:#}")),
+                                                } else {
+                                                    let saved = updated.visualizer.snapshot(name.clone());
+                                                    if let Some(existing) = updated.visualizer.saved_looks.iter_mut().find(|look| look.name.eq_ignore_ascii_case(&name)) {
+                                                        *existing = saved;
+                                                    } else {
+                                                        updated.visualizer.saved_looks.push(saved);
+                                                    }
+                                                    match save_settings(updated.clone()) {
+                                                        Ok(()) => { settings.set(updated); status.set(format!("Saved visualizer look: {name}.")); }
+                                                        Err(error) => status.set(format!("Could not save visualizer look: {error:#}")),
+                                                    }
                                                 }
                                             }
                                         },
@@ -1351,7 +1356,7 @@ fn App() -> Element {
                             }
                         }
                     }
-                    p { class: "visualizer-footnote", "Animated preview only. Live audio analysis is not connected to the output stream yet." }
+                    p { class: "visualizer-footnote", "Animated preview only. Live audio analysis and headphone-delay processing are not connected to the output stream yet." }
                 }
                 div { class: "panel keyboard-visualizer",
                     div { class: "panel-heading",
@@ -2595,7 +2600,7 @@ fn SoundCard(
 #[cfg(test)]
 mod favorite_tests {
     use super::{
-        SETTINGS_VERSION, Settings, SwitchProfile, parse_settings, toggle_profile_favorite,
+        SETTINGS_VERSION, Settings, SwitchProfile, VisualizerSettings, parse_settings, toggle_profile_favorite,
     };
 
     #[test]
@@ -2633,6 +2638,7 @@ mod favorite_tests {
         assert!(settings.favorites.is_empty());
         assert_eq!(settings.output_device, None);
         assert_eq!(settings.appearance, super::Appearance::Dark);
+        assert_eq!(settings.visualizer, VisualizerSettings::default());
         Ok(())
     }
 
@@ -3262,6 +3268,7 @@ mod tests {
             favorites: Vec::new(),
             sound_design: SoundDesignSettings::default(),
             profile_sound_designs: BTreeMap::new(),
+            visualizer: VisualizerSettings::default(),
         };
         let encoded = serde_json::to_string(&settings)?;
         let decoded: Settings = serde_json::from_str(&encoded)?;
