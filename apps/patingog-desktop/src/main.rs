@@ -238,6 +238,70 @@ impl Appearance {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+enum VisualizerKind {
+    #[default] Bars, Wave, Circle, Particles, Ring, Stars, Liquid,
+}
+impl VisualizerKind {
+    const ALL: [Self; 7] = [Self::Bars, Self::Wave, Self::Circle, Self::Particles, Self::Ring, Self::Stars, Self::Liquid];
+    const fn label(self) -> &'static str {
+        match self { Self::Bars => "Bars", Self::Wave => "Wave", Self::Circle => "Circle", Self::Particles => "Particles", Self::Ring => "Ring", Self::Stars => "Stars", Self::Liquid => "Liquid" }
+    }
+    const fn class_name(self) -> &'static str {
+        match self { Self::Bars => "bars", Self::Wave => "wave", Self::Circle => "circle", Self::Particles => "particles", Self::Ring => "ring", Self::Stars => "stars", Self::Liquid => "liquid" }
+    }
+}
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+enum VisualizerPalette { #[default] Sunset, Aurora, Ocean, Mono }
+impl VisualizerPalette {
+    const ALL: [Self; 4] = [Self::Sunset, Self::Aurora, Self::Ocean, Self::Mono];
+    const fn label(self) -> &'static str {
+        match self { Self::Sunset => "Sunset", Self::Aurora => "Aurora", Self::Ocean => "Ocean", Self::Mono => "Mono" }
+    }
+    const fn class_name(self) -> &'static str {
+        match self { Self::Sunset => "sunset", Self::Aurora => "aurora", Self::Ocean => "ocean", Self::Mono => "mono" }
+    }
+}
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+struct SavedVisualizerLook {
+    name: String,
+    kind: VisualizerKind,
+    palette: VisualizerPalette,
+    background_percent: u8,
+    line_thickness: u8,
+    sensitivity: u8,
+    speed: u8,
+    headphone_delay_ms: u16,
+}
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+struct VisualizerSettings {
+    #[serde(default)] kind: VisualizerKind,
+    #[serde(default)] palette: VisualizerPalette,
+    #[serde(default = "default_visualizer_percent")] background_percent: u8,
+    #[serde(default = "default_visualizer_percent")] line_thickness: u8,
+    #[serde(default = "default_visualizer_percent")] sensitivity: u8,
+    #[serde(default = "default_visualizer_percent")] speed: u8,
+    #[serde(default)] headphone_delay_ms: u16,
+    #[serde(default)] saved_looks: Vec<SavedVisualizerLook>,
+}
+const fn default_visualizer_percent() -> u8 { 100 }
+impl Default for VisualizerSettings {
+    fn default() -> Self {
+        Self { kind: VisualizerKind::Bars, palette: VisualizerPalette::Sunset, background_percent: 100, line_thickness: 100, sensitivity: 100, speed: 100, headphone_delay_ms: 0, saved_looks: Vec::new() }
+    }
+}
+impl VisualizerSettings {
+    fn apply_look(&mut self, look: &SavedVisualizerLook) {
+        self.kind = look.kind; self.palette = look.palette; self.background_percent = look.background_percent;
+        self.line_thickness = look.line_thickness; self.sensitivity = look.sensitivity; self.speed = look.speed;
+        self.headphone_delay_ms = look.headphone_delay_ms;
+    }
+    fn snapshot(&self, name: String) -> SavedVisualizerLook {
+        SavedVisualizerLook { name, kind: self.kind, palette: self.palette, background_percent: self.background_percent,
+            line_thickness: self.line_thickness, sensitivity: self.sensitivity, speed: self.speed, headphone_delay_ms: self.headphone_delay_ms }
+    }
+}
+
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 struct Settings {
     #[serde(default = "current_settings_version")]
@@ -255,6 +319,8 @@ struct Settings {
     sound_design: SoundDesignSettings,
     #[serde(default)]
     profile_sound_designs: BTreeMap<SwitchProfile, SoundDesignSettings>,
+    #[serde(default)]
+    visualizer: VisualizerSettings,
 }
 
 const fn current_settings_version() -> u8 {
@@ -284,6 +350,16 @@ fn migrate_settings(mut settings: Settings) -> Result<Settings> {
     validate_sound_design(settings.sound_design)?;
     for design in settings.profile_sound_designs.values().copied() {
         validate_sound_design(design)?;
+    }
+    ensure!(settings.visualizer.background_percent <= 100 && settings.visualizer.line_thickness <= 100
+        && settings.visualizer.sensitivity <= 100 && settings.visualizer.speed <= 100,
+        "visualizer percentages must be between 0 and 100");
+    ensure!(settings.visualizer.headphone_delay_ms <= 500, "headphone delay must be between 0 and 500 ms");
+    ensure!(settings.visualizer.saved_looks.len() <= 12, "at most 12 visualizer looks can be saved");
+    for look in &settings.visualizer.saved_looks {
+        ensure!(!look.name.trim().is_empty() && look.name.len() <= 32, "saved look names must contain 1 to 32 bytes");
+        ensure!(look.background_percent <= 100 && look.line_thickness <= 100 && look.sensitivity <= 100
+            && look.speed <= 100 && look.headphone_delay_ms <= 500, "saved visualizer settings are outside supported ranges");
     }
     Ok(settings)
 }
@@ -389,6 +465,7 @@ impl Default for Settings {
             favorites: Vec::new(),
             sound_design: SoundDesignSettings::default(),
             profile_sound_designs: BTreeMap::new(),
+            visualizer: VisualizerSettings::default(),
         }
     }
 }
@@ -909,6 +986,7 @@ fn App() -> Element {
     let mut export_archive_path = use_signal(String::new);
     let mut import_design_path = use_signal(String::new);
     let mut export_design_path = use_signal(String::new);
+    let mut visualizer_look_name = use_signal(|| "My look".to_string());
     let mut selection_transition = use_signal(|| None::<(StyleTransition<f64>, Instant)>);
     let tray = use_hook(|| {
         create_tray_menu()
@@ -1054,6 +1132,7 @@ fn App() -> Element {
 
     let current = settings.read().clone();
     let current_design = sound_design_for(&current, current.profile);
+    let visualizer = current.visualizer.clone();
     let packs = custom_packs.read().clone();
     let archives = archive_packs.read().clone();
     let devices = available_devices.read().clone();
@@ -1126,6 +1205,153 @@ fn App() -> Element {
                         }
                         span { class: "version", "EARLY ACCESS" }
                     }
+                }
+                div { class: "panel visualizer-studio",
+                    div { class: "panel-heading",
+                        div { h2 { "Visualizer studio" } p { "Choose a visual style, tune its motion, and save your favorite looks." } }
+                        span { class: "diagnostic-state", "7 VISUAL STYLES" }
+                    }
+                    div { class: "visualizer-studio-layout",
+                        div { class: "visualizer-gallery",
+                            for kind in VisualizerKind::ALL {
+                                button {
+                                    class: if visualizer.kind == kind { "visualizer-choice selected" } else { "visualizer-choice" },
+                                    aria_pressed: visualizer.kind == kind,
+                                    onclick: move |_| settings.write().visualizer.kind = kind,
+                                    VisualizerArt { kind: kind, palette: visualizer.palette }
+                                    span { "{kind.label()}" }
+                                }
+                            }
+                        }
+                        div { class: "visualizer-editor",
+                            div {
+                                class: "visualizer-stage",
+                                style: "opacity: {0.25 + (visualizer.background_percent as f64 / 100.0) * 0.75}; --viz-speed: {2.4 - (visualizer.speed as f64 / 100.0) * 1.8}s; --viz-line: {0.8 + (visualizer.line_thickness as f64 / 100.0) * 2.2}px; --viz-scale: {0.7 + (visualizer.sensitivity as f64 / 100.0) * 0.6};",
+                                VisualizerArt { kind: visualizer.kind, palette: visualizer.palette }
+                            }
+                            div { class: "visualizer-stage-caption",
+                                strong { "{visualizer.kind.label()}" }
+                                span { "ANIMATED PREVIEW · {visualizer.palette.label().to_uppercase()}" }
+                            }
+                            div { class: "visualizer-controls",
+                                div { class: "visualizer-control-group palette-group",
+                                    label { "Color" }
+                                    div { class: "palette-options",
+                                        for palette in VisualizerPalette::ALL {
+                                            button {
+                                                class: if visualizer.palette == palette { "palette-swatch selected palette-{palette.class_name()}" } else { "palette-swatch palette-{palette.class_name()}" },
+                                                aria_label: "{palette.label()} color palette",
+                                                aria_pressed: visualizer.palette == palette,
+                                                onclick: move |_| settings.write().visualizer.palette = palette,
+                                            }
+                                        }
+                                    }
+                                }
+                                div { class: "visualizer-control-grid",
+                                    div { class: "visualizer-control-group",
+                                        label { "Background" } strong { "{visualizer.background_percent}%" }
+                                        input { r#type: "range", min: "0", max: "100", value: "{visualizer.background_percent}", aria_label: "Visualizer background opacity",
+                                            oninput: move |event| if let Ok(value) = event.value().parse::<u8>() { settings.write().visualizer.background_percent = value.min(100); }
+                                        }
+                                    }
+                                    div { class: "visualizer-control-group",
+                                        label { "Line thickness" } strong { "{visualizer.line_thickness}%" }
+                                        input { r#type: "range", min: "0", max: "100", value: "{visualizer.line_thickness}", aria_label: "Visualizer line thickness",
+                                            oninput: move |event| if let Ok(value) = event.value().parse::<u8>() { settings.write().visualizer.line_thickness = value.min(100); }
+                                        }
+                                    }
+                                    div { class: "visualizer-control-group",
+                                        label { "Sensitivity" } strong { "{visualizer.sensitivity}%" }
+                                        input { r#type: "range", min: "0", max: "100", value: "{visualizer.sensitivity}", aria_label: "Visualizer sensitivity",
+                                            oninput: move |event| if let Ok(value) = event.value().parse::<u8>() { settings.write().visualizer.sensitivity = value.min(100); }
+                                        }
+                                    }
+                                    div { class: "visualizer-control-group",
+                                        label { "Speed" } strong { "{visualizer.speed}%" }
+                                        input { r#type: "range", min: "0", max: "100", value: "{visualizer.speed}", aria_label: "Visualizer animation speed",
+                                            oninput: move |event| if let Ok(value) = event.value().parse::<u8>() { settings.write().visualizer.speed = value.min(100); }
+                                        }
+                                    }
+                                    div { class: "visualizer-control-group",
+                                        label { "Headphone delay" } strong { "{visualizer.headphone_delay_ms} ms" }
+                                        input { r#type: "range", min: "0", max: "500", step: "5", value: "{visualizer.headphone_delay_ms}", aria_label: "Headphone audio delay",
+                                            oninput: move |event| if let Ok(value) = event.value().parse::<u16>() { settings.write().visualizer.headphone_delay_ms = value.min(500); }
+                                        }
+                                    }
+                                }
+                            }
+                            div { class: "saved-looks",
+                                div { class: "saved-looks-heading" strong { "Saved looks" } span { "{visualizer.saved_looks.len()} / 12" } }
+                                div { class: "save-look-row",
+                                    input { r#type: "text", maxlength: "32", placeholder: "Name this look", aria_label: "Saved visualizer look name",
+                                        value: "{visualizer_look_name}", oninput: move |event| visualizer_look_name.set(event.value()),
+                                    }
+                                    button {
+                                        class: "device-refresh-button",
+                                        onclick: move |_| {
+                                            let name = visualizer_look_name.read().trim().to_string();
+                                            if name.is_empty() { status.set("Enter a name before saving this look.".to_string()); }
+                                            else {
+                                                let mut updated = settings.read().clone();
+                                                let saved = updated.visualizer.snapshot(name.clone());
+                                                if let Some(existing) = updated.visualizer.saved_looks.iter_mut().find(|look| look.name.eq_ignore_ascii_case(&name)) {
+                                                    *existing = saved;
+                                                } else if updated.visualizer.saved_looks.len() >= 12 {
+                                                    status.set("Saved looks are full. Remove one before adding another.".to_string());
+                                                } else { updated.visualizer.saved_looks.push(saved); }
+                                                match save_settings(updated.clone()) {
+                                                    Ok(()) => { settings.set(updated); status.set(format!("Saved visualizer look: {name}.")); }
+                                                    Err(error) => status.set(format!("Could not save visualizer look: {error:#}")),
+                                                }
+                                            }
+                                        },
+                                        "＋ Save look"
+                                    }
+                                }
+                                if visualizer.saved_looks.is_empty() {
+                                    p { class: "saved-looks-empty", "Your saved visualizer presets will appear here." }
+                                } else {
+                                    div { class: "saved-look-list",
+                                        for look in visualizer.saved_looks.iter() {
+                                            div { class: "saved-look-item",
+                                                button {
+                                                    class: "saved-look-load",
+                                                    onclick: {
+                                                        let look = look.clone();
+                                                        move |_| {
+                                                            let mut updated = settings.read().clone();
+                                                            updated.visualizer.apply_look(&look);
+                                                            match save_settings(updated.clone()) {
+                                                                Ok(()) => { settings.set(updated); status.set(format!("Loaded visualizer look: {}.", look.name)); }
+                                                                Err(error) => status.set(format!("Could not load visualizer look: {error:#}")),
+                                                            }
+                                                        }
+                                                    },
+                                                    "{look.name}"
+                                                }
+                                                button {
+                                                    class: "saved-look-remove", aria_label: "Remove {look.name}",
+                                                    onclick: {
+                                                        let name = look.name.clone();
+                                                        move |_| {
+                                                            let mut updated = settings.read().clone();
+                                                            updated.visualizer.saved_looks.retain(|saved| saved.name != name);
+                                                            match save_settings(updated.clone()) {
+                                                                Ok(()) => { settings.set(updated); status.set(format!("Removed saved look: {name}.")); }
+                                                                Err(error) => status.set(format!("Could not remove saved look: {error:#}")),
+                                                            }
+                                                        }
+                                                    },
+                                                    "×"
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    p { class: "visualizer-footnote", "Animated preview only. Live audio analysis is not connected to the output stream yet." }
                 }
                 div { class: "panel keyboard-visualizer",
                     div { class: "panel-heading",
@@ -2258,6 +2484,32 @@ fn CustomPackCard(
     }
 }
 
+#[component]
+fn VisualizerArt(kind: VisualizerKind, palette: VisualizerPalette) -> Element {
+    let class_name = format!("viz-art viz-{} palette-{}", kind.class_name(), palette.class_name());
+    match kind {
+        VisualizerKind::Bars => rsx! { div { class: "{class_name}",
+            for (index, height) in [28,42,58,76,91,100,94,82,60,48,55,73,88,96,78,66,74,83,70,58,44,32].into_iter().enumerate() {
+                span { style: "--bar:{height}%; --i:{index};" }
+            }
+        } },
+        VisualizerKind::Wave => rsx! { div { class: "{class_name}",
+            span { style: "--tilt:-5deg;" } span { style: "--tilt:4deg;" } span { style: "--tilt:-2deg;" }
+        } },
+        VisualizerKind::Circle => rsx! { div { class: "{class_name}",
+            for index in 0..40 { span { style: "transform:rotate({index as f64 * 9.0}deg) translateY(-27px);" } }
+        } },
+        VisualizerKind::Particles => rsx! { div { class: "{class_name}",
+            for index in 0..34 { span { style: "left:{(index*37+9)%96}%; top:{(index*53+11)%88}%; --dot:{2+index%4}px; animation-delay:-{index*43}ms;" } }
+        } },
+        VisualizerKind::Ring => rsx! { div { class: "{class_name}" } },
+        VisualizerKind::Stars => rsx! { div { class: "{class_name}",
+            for index in 0..18 { span { style: "--angle:{index as f64*20.0}deg; animation-delay:-{index*55}ms;" } }
+        } },
+        VisualizerKind::Liquid => rsx! { div { class: "{class_name}" } },
+    }
+}
+
 fn select_profile(
     profile: SwitchProfile,
     mut settings: Signal<Settings>,
@@ -2760,6 +3012,82 @@ footer { margin-top: 24px; }
 @media (max-width: 900px) { .app-shell { --section-gap: 22px; } .content { padding: 32px 24px; } }
 @media (max-width: 680px) { .app-shell { --section-gap: 18px; --panel-padding: 18px; --control-gap: 12px; } .content { padding: 24px 16px; } .content > header { flex-wrap: wrap; gap: 14px; } .header-actions { align-items: center; flex-direction: row; flex-wrap: wrap; } .panel-heading { align-items: flex-start; } }
 
+
+/* Visualizer Studio */
+.visualizer-studio-layout { display:grid; grid-template-columns:minmax(240px,.9fr) minmax(300px,1.2fr); gap:20px; margin-top:18px; }
+.visualizer-gallery { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; align-content:start; }
+.visualizer-choice { min-width:0; display:flex; flex-direction:column; gap:8px; padding:8px; color:var(--theme-text); background:#171b22; border:1px solid var(--theme-border); border-radius:12px; cursor:pointer; text-align:left; transition:border-color 180ms ease,background 180ms ease,transform 180ms ease; }
+.visualizer-choice:hover { transform:translateY(-2px); border-color:var(--theme-accent); }
+.visualizer-choice.selected { border-color:var(--theme-accent); background:color-mix(in srgb,var(--theme-accent) 12%,var(--theme-surface)); box-shadow:0 0 0 1px color-mix(in srgb,var(--theme-accent) 16%,transparent); }
+.visualizer-choice>span:last-child { padding:0 3px 2px; font-size:10px; font-weight:750; }
+.visualizer-editor { min-width:0; }
+.visualizer-stage { height:170px; display:grid; place-items:center; overflow:hidden; border-radius:13px; background:radial-gradient(ellipse at center,rgba(255,255,255,.075),transparent 66%),#101319; border:1px solid rgba(255,255,255,.07); }
+.visualizer-stage .viz-art { width:88%; height:82%; }
+.visualizer-stage-caption { display:flex; align-items:center; justify-content:space-between; gap:12px; margin:10px 2px 18px; }
+.visualizer-stage-caption strong { color:var(--theme-text); font-size:12px; }
+.visualizer-stage-caption span { color:var(--theme-muted); font-size:8px; font-weight:800; letter-spacing:1px; }
+.visualizer-controls,.saved-looks { padding:14px; border:1px solid var(--theme-border); border-radius:12px; background:color-mix(in srgb,var(--theme-surface) 88%,transparent); }
+.visualizer-control-group { display:grid; grid-template-columns:1fr auto; align-items:center; gap:8px 14px; min-width:0; }
+.visualizer-control-group label { color:var(--theme-text); font-size:10px; font-weight:650; }
+.visualizer-control-group strong { color:var(--theme-muted); font-size:10px; font-variant-numeric:tabular-nums; }
+.visualizer-control-group input { grid-column:1/-1; width:100%; accent-color:var(--theme-accent); }
+.palette-group { display:block; margin-bottom:16px; }
+.palette-options { display:flex; align-items:center; gap:9px; margin-top:9px; }
+.palette-swatch { width:23px; height:23px; padding:0; border:2px solid transparent; border-radius:50%; cursor:pointer; }
+.palette-swatch.selected { outline:2px solid var(--theme-accent); outline-offset:3px; }
+.palette-sunset { background:linear-gradient(135deg,#ed9a9e,#d6c4a4,#9a8acb); }
+.palette-aurora { background:linear-gradient(135deg,#86c8bb,#9e9bd5,#c0d79a); }
+.palette-ocean { background:linear-gradient(135deg,#75a9dc,#8bd5d0,#7287bd); }
+.palette-mono { background:linear-gradient(135deg,#f0f1f4,#a4acb9,#59616f); }
+.visualizer-control-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px 18px; }
+.saved-looks { margin-top:16px; }
+.saved-looks-heading { display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; }
+.saved-looks-heading strong { font-size:11px; }
+.saved-looks-heading span,.saved-looks-empty { color:var(--theme-muted); font-size:9px; }
+.save-look-row { display:flex; gap:8px; }
+.save-look-row input { flex:1; min-width:0; padding:9px 10px; color:var(--theme-text); background:var(--theme-bg); border:1px solid var(--theme-border); border-radius:7px; font:inherit; font-size:10px; }
+.saved-look-list { display:flex; flex-wrap:wrap; gap:7px; margin-top:10px; }
+.saved-look-item { display:flex; align-items:center; overflow:hidden; border:1px solid var(--theme-border); border-radius:7px; }
+.saved-look-load,.saved-look-remove { padding:7px 9px; color:var(--theme-text); background:transparent; border:0; font:inherit; font-size:9px; cursor:pointer; }
+.saved-look-remove { border-left:1px solid var(--theme-border); color:#d98b91; font-size:14px; }
+.visualizer-footnote { margin:12px 2px 0; color:var(--theme-muted); font-size:9px; line-height:1.5; }
+.viz-art { position:relative; display:flex; align-items:center; justify-content:center; overflow:hidden; min-height:72px; border-radius:9px; }
+.viz-art.palette-sunset { --viz-a:#e5a2b6; --viz-b:#b9a5dc; --viz-c:#e4d3ad; }
+.viz-art.palette-aurora { --viz-a:#83c9b6; --viz-b:#b6a4df; --viz-c:#d4d99a; }
+.viz-art.palette-ocean { --viz-a:#78aee0; --viz-b:#9acfd2; --viz-c:#8d91d0; }
+.viz-art.palette-mono { --viz-a:#d6dbe4; --viz-b:#9aa5b4; --viz-c:#eef0f4; }
+.viz-bars { gap:3px; }
+.viz-bars span { width:3px; height:calc(var(--bar)*var(--viz-scale,1)); max-height:88%; border-radius:8px; background:linear-gradient(180deg,var(--viz-c),var(--viz-a)); box-shadow:0 0 10px color-mix(in srgb,var(--viz-a) 20%,transparent); animation:viz-bar var(--viz-speed,1.1s) ease-in-out infinite alternate; animation-delay:calc(var(--i)*-35ms); }
+@keyframes viz-bar { from { transform:scaleY(.45); opacity:.55; } to { transform:scaleY(1); opacity:1; } }
+.viz-wave span { position:absolute; width:100%; height:32%; border:var(--viz-line,2px) solid transparent; border-top-color:var(--viz-a); border-radius:50%; transform:rotate(var(--tilt)); filter:drop-shadow(0 0 7px color-mix(in srgb,var(--viz-a) 30%,transparent)); animation:viz-wave var(--viz-speed,2s) ease-in-out infinite alternate; }
+.viz-wave span:nth-child(2) { width:85%; border-top-color:var(--viz-b); animation-delay:-.7s; }
+.viz-wave span:nth-child(3) { width:70%; border-top-color:var(--viz-c); animation-delay:-1.1s; }
+@keyframes viz-wave { to { transform:translateY(9px) rotate(calc(var(--tilt)*-1)); } }
+.viz-circle span { position:absolute; left:50%; top:50%; width:3px; height:14px; margin:-7px 0 0 -1.5px; border-radius:5px; background:linear-gradient(var(--viz-a),var(--viz-b)); transform-origin:center; animation:viz-circle var(--viz-speed,1.5s) ease-in-out infinite alternate; }
+@keyframes viz-circle { to { opacity:.45; scale:.72; } }
+.viz-particles span { position:absolute; width:var(--dot); height:var(--dot); border-radius:50%; background:var(--viz-b); box-shadow:0 0 9px color-mix(in srgb,var(--viz-c) 60%,transparent); animation:viz-particle var(--viz-speed,2s) ease-in-out infinite alternate; }
+@keyframes viz-particle { to { opacity:.2; transform:translate(5px,-7px) scale(.65); } }
+.viz-ring:before,.viz-ring:after { content:""; position:absolute; width:56px; height:56px; border:var(--viz-line,2px) solid var(--viz-a); border-radius:42% 58% 60% 40%; box-shadow:0 0 16px color-mix(in srgb,var(--viz-a) 28%,transparent); animation:viz-ring var(--viz-speed,2s) ease-in-out infinite alternate; }
+.viz-ring:after { width:68px; height:62px; border-color:var(--viz-b); animation-delay:-.6s; }
+@keyframes viz-ring { to { border-radius:58% 42% 38% 62%; transform:rotate(28deg) scale(1.12); } }
+.viz-stars span { position:absolute; width:2px; height:30px; border-radius:4px; background:linear-gradient(transparent,var(--viz-a),transparent); transform:rotate(var(--angle)) translateY(-28px); animation:viz-star var(--viz-speed,1.8s) ease-in-out infinite alternate; }
+@keyframes viz-star { to { opacity:.25; transform:rotate(var(--angle)) translateY(-38px) scaleY(.5); } }
+.viz-liquid:before { content:""; position:absolute; width:115%; height:42%; left:-7%; top:31%; background:linear-gradient(90deg,var(--viz-a),var(--viz-b),var(--viz-c)); border-radius:45% 55% 35% 65%/55% 35% 65% 45%; filter:drop-shadow(0 5px 12px color-mix(in srgb,var(--viz-a) 24%,transparent)); animation:viz-liquid var(--viz-speed,2s) ease-in-out infinite alternate; }
+@keyframes viz-liquid { to { border-radius:58% 42% 62% 38%/40% 62% 38% 60%; transform:translateY(5px) scaleX(.96); } }
+.visualizer-stage .viz-bars span { width:5px; }
+.visualizer-stage .viz-circle span { height:22px; margin-top:-11px; }
+.visualizer-stage .viz-ring:before { width:82px; height:82px; }
+.visualizer-stage .viz-ring:after { width:98px; height:90px; }
+.visualizer-stage .viz-stars span { height:54px; }
+.theme-light .visualizer-choice,.theme-light .visualizer-controls,.theme-light .saved-looks { background:#f7f9fc; border-color:#dce3ec; }
+.theme-light .visualizer-choice { color:#273346; }
+.theme-light .visualizer-choice.selected { background:#eaf1e2; border-color:#78965b; }
+.theme-light .visualizer-stage { background:radial-gradient(ellipse at center,rgba(100,120,150,.13),transparent 66%),#e9edf3; border-color:#d7dfe9; }
+.theme-light .visualizer-stage-caption strong,.theme-light .saved-looks-heading strong { color:#273346; }
+.theme-light .save-look-row input { color:#273346; background:#fff; border-color:#d8e0e9; }
+@media(max-width:820px) { .visualizer-studio-layout { grid-template-columns:1fr; } .visualizer-gallery { grid-template-columns:repeat(4,minmax(0,1fr)); } }
+@media(max-width:560px) { .visualizer-gallery { grid-template-columns:repeat(2,minmax(0,1fr)); } .visualizer-control-grid { grid-template-columns:1fr; } .save-look-row { flex-direction:column; } }
+@media(prefers-reduced-motion:reduce) { .viz-art *,.viz-art:before,.viz-art:after { animation:none!important; } }
 "#;
 
 fn visualizer_status(is_running: bool, is_starting: bool) -> &'static str {
@@ -2909,6 +3237,7 @@ mod tests {
                 favorites: Vec::new(),
                 sound_design: SoundDesignSettings::default(),
                 profile_sound_designs: BTreeMap::new(),
+                visualizer: VisualizerSettings::default(),
             }
         );
     }
