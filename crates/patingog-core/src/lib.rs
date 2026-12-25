@@ -305,14 +305,6 @@ pub fn render_key_sound(
         SwitchProfile::ToggleSwitch => 230.0,
         SwitchProfile::GadgetButtons => 1_580.0,
         SwitchProfile::ArcadeButtons => 760.0,
-        SwitchProfile::NuphyHalo75V2 => 0.31,
-        SwitchProfile::LeobogHi75 => 0.46,
-        SwitchProfile::Uhk60 => 0.26,
-        SwitchProfile::Ps5Buttons => 0.25,
-        SwitchProfile::SteamDeckButtons => 0.30,
-        SwitchProfile::ToggleSwitch => 0.50,
-        SwitchProfile::GadgetButtons => 0.22,
-        SwitchProfile::ArcadeButtons => 0.44,
         SwitchProfile::Silent => 0.0,
     };
     let amplitude = match profile {
@@ -335,6 +327,14 @@ pub fn render_key_sound(
         SwitchProfile::Spacebar => 0.52,
         SwitchProfile::Aurora => 0.22,
         SwitchProfile::Voltage => 0.40,
+        SwitchProfile::NuphyHalo75V2 => 0.31,
+        SwitchProfile::LeobogHi75 => 0.46,
+        SwitchProfile::Uhk60 => 0.26,
+        SwitchProfile::Ps5Buttons => 0.25,
+        SwitchProfile::SteamDeckButtons => 0.30,
+        SwitchProfile::ToggleSwitch => 0.50,
+        SwitchProfile::GadgetButtons => 0.22,
+        SwitchProfile::ArcadeButtons => 0.44,
         SwitchProfile::Silent => 0.0,
     };
     let release_scale = if action == KeyAction::Release {
