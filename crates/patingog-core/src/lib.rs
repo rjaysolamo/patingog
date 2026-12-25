@@ -405,7 +405,11 @@ pub fn render_key_sound(
                     * amplitude
             }
             SwitchProfile::NuphyHalo75V2 => {
-                (base_tone * 0.62 + (phase * 1.8).sin() * 0.28 + (phase * 0.45).sin() * 0.10) * decay * amplitude
+                (base_tone * 0.62
+                    + (phase * 1.8).sin() * 0.28
+                    + (phase * 0.45).sin() * 0.10)
+                    * decay
+                    * amplitude
             }
             SwitchProfile::LeobogHi75 => {
                 (base_tone * 0.55 + (phase * 0.5).sin() * 0.45) * decay * amplitude
@@ -592,6 +596,32 @@ mod tests {
         assert!(voltage.samples().iter().any(|sample| sample.abs() > 0.01));
         assert_ne!(aurora.samples(), voltage.samples());
         assert_eq!(aurora.sample_rate(), voltage.sample_rate());
+        Ok(())
+    }
+
+    #[test]
+    fn new_hardware_and_controller_profiles_render_distinct_sounds() -> anyhow::Result<()> {
+        let profiles = [
+            SwitchProfile::NuphyHalo75V2,
+            SwitchProfile::LeobogHi75,
+            SwitchProfile::Uhk60,
+            SwitchProfile::Ps5Buttons,
+            SwitchProfile::SteamDeckButtons,
+            SwitchProfile::ToggleSwitch,
+            SwitchProfile::GadgetButtons,
+            SwitchProfile::ArcadeButtons,
+        ];
+        let buffers = profiles
+            .map(|profile| render_key_sound(profile, KeyAction::Press, 44_100))
+            .into_iter()
+            .collect::<anyhow::Result<Vec<_>>>()?;
+
+        for (index, left) in buffers.iter().enumerate() {
+            for right in buffers.iter().skip(index + 1) {
+                assert_ne!(left.samples(), right.samples());
+            }
+        }
+
         Ok(())
     }
 
