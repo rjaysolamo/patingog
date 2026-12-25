@@ -40,6 +40,14 @@ pub enum SoundPack {
     Spacebar,
     Aurora,
     Voltage,
+    NuphyHalo75V2,
+    LeobogHi75,
+    Uhk60,
+    Ps5Buttons,
+    SteamDeckButtons,
+    ToggleSwitch,
+    GadgetButtons,
+    ArcadeButtons,
     Silent,
 }
 
@@ -65,6 +73,14 @@ impl SoundPack {
         Self::Spacebar,
         Self::Aurora,
         Self::Voltage,
+        Self::NuphyHalo75V2,
+        Self::LeobogHi75,
+        Self::Uhk60,
+        Self::Ps5Buttons,
+        Self::SteamDeckButtons,
+        Self::ToggleSwitch,
+        Self::GadgetButtons,
+        Self::ArcadeButtons,
         Self::Silent,
     ];
 
@@ -91,6 +107,14 @@ impl SoundPack {
             Self::Spacebar => "Spacebar",
             Self::Aurora => "Aurora",
             Self::Voltage => "Voltage",
+            Self::NuphyHalo75V2 => "NuPhy Halo75 V2",
+            Self::LeobogHi75 => "LEOBOG HI75",
+            Self::Uhk60 => "UHK 60",
+            Self::Ps5Buttons => "PS5 Controller Buttons",
+            Self::SteamDeckButtons => "Steam Deck Buttons",
+            Self::ToggleSwitch => "Toggle Switches",
+            Self::GadgetButtons => "Gadget Buttons",
+            Self::ArcadeButtons => "Arcade Buttons",
             Self::Silent => "Silent",
         }
     }
@@ -118,6 +142,14 @@ impl SoundPack {
             Self::Spacebar => "Deep, weighty spacebar thump",
             Self::Aurora => "Airy, shimmering glass-like tones",
             Self::Voltage => "Punchy electronic pulse with a sharp attack",
+            Self::NuphyHalo75V2 => "Balanced, cushioned mechanical keystrokes with a bright top-out",
+            Self::LeobogHi75 => "Deep, weighty keystrokes with a firm tactile clack",
+            Self::Uhk60 => "Compact, crisp mechanical taps with a restrained resonance",
+            Self::Ps5Buttons => "Short, clean controller-button chirps",
+            Self::SteamDeckButtons => "Firm handheld-controller clicks with a muted return",
+            Self::ToggleSwitch => "A deliberate two-stage mechanical toggle clack",
+            Self::GadgetButtons => "Compact electronic button ticks with a bright transient",
+            Self::ArcadeButtons => "Punchy arcade cabinet button snaps with a firm return",
             Self::Silent => "No keyboard sound",
         }
     }
@@ -145,6 +177,14 @@ impl SoundPack {
             Self::Spacebar => SwitchProfile::Spacebar,
             Self::Aurora => SwitchProfile::Aurora,
             Self::Voltage => SwitchProfile::Voltage,
+            Self::NuphyHalo75V2 => SwitchProfile::NuphyHalo75V2,
+            Self::LeobogHi75 => SwitchProfile::LeobogHi75,
+            Self::Uhk60 => SwitchProfile::Uhk60,
+            Self::Ps5Buttons => SwitchProfile::Ps5Buttons,
+            Self::SteamDeckButtons => SwitchProfile::SteamDeckButtons,
+            Self::ToggleSwitch => SwitchProfile::ToggleSwitch,
+            Self::GadgetButtons => SwitchProfile::GadgetButtons,
+            Self::ArcadeButtons => SwitchProfile::ArcadeButtons,
             Self::Silent => SwitchProfile::Silent,
         }
     }

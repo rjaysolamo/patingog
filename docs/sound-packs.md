@@ -6,19 +6,20 @@ This deliberately keeps custom presets on the existing bounded synthesis path. V
 
 ## Built-in synthesized profiles
 
-The built-in catalog includes twenty profiles. Two additional profiles are available:
+The built-in catalog includes twenty-eight profiles. In addition to the general mechanical and synthesized styles, the catalog includes hardware-inspired and controller-button profiles:
 
-- **Aurora** (`aurora`): an airy, glass-like sound built from a gently rising multi-harmonic shimmer.
-- **Voltage** (`voltage`): a punchy electronic sound built from a square-like pulse, a tonal body, and a short attack transient.
+- **Aurora** (`aurora`): airy, glass-like tones with a rising multi-harmonic shimmer.
+- **Voltage** (`voltage`): a punchy electronic pulse with a short attack transient.
+- **NuPhy Halo75 V2** (`nuphy-halo75-v2`): balanced, cushioned keystrokes with a bright top-out.
+- **LEOBOG HI75** (`leobog-hi75`): deep, weighty keystrokes with a firm tactile clack.
+- **UHK 60** (`uhk-60`): compact, crisp mechanical taps with restrained resonance.
+- **PS5 controller buttons** (`ps5-buttons`): short, clean controller-button chirps.
+- **Steam Deck buttons** (`steam-deck-buttons`): firm handheld-controller clicks with a muted return.
+- **Toggle switches** (`toggle-switch`): a deliberate two-stage mechanical clack.
+- **Gadget buttons** (`gadget-buttons`): compact electronic ticks with a bright transient.
+- **Arcade buttons** (`arcade-buttons`): punchy cabinet-button snaps with a firm return.
 
-Both profiles are synthesized locally by `patingog-core`; they do not require downloaded recordings or external assets. They support separate press and release sounds, the existing pitch/ADSR designer, favorites, and CLI previews.
-
-Preview either profile as a WAV file:
-
-```sh
-cargo run -p patingog-cli -- preview --profile aurora --output aurora.wav
-cargo run -p patingog-cli -- preview --profile voltage --output voltage.wav
-```
+All built-in profiles are synthesized locally by `patingog-core`; they do not require downloaded recordings or external assets. Each supports separate press and release sounds, the existing pitch/ADSR designer, favorites, and CLI previews.
 
 ## Manifest format
 

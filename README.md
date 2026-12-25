@@ -11,8 +11,9 @@ PATINGOG is a free, open-source, Rust-powered mechanical keyboard sound engine f
 ## Current implementation
 
 - Pure Rust sound synthesis in patingog-core, with an opt-in sound-design API for bounded pitch and ADSR envelope controls.
-- Twenty selectable synthesized sound packs: Linear, Brown Switch, Blue Switch, Creamy, Thock, Typewriter, Tak-Ta-Tak, Marble, Rain, Pop, Foam, Ceramic, Resonant, Crisp, Bubble, Arcade, Spacebar, Aurora, Voltage, and Silent.
+- Twenty-eight selectable synthesized sound packs: Linear, Brown Switch, Blue Switch, Creamy, Thock, Typewriter, Tak-Ta-Tak, Marble, Rain, Pop, Foam, Ceramic, Resonant, Crisp, Bubble, Arcade, Spacebar, Aurora, Voltage, and Silent.
 - A reusable `patingog-sounds` catalog crate shared by application frontends.
+- Hardware-inspired profiles for NuPhy Halo75 V2, LEOBOG HI75, and UHK 60, plus distinct PS5 and Steam Deck controller-button, toggle-switch, gadget-button, and arcade-button sounds.
 - Sound previews that do not require keyboard monitoring; selected profiles can be changed live during an active session.
 - Press and release sound generation.
 - CLI for exporting 16-bit PCM WAV previews.
@@ -50,6 +51,14 @@ cargo run -p patingog-cli -- play --profile ceramic
 cargo run -p patingog-cli -- play --profile spacebar
 cargo run -p patingog-cli -- play --profile aurora
 cargo run -p patingog-cli -- play --profile voltage
+cargo run -p patingog-cli -- play --profile nuphy-halo75-v2
+cargo run -p patingog-cli -- play --profile leobog-hi75
+cargo run -p patingog-cli -- play --profile uhk-60
+cargo run -p patingog-cli -- play --profile ps5-buttons
+cargo run -p patingog-cli -- play --profile steam-deck-buttons
+cargo run -p patingog-cli -- play --profile toggle-switch
+cargo run -p patingog-cli -- play --profile gadget-buttons
+cargo run -p patingog-cli -- play --profile arcade-buttons
 ```
 
 Export a WAV preview:

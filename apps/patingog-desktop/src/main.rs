@@ -50,6 +50,14 @@ enum SwitchProfile {
     Spacebar,
     Aurora,
     Voltage,
+    NuphyHalo75V2,
+    LeobogHi75,
+    Uhk60,
+    Ps5Buttons,
+    SteamDeckButtons,
+    ToggleSwitch,
+    GadgetButtons,
+    ArcadeButtons,
     Silent,
 }
 
@@ -347,6 +355,14 @@ impl SwitchProfile {
             Self::Spacebar => SoundPack::Spacebar,
             Self::Aurora => SoundPack::Aurora,
             Self::Voltage => SoundPack::Voltage,
+            Self::NuphyHalo75V2 => SoundPack::NuphyHalo75V2,
+            Self::LeobogHi75 => SoundPack::LeobogHi75,
+            Self::Uhk60 => SoundPack::Uhk60,
+            Self::Ps5Buttons => SoundPack::Ps5Buttons,
+            Self::SteamDeckButtons => SoundPack::SteamDeckButtons,
+            Self::ToggleSwitch => SoundPack::ToggleSwitch,
+            Self::GadgetButtons => SoundPack::GadgetButtons,
+            Self::ArcadeButtons => SoundPack::ArcadeButtons,
             Self::Silent => SoundPack::Silent,
         }
     }
@@ -372,6 +388,14 @@ impl SwitchProfile {
             Self::Spacebar => AudioProfile::Spacebar,
             Self::Aurora => AudioProfile::Aurora,
             Self::Voltage => AudioProfile::Voltage,
+            Self::NuphyHalo75V2 => AudioProfile::NuphyHalo75V2,
+            Self::LeobogHi75 => AudioProfile::LeobogHi75,
+            Self::Uhk60 => AudioProfile::Uhk60,
+            Self::Ps5Buttons => AudioProfile::Ps5Buttons,
+            Self::SteamDeckButtons => AudioProfile::SteamDeckButtons,
+            Self::ToggleSwitch => AudioProfile::ToggleSwitch,
+            Self::GadgetButtons => AudioProfile::GadgetButtons,
+            Self::ArcadeButtons => AudioProfile::ArcadeButtons,
             Self::Silent => AudioProfile::Silent,
         }
     }
@@ -1261,6 +1285,30 @@ fn App() -> Element {
                         if !favorites_only() || current.favorites.contains(&SwitchProfile::Voltage) {
                             SoundCard { title: "Voltage", description: "Punchy electronic pulse with a sharp attack", selected: current.profile == SwitchProfile::Voltage, favorited: current.favorites.contains(&SwitchProfile::Voltage), motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::Voltage, settings, command_sender, status, selection_transition, selection_motion), onfavorite: move |_| toggle_favorite(SwitchProfile::Voltage, settings, status) }
                         }
+                        if !favorites_only() || current.favorites.contains(&SwitchProfile::NuphyHalo75V2) {
+                            SoundCard { title: "NuPhy Halo75 V2", description: "Balanced, cushioned mechanical keystrokes with a bright top-out", selected: current.profile == SwitchProfile::NuphyHalo75V2, favorited: current.favorites.contains(&SwitchProfile::NuphyHalo75V2), motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::NuphyHalo75V2, settings, command_sender, status, selection_transition, selection_motion), onfavorite: move |_| toggle_favorite(SwitchProfile::NuphyHalo75V2, settings, status) }
+                        }
+                        if !favorites_only() || current.favorites.contains(&SwitchProfile::LeobogHi75) {
+                            SoundCard { title: "LEOBOG HI75", description: "Deep, weighty keystrokes with a firm tactile clack", selected: current.profile == SwitchProfile::LeobogHi75, favorited: current.favorites.contains(&SwitchProfile::LeobogHi75), motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::LeobogHi75, settings, command_sender, status, selection_transition, selection_motion), onfavorite: move |_| toggle_favorite(SwitchProfile::LeobogHi75, settings, status) }
+                        }
+                        if !favorites_only() || current.favorites.contains(&SwitchProfile::Uhk60) {
+                            SoundCard { title: "UHK 60", description: "Compact, crisp mechanical taps with a restrained resonance", selected: current.profile == SwitchProfile::Uhk60, favorited: current.favorites.contains(&SwitchProfile::Uhk60), motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::Uhk60, settings, command_sender, status, selection_transition, selection_motion), onfavorite: move |_| toggle_favorite(SwitchProfile::Uhk60, settings, status) }
+                        }
+                        if !favorites_only() || current.favorites.contains(&SwitchProfile::Ps5Buttons) {
+                            SoundCard { title: "PS5 Controller Buttons", description: "Short, clean controller-button chirps", selected: current.profile == SwitchProfile::Ps5Buttons, favorited: current.favorites.contains(&SwitchProfile::Ps5Buttons), motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::Ps5Buttons, settings, command_sender, status, selection_transition, selection_motion), onfavorite: move |_| toggle_favorite(SwitchProfile::Ps5Buttons, settings, status) }
+                        }
+                        if !favorites_only() || current.favorites.contains(&SwitchProfile::SteamDeckButtons) {
+                            SoundCard { title: "Steam Deck Buttons", description: "Firm handheld-controller clicks with a muted return", selected: current.profile == SwitchProfile::SteamDeckButtons, favorited: current.favorites.contains(&SwitchProfile::SteamDeckButtons), motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::SteamDeckButtons, settings, command_sender, status, selection_transition, selection_motion), onfavorite: move |_| toggle_favorite(SwitchProfile::SteamDeckButtons, settings, status) }
+                        }
+                        if !favorites_only() || current.favorites.contains(&SwitchProfile::ToggleSwitch) {
+                            SoundCard { title: "Toggle Switches", description: "A deliberate two-stage mechanical toggle clack", selected: current.profile == SwitchProfile::ToggleSwitch, favorited: current.favorites.contains(&SwitchProfile::ToggleSwitch), motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::ToggleSwitch, settings, command_sender, status, selection_transition, selection_motion), onfavorite: move |_| toggle_favorite(SwitchProfile::ToggleSwitch, settings, status) }
+                        }
+                        if !favorites_only() || current.favorites.contains(&SwitchProfile::GadgetButtons) {
+                            SoundCard { title: "Gadget Buttons", description: "Compact electronic button ticks with a bright transient", selected: current.profile == SwitchProfile::GadgetButtons, favorited: current.favorites.contains(&SwitchProfile::GadgetButtons), motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::GadgetButtons, settings, command_sender, status, selection_transition, selection_motion), onfavorite: move |_| toggle_favorite(SwitchProfile::GadgetButtons, settings, status) }
+                        }
+                        if !favorites_only() || current.favorites.contains(&SwitchProfile::ArcadeButtons) {
+                            SoundCard { title: "Arcade Buttons", description: "Punchy arcade cabinet button snaps with a firm return", selected: current.profile == SwitchProfile::ArcadeButtons, favorited: current.favorites.contains(&SwitchProfile::ArcadeButtons), motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::ArcadeButtons, settings, command_sender, status, selection_transition, selection_motion), onfavorite: move |_| toggle_favorite(SwitchProfile::ArcadeButtons, settings, status) }
+                        }
                         if !favorites_only() || current.favorites.contains(&SwitchProfile::Silent) {
                             SoundCard { title: "Silent", description: "No keyboard sound", selected: current.profile == SwitchProfile::Silent, favorited: current.favorites.contains(&SwitchProfile::Silent), motion: selection_motion(), onclick: move |_| select_profile(SwitchProfile::Silent, settings, command_sender, status, selection_transition, selection_motion), onfavorite: move |_| toggle_favorite(SwitchProfile::Silent, settings, status) }
                         }
@@ -2125,6 +2173,14 @@ fn switch_profile_from_audio(profile: AudioProfile) -> SwitchProfile {
         AudioProfile::Spacebar => SwitchProfile::Spacebar,
         AudioProfile::Aurora => SwitchProfile::Aurora,
         AudioProfile::Voltage => SwitchProfile::Voltage,
+        AudioProfile::NuphyHalo75V2 => SwitchProfile::NuphyHalo75V2,
+        AudioProfile::LeobogHi75 => SwitchProfile::LeobogHi75,
+        AudioProfile::Uhk60 => SwitchProfile::Uhk60,
+        AudioProfile::Ps5Buttons => SwitchProfile::Ps5Buttons,
+        AudioProfile::SteamDeckButtons => SwitchProfile::SteamDeckButtons,
+        AudioProfile::ToggleSwitch => SwitchProfile::ToggleSwitch,
+        AudioProfile::GadgetButtons => SwitchProfile::GadgetButtons,
+        AudioProfile::ArcadeButtons => SwitchProfile::ArcadeButtons,
         AudioProfile::Silent => SwitchProfile::Silent,
     }
 }
