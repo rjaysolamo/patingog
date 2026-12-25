@@ -39,6 +39,15 @@ pub enum SwitchProfile {
     Aurora,
     Voltage,
     Silent,
+    NuphyHalo75V2,
+    LeobogHi75,
+    Uhk60,
+    Ps5Buttons,
+    SteamDeckButtons,
+    ToggleSwitch,
+    GadgetButtons,
+    ArcadeButtons,
+    Silent,
 }
 
 impl SwitchProfile {
@@ -63,6 +72,15 @@ impl SwitchProfile {
         Self::Aurora,
         Self::Voltage,
         Self::Silent,
+        Self::NuphyHalo75V2,
+        Self::LeobogHi75,
+        Self::Uhk60,
+        Self::Ps5Buttons,
+        Self::SteamDeckButtons,
+        Self::ToggleSwitch,
+        Self::GadgetButtons,
+        Self::ArcadeButtons,
+    ];        Self::Silent,
     ];
 
     #[must_use]
@@ -95,6 +113,14 @@ impl SwitchProfile {
             Self::Spacebar => "spacebar",
             Self::Aurora => "aurora",
             Self::Voltage => "voltage",
+            Self::NuphyHalo75V2 => "nuphy-halo75-v2",
+            Self::LeobogHi75 => "leobog-hi75",
+            Self::Uhk60 => "uhk-60",
+            Self::Ps5Buttons => "ps5-buttons",
+            Self::SteamDeckButtons => "steam-deck-buttons",
+            Self::ToggleSwitch => "toggle-switch",
+            Self::GadgetButtons => "gadget-buttons",
+            Self::ArcadeButtons => "arcade-buttons",
             Self::Silent => "silent",
         }
     }
@@ -124,6 +150,14 @@ impl FromStr for SwitchProfile {
             "spacebar" => Ok(Self::Spacebar),
             "aurora" => Ok(Self::Aurora),
             "voltage" => Ok(Self::Voltage),
+            "nuphy-halo75-v2" => Ok(Self::NuphyHalo75V2),
+            "leobog-hi75" => Ok(Self::LeobogHi75),
+            "uhk-60" => Ok(Self::Uhk60),
+            "ps5-buttons" => Ok(Self::Ps5Buttons),
+            "steam-deck-buttons" => Ok(Self::SteamDeckButtons),
+            "toggle-switch" => Ok(Self::ToggleSwitch),
+            "gadget-buttons" => Ok(Self::GadgetButtons),
+            "arcade-buttons" => Ok(Self::ArcadeButtons),
             "silent" => Ok(Self::Silent),
             _ => bail!(
                 "unknown profile; choose linear, tactile, clicky, creamy, thock, typewriter, tak-ta-tak, marble, rain, pop, foam, ceramic, resonant, crisp, bubble, arcade, spacebar, aurora, voltage, or silent"
@@ -224,6 +258,22 @@ pub fn render_key_sound(
         (SwitchProfile::Aurora, KeyAction::Release) => 42,
         (SwitchProfile::Voltage, KeyAction::Press) => 32,
         (SwitchProfile::Voltage, KeyAction::Release) => 24,
+        (SwitchProfile::NuphyHalo75V2, KeyAction::Press) => 46,
+        (SwitchProfile::NuphyHalo75V2, KeyAction::Release) => 32,
+        (SwitchProfile::LeobogHi75, KeyAction::Press) => 58,
+        (SwitchProfile::LeobogHi75, KeyAction::Release) => 42,
+        (SwitchProfile::Uhk60, KeyAction::Press) => 38,
+        (SwitchProfile::Uhk60, KeyAction::Release) => 28,
+        (SwitchProfile::Ps5Buttons, KeyAction::Press) => 22,
+        (SwitchProfile::Ps5Buttons, KeyAction::Release) => 18,
+        (SwitchProfile::SteamDeckButtons, KeyAction::Press) => 30,
+        (SwitchProfile::SteamDeckButtons, KeyAction::Release) => 22,
+        (SwitchProfile::ToggleSwitch, KeyAction::Press) => 72,
+        (SwitchProfile::ToggleSwitch, KeyAction::Release) => 54,
+        (SwitchProfile::GadgetButtons, KeyAction::Press) => 26,
+        (SwitchProfile::GadgetButtons, KeyAction::Release) => 20,
+        (SwitchProfile::ArcadeButtons, KeyAction::Press) => 62,
+        (SwitchProfile::ArcadeButtons, KeyAction::Release) => 44,
         (SwitchProfile::Silent, _) => 20,
     };
     let sample_count = (u64::from(sample_rate) * duration_ms / 1_000) as usize;
@@ -247,6 +297,22 @@ pub fn render_key_sound(
         SwitchProfile::Spacebar => 82.0,
         SwitchProfile::Aurora => 1_180.0,
         SwitchProfile::Voltage => 680.0,
+        SwitchProfile::NuphyHalo75V2 => 410.0,
+        SwitchProfile::LeobogHi75 => 155.0,
+        SwitchProfile::Uhk60 => 540.0,
+        SwitchProfile::Ps5Buttons => 1_320.0,
+        SwitchProfile::SteamDeckButtons => 920.0,
+        SwitchProfile::ToggleSwitch => 230.0,
+        SwitchProfile::GadgetButtons => 1_580.0,
+        SwitchProfile::ArcadeButtons => 760.0,
+        SwitchProfile::NuphyHalo75V2 => 0.31,
+        SwitchProfile::LeobogHi75 => 0.46,
+        SwitchProfile::Uhk60 => 0.26,
+        SwitchProfile::Ps5Buttons => 0.25,
+        SwitchProfile::SteamDeckButtons => 0.30,
+        SwitchProfile::ToggleSwitch => 0.50,
+        SwitchProfile::GadgetButtons => 0.22,
+        SwitchProfile::ArcadeButtons => 0.44,
         SwitchProfile::Silent => 0.0,
     };
     let amplitude = match profile {
@@ -338,6 +404,34 @@ pub fn render_key_sound(
                     * (-position * 8.0).exp()
                     * amplitude
             }
+            SwitchProfile::NuphyHalo75V2 => {
+                (base_tone * 0.62 + (phase * 1.8).sin() * 0.28 + (phase * 0.45).sin() * 0.10) * decay * amplitude
+            }
+            SwitchProfile::LeobogHi75 => {
+                (base_tone * 0.55 + (phase * 0.5).sin() * 0.45) * decay * amplitude
+            }
+            SwitchProfile::Uhk60 => {
+                (base_tone * 0.78 + (phase * 2.2).sin() * 0.22) * decay * amplitude
+            }
+            SwitchProfile::Ps5Buttons => {
+                let chirp = (phase * (1.0 + position * 3.0)).sin();
+                (base_tone * 0.35 + chirp * 0.65) * (-position * 17.0).exp() * amplitude
+            }
+            SwitchProfile::SteamDeckButtons => {
+                (base_tone.signum() * 0.30 + base_tone * 0.70) * decay * amplitude
+            }
+            SwitchProfile::ToggleSwitch => {
+                let clack = (-(position - 0.12).powi(2) / 0.0008).exp();
+                (base_tone * 0.25 + clack) * decay * amplitude
+            }
+            SwitchProfile::GadgetButtons => {
+                let tick = (-(position - 0.04).powi(2) / 0.00025).exp();
+                (base_tone * 0.45 + tick * 0.55) * decay * amplitude
+            }
+            SwitchProfile::ArcadeButtons => {
+                let snap = (-(position - 0.06).powi(2) / 0.00055).exp();
+                (base_tone.signum() * 0.25 + base_tone * 0.35 + snap * 0.40) * decay * amplitude
+            }
             SwitchProfile::Voltage => {
                 let pulse = if (phase * 0.5).sin() >= 0.0 {
                     1.0
@@ -368,6 +462,14 @@ pub fn render_key_sound(
             SwitchProfile::Resonant => (-(position - 0.1).powi(2) / 0.008).exp() * 0.14,
             SwitchProfile::Spacebar => (-(position - 0.06).powi(2) / 0.002).exp() * 0.22,
             SwitchProfile::Aurora => (-(position - 0.18).powi(2) / 0.012).exp() * 0.08,
+            SwitchProfile::NuphyHalo75V2 => (-(position - 0.16).powi(2) / 0.005).exp() * 0.10,
+            SwitchProfile::LeobogHi75 => (-(position - 0.08).powi(2) / 0.002).exp() * 0.20,
+            SwitchProfile::Uhk60 => (-(position - 0.20).powi(2) / 0.006).exp() * 0.08,
+            SwitchProfile::Ps5Buttons => (-(position - 0.035).powi(2) / 0.0005).exp() * 0.08,
+            SwitchProfile::SteamDeckButtons => (-(position - 0.07).powi(2) / 0.001).exp() * 0.12,
+            SwitchProfile::ToggleSwitch => (-(position - 0.11).powi(2) / 0.0006).exp() * 0.28,
+            SwitchProfile::GadgetButtons => (-(position - 0.035).powi(2) / 0.0003).exp() * 0.06,
+            SwitchProfile::ArcadeButtons => (-(position - 0.055).powi(2) / 0.0005).exp() * 0.24,
             SwitchProfile::Voltage => (-(position - 0.035).powi(2) / 0.0007).exp() * 0.16,
             _ => 0.0,
         };
@@ -376,6 +478,14 @@ pub fn render_key_sound(
             SwitchProfile::Typewriter if position < 0.08 => noise * 3.2,
             SwitchProfile::Crisp if position < 0.16 => noise * 4.2,
             SwitchProfile::Arcade if position < 0.1 => noise * 2.8,
+            SwitchProfile::NuphyHalo75V2 if position < 0.10 => noise * 2.0,
+            SwitchProfile::LeobogHi75 if position < 0.08 => noise * 2.6,
+            SwitchProfile::Uhk60 if position < 0.12 => noise * 1.8,
+            SwitchProfile::Ps5Buttons if position < 0.05 => noise * 1.4,
+            SwitchProfile::SteamDeckButtons if position < 0.08 => noise * 2.0,
+            SwitchProfile::ToggleSwitch if position < 0.16 => noise * 3.8,
+            SwitchProfile::GadgetButtons if position < 0.04 => noise * 1.5,
+            SwitchProfile::ArcadeButtons if position < 0.10 => noise * 3.0,
             SwitchProfile::Voltage if position < 0.09 => noise * 3.4,
             _ => 0.0,
         };
@@ -425,6 +535,14 @@ mod tests {
             SwitchProfile::Aurora,
             SwitchProfile::Voltage,
             SwitchProfile::Silent,
+            SwitchProfile::NuphyHalo75V2,
+            SwitchProfile::LeobogHi75,
+            SwitchProfile::Uhk60,
+            SwitchProfile::Ps5Buttons,
+            SwitchProfile::SteamDeckButtons,
+            SwitchProfile::ToggleSwitch,
+            SwitchProfile::GadgetButtons,
+            SwitchProfile::ArcadeButtons,
         ] {
             for action in [KeyAction::Press, KeyAction::Release] {
                 let buffer = render_key_sound(profile, action, 44_100)?;
@@ -506,7 +624,14 @@ mod tests {
         assert!(SwitchProfile::from_str("spacebar").is_ok_and(|p| p == SwitchProfile::Spacebar));
         assert!(SwitchProfile::from_str("aurora").is_ok_and(|p| p == SwitchProfile::Aurora));
         assert!(SwitchProfile::from_str("voltage").is_ok_and(|p| p == SwitchProfile::Voltage));
-        assert!(SwitchProfile::from_str("silent").is_ok_and(|p| p == SwitchProfile::Silent));
+        assert!(SwitchProfile::from_str("nuphy-halo75-v2").is_ok_and(|p| p == SwitchProfile::NuphyHalo75V2));
+        assert!(SwitchProfile::from_str("leobog-hi75").is_ok_and(|p| p == SwitchProfile::LeobogHi75));
+        assert!(SwitchProfile::from_str("uhk-60").is_ok_and(|p| p == SwitchProfile::Uhk60));
+        assert!(SwitchProfile::from_str("ps5-buttons").is_ok_and(|p| p == SwitchProfile::Ps5Buttons));
+        assert!(SwitchProfile::from_str("steam-deck-buttons").is_ok_and(|p| p == SwitchProfile::SteamDeckButtons));
+        assert!(SwitchProfile::from_str("toggle-switch").is_ok_and(|p| p == SwitchProfile::ToggleSwitch));
+        assert!(SwitchProfile::from_str("gadget-buttons").is_ok_and(|p| p == SwitchProfile::GadgetButtons));
+        assert!(SwitchProfile::from_str("arcade-buttons").is_ok_and(|p| p == SwitchProfile::ArcadeButtons));        assert!(SwitchProfile::from_str("silent").is_ok_and(|p| p == SwitchProfile::Silent));
         assert!(SwitchProfile::from_str("invalid").is_err());
     }
 }
