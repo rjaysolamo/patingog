@@ -160,7 +160,12 @@ impl FromStr for SwitchProfile {
             "arcade-buttons" => Ok(Self::ArcadeButtons),
             "silent" => Ok(Self::Silent),
             _ => bail!(
-                "unknown profile; choose linear, tactile, clicky, creamy, thock, typewriter, tak-ta-tak, marble, rain, pop, foam, ceramic, resonant, crisp, bubble, arcade, spacebar, aurora, voltage, silent, nuphy-halo75-v2, leobog-hi75, uhk-60, ps5-buttons, steam-deck-buttons, toggle-switch, gadget-buttons, or arcade-buttons"
+                concat!(
+                    "unknown profile; choose linear, tactile, clicky, creamy, thock, typewriter, ",
+                    "tak-ta-tak, marble, rain, pop, foam, ceramic, resonant, crisp, bubble, arcade, ",
+                    "spacebar, aurora, voltage, silent, nuphy-halo75-v2, leobog-hi75, uhk-60, ",
+                    "ps5-buttons, steam-deck-buttons, toggle-switch, gadget-buttons, or arcade-buttons"
+                )
             ),
         }
     }
@@ -654,14 +659,38 @@ mod tests {
         assert!(SwitchProfile::from_str("spacebar").is_ok_and(|p| p == SwitchProfile::Spacebar));
         assert!(SwitchProfile::from_str("aurora").is_ok_and(|p| p == SwitchProfile::Aurora));
         assert!(SwitchProfile::from_str("voltage").is_ok_and(|p| p == SwitchProfile::Voltage));
-        assert!(SwitchProfile::from_str("nuphy-halo75-v2").is_ok_and(|p| p == SwitchProfile::NuphyHalo75V2));
-        assert!(SwitchProfile::from_str("leobog-hi75").is_ok_and(|p| p == SwitchProfile::LeobogHi75));
-        assert!(SwitchProfile::from_str("uhk-60").is_ok_and(|p| p == SwitchProfile::Uhk60));
-        assert!(SwitchProfile::from_str("ps5-buttons").is_ok_and(|p| p == SwitchProfile::Ps5Buttons));
-        assert!(SwitchProfile::from_str("steam-deck-buttons").is_ok_and(|p| p == SwitchProfile::SteamDeckButtons));
-        assert!(SwitchProfile::from_str("toggle-switch").is_ok_and(|p| p == SwitchProfile::ToggleSwitch));
-        assert!(SwitchProfile::from_str("gadget-buttons").is_ok_and(|p| p == SwitchProfile::GadgetButtons));
-        assert!(SwitchProfile::from_str("arcade-buttons").is_ok_and(|p| p == SwitchProfile::ArcadeButtons));        assert!(SwitchProfile::from_str("silent").is_ok_and(|p| p == SwitchProfile::Silent));
+        assert!(
+            SwitchProfile::from_str("nuphy-halo75-v2")
+                .is_ok_and(|profile| profile == SwitchProfile::NuphyHalo75V2)
+        );
+        assert!(
+            SwitchProfile::from_str("leobog-hi75")
+                .is_ok_and(|profile| profile == SwitchProfile::LeobogHi75)
+        );
+        assert!(
+            SwitchProfile::from_str("uhk-60").is_ok_and(|profile| profile == SwitchProfile::Uhk60)
+        );
+        assert!(
+            SwitchProfile::from_str("ps5-buttons")
+                .is_ok_and(|profile| profile == SwitchProfile::Ps5Buttons)
+        );
+        assert!(
+            SwitchProfile::from_str("steam-deck-buttons")
+                .is_ok_and(|profile| profile == SwitchProfile::SteamDeckButtons)
+        );
+        assert!(
+            SwitchProfile::from_str("toggle-switch")
+                .is_ok_and(|profile| profile == SwitchProfile::ToggleSwitch)
+        );
+        assert!(
+            SwitchProfile::from_str("gadget-buttons")
+                .is_ok_and(|profile| profile == SwitchProfile::GadgetButtons)
+        );
+        assert!(
+            SwitchProfile::from_str("arcade-buttons")
+                .is_ok_and(|profile| profile == SwitchProfile::ArcadeButtons)
+        );
+        assert!(SwitchProfile::from_str("silent").is_ok_and(|p| p == SwitchProfile::Silent));
         assert!(SwitchProfile::from_str("invalid").is_err());
     }
 }
