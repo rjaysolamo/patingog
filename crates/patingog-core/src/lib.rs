@@ -160,7 +160,7 @@ impl FromStr for SwitchProfile {
             "arcade-buttons" => Ok(Self::ArcadeButtons),
             "silent" => Ok(Self::Silent),
             _ => bail!(
-                "unknown profile; choose linear, tactile, clicky, creamy, thock, typewriter, tak-ta-tak, marble, rain, pop, foam, ceramic, resonant, crisp, bubble, arcade, spacebar, aurora, voltage, or silent"
+                "unknown profile; choose linear, tactile, clicky, creamy, thock, typewriter, tak-ta-tak, marble, rain, pop, foam, ceramic, resonant, crisp, bubble, arcade, spacebar, aurora, voltage, silent, nuphy-halo75-v2, leobog-hi75, uhk-60, ps5-buttons, steam-deck-buttons, toggle-switch, gadget-buttons, or arcade-buttons"
             ),
         }
     }
