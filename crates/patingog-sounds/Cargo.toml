@@ -10,6 +10,8 @@ description = "Reusable sound-pack catalog for PATINGOG"
 [dependencies]
 sha2 = "=0.11.3"
 zip = { version = "=9.9.0", default-features = false }
+sha2 = "=0.10.9"
+zip = { version = "=9.0.5", default-features = false }
 anyhow = "1.0.105"
 patingog-core = { path = "../patingog-core" }
 serde = { version = "1.0.228", features = ["derive"] }
