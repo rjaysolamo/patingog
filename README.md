@@ -51,6 +51,14 @@ cargo run -p patingog-cli -- play --profile ceramic
 cargo run -p patingog-cli -- play --profile spacebar
 cargo run -p patingog-cli -- play --profile aurora
 cargo run -p patingog-cli -- play --profile voltage
+cargo run -p patingog-cli -- play --profile nuphy-halo75-v2
+cargo run -p patingog-cli -- play --profile leobog-hi75
+cargo run -p patingog-cli -- play --profile uhk-60
+cargo run -p patingog-cli -- play --profile ps5-buttons
+cargo run -p patingog-cli -- play --profile steam-deck-buttons
+cargo run -p patingog-cli -- play --profile toggle-switch
+cargo run -p patingog-cli -- play --profile gadget-buttons
+cargo run -p patingog-cli -- play --profile arcade-buttons
 ```
 
 Export a WAV preview:
